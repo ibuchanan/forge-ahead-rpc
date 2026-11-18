@@ -123,14 +123,13 @@ function validateObject(
     )
   )
     fail(where, "required must list unique declared properties");
-  const props: Record<string, OpenRpcSchema> = {};
-  for (const [key, item] of Object.entries(properties))
-    props[key] = validateSchema(
-      item,
-      `${where}.properties.${key}`,
-      refs,
-      stack,
-    );
+  // fromEntries defines own properties, so a "__proto__" key is not lost to the prototype setter.
+  const props: Record<string, OpenRpcSchema> = Object.fromEntries(
+    Object.entries(properties).map(([key, item]) => [
+      key,
+      validateSchema(item, `${where}.properties.${key}`, refs, stack),
+    ]),
+  );
   return { ...schema, properties: props } as OpenRpcSchema;
 }
 

@@ -40,3 +40,13 @@ test("validation rejects invalid schemas before TypeScript emission", () => {
     validateSchema({ type: "string", minLength: -1 }, "result", new Map()),
   ).toThrow("result: minLength must be nonnegative integer");
 });
+
+test("a property named __proto__ is kept as an ordinary property", () => {
+  // JSON.parse yields an own "__proto__" key, as an OpenRPC document read from disk would.
+  const input = JSON.parse(
+    '{"type":"object","properties":{"__proto__":{"type":"string"}},"required":["__proto__"],"additionalProperties":false}',
+  );
+  const schema = validateSchema(input, "result", new Map());
+  expect(Object.keys(schema.properties ?? {})).toEqual(["__proto__"]);
+  expect(emitSchemaType(schema)).toBe('{ "__proto__": string }');
+});
