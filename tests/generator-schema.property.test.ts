@@ -1,0 +1,193 @@
+import { expect, test } from "bun:test";
+import Ajv from "ajv";
+import * as fc from "fast-check";
+import ts from "typescript";
+import { emitSchemaType, validateSchema } from "../src/generator-schema";
+import type { OpenRpcSchema } from "../src/openrpc";
+
+type Json = Record<string, unknown>;
+
+const limits = fc.tuple(fc.nat(12), fc.nat(12), fc.boolean(), fc.boolean()).map(
+  ([a, b, withMin, withMax]): Json => ({
+    ...(withMin ? { minLength: Math.min(a, b) } : {}),
+    ...(withMax ? { maxLength: Math.max(a, b) } : {}),
+  }),
+);
+const literals = fc.uniqueArray(fc.string(), { minLength: 1, maxLength: 3 });
+
+/** Author-written schemas in the supported subset, before normalization (type may be implied). */
+const leaf: fc.Arbitrary<Json> = fc.oneof(
+  limits.map((l) => ({ type: "string", ...l })),
+  // Literals carry no length limits, which could contradict them.
+  literals.map((enumeration) => ({ type: "string", enum: enumeration })),
+  fc.string().map((value) => ({ const: value })),
+  fc.boolean().map((value) => ({ const: value })),
+  fc.constant({ const: null }),
+  fc.constant({ type: "null" }),
+  fc.constant({ type: "boolean" }),
+  fc.subarray([true, false], { minLength: 1 }).map((enumeration) => ({
+    type: "boolean",
+    enum: enumeration,
+  })),
+  fc
+    .tuple(fc.constantFrom("string", "boolean"), fc.boolean(), limits)
+    .map(([kind, nullFirst, l]) => ({
+      type: nullFirst ? ["null", kind] : [kind, "null"],
+      ...(kind === "string" ? l : {}),
+    })),
+);
+
+const schema = fc.memo<Json>((depth) =>
+  depth <= 1
+    ? leaf
+    : fc.oneof({ depthSize: "small" }, leaf, objectSchema(depth)),
+);
+function objectSchema(depth: number): fc.Arbitrary<Json> {
+  return fc
+    .uniqueArray(
+      fc.tuple(fc.string({ maxLength: 4 }), schema(depth - 1), fc.boolean()),
+      { selector: ([key]) => key, maxLength: 4 },
+    )
+    .map((entries) => {
+      const required = entries.filter(([, , req]) => req).map(([key]) => key);
+      return {
+        type: "object",
+        properties: Object.fromEntries(entries.map(([key, s]) => [key, s])),
+        ...(required.length ? { required } : {}),
+        additionalProperties: false,
+      };
+    });
+}
+const authored = schema(3);
+
+/** A JSON value that satisfies a normalized (reference-free) schema. */
+function instanceOf(normalized: OpenRpcSchema): fc.Arbitrary<unknown> {
+  const types = Array.isArray(normalized.type)
+    ? normalized.type
+    : [normalized.type];
+  const nullable = types.includes("null");
+  const kind = types.find((type) => type !== "null") ?? "null";
+  let value: fc.Arbitrary<unknown>;
+  if ("const" in normalized) value = fc.constant(normalized.const);
+  else if (normalized.enum) value = fc.constantFrom(...normalized.enum);
+  else if (kind === "string")
+    value = fc.string({
+      ...(normalized.minLength === undefined
+        ? {}
+        : { minLength: normalized.minLength }),
+      ...(normalized.maxLength === undefined
+        ? {}
+        : { maxLength: normalized.maxLength }),
+    });
+  else if (kind === "boolean") value = fc.boolean();
+  else if (kind === "object") {
+    const entries = Object.entries(normalized.properties ?? {}).map(
+      ([key, child]) =>
+        (normalized.required?.includes(key)
+          ? instanceOf(child)
+          : fc.option(instanceOf(child), { nil: undefined })
+        ).map((item) => [key, item] as const),
+    );
+    value = fc
+      .tuple(...entries)
+      .map((pairs) =>
+        Object.fromEntries(pairs.filter(([, item]) => item !== undefined)),
+      );
+  } else value = fc.constant(null);
+  return nullable && kind !== "null"
+    ? fc.oneof(value, fc.constant(null))
+    : value;
+}
+
+const normalize = (value: unknown) =>
+  validateSchema(value, "schema", new Map());
+const ajv = new Ajv({ strict: false });
+
+test("normalizing an already normalized schema changes nothing", () => {
+  fc.assert(
+    fc.property(authored, (input) => {
+      const once = normalize(input);
+      expect(normalize(once)).toEqual(once);
+    }),
+  );
+});
+
+test("normalization preserves meaning: instances of the normalized schema satisfy the authored schema", () => {
+  fc.assert(
+    fc.property(
+      authored.chain((input) =>
+        instanceOf(normalize(input)).map((instance) => ({ input, instance })),
+      ),
+      ({ input, instance }) => {
+        const validate = ajv.compile(input);
+        expect(validate(instance)).toBe(true);
+      },
+    ),
+  );
+});
+
+test("emitted TypeScript is always a syntactically valid type", () => {
+  fc.assert(
+    fc.property(authored, (input) => {
+      const emitted = emitSchemaType(normalize(input));
+      const { diagnostics } = ts.transpileModule(`type T = ${emitted};`, {
+        reportDiagnostics: true,
+      });
+      expect(diagnostics?.map((d) => d.messageText) ?? []).toEqual([]);
+    }),
+  );
+});
+
+test("an unsupported keyword anywhere is rejected with the location of the offending schema", () => {
+  const keyword = fc.constantFrom(
+    "pattern",
+    "format",
+    "oneOf",
+    "default",
+    "title",
+  );
+  fc.assert(
+    fc.property(authored, keyword, (input, extra) => {
+      expect(() => normalize({ ...input, [extra]: true })).toThrow(
+        `schema: unsupported keyword ${extra}`,
+      );
+    }),
+  );
+  const nested = fc
+    .tuple(objectSchema(2), keyword, fc.nat())
+    .filter(([parent]) => Object.keys(parent["properties"] as Json).length > 0);
+  fc.assert(
+    fc.property(nested, ([parent, extra, pick]) => {
+      const properties = parent["properties"] as Record<string, Json>;
+      const keys = Object.keys(properties);
+      const key = keys[pick % keys.length] as string;
+      const broken = {
+        ...parent,
+        properties: {
+          ...properties,
+          [key]: { ...properties[key], [extra]: 1 },
+        },
+      };
+      expect(() => normalize(broken)).toThrow(
+        `schema.properties.${key}: unsupported keyword ${extra}`,
+      );
+    }),
+  );
+});
+
+test("an object that allows additional properties is rejected", () => {
+  fc.assert(
+    fc.property(
+      objectSchema(2),
+      fc.constantFrom(true, undefined, "false", 0),
+      (object, additional) => {
+        const { additionalProperties: _removed, ...rest } = object;
+        const input =
+          additional === undefined
+            ? rest
+            : { ...rest, additionalProperties: additional };
+        expect(() => normalize(input)).toThrow("schema: object requires");
+      },
+    ),
+  );
+});
