@@ -6,8 +6,8 @@ import { requiredError, resolveErrors } from "./errors";
 import type { Options } from "./executor";
 import {
   type Mode,
-  methodMetadata,
   type Policy,
+  reviewedPolicy,
   webDocument,
 } from "./exposure";
 import type { OpenRpcDocument } from "./openrpc";
@@ -47,25 +47,14 @@ export function createWebDispatcher<Context>(
   options: WebOptions<Context>,
   { requireAudit = false }: { requireAudit?: boolean } = {},
 ) {
-  const eligible = new Map<string, Mode>();
   const reviewed: Policy = {};
   for (const method of options.catalog.methods) {
     if (method["name"] === "rpc.discover")
       throw new Error("reserved method name rpc.discover");
     validateErrorMetadata(method);
-    const meta = methodMetadata(method);
-    if (
-      meta.web === true &&
-      meta.execution &&
-      meta.audit &&
-      typeof method["name"] === "string"
-    ) {
-      eligible.set(method["name"], meta.execution);
-      reviewed[method["name"]] = {
-        execution: meta.execution,
-        audit: meta.audit,
-      };
-    }
+    const policy = reviewedPolicy(method);
+    if (policy && typeof method["name"] === "string")
+      reviewed[method["name"]] = policy;
   }
   if (
     Object.keys(reviewed).length !== Object.keys(options.webPolicy).length ||
@@ -81,7 +70,7 @@ export function createWebDispatcher<Context>(
     Object.hasOwn(options.handlers, name) &&
     Object.hasOwn(options.inputValidators, name) &&
     Object.hasOwn(options.outputValidators, name);
-  const maximum = new Set([...eligible.keys()].filter(routable));
+  const maximum = new Set(Object.keys(reviewed).filter(routable));
   const publicDocument = webDocument(options.catalog, maximum);
   const selected = (context: Context) => {
     const selection = options.selection?.(context) ?? {};
@@ -89,7 +78,7 @@ export function createWebDispatcher<Context>(
       [...maximum].filter(
         (name) =>
           Object.hasOwn(selection, name) &&
-          selection[name] === eligible.get(name),
+          selection[name] === reviewed[name]?.execution,
       ),
     );
   };
@@ -137,7 +126,7 @@ export function createWebDispatcher<Context>(
         await audit?.emit("authorization", "unknown");
         return error(id, "method-not-found");
       }
-      const mode = eligible.get(method);
+      const mode = reviewed[method]?.execution;
       let allowed =
         !!mode && options.authorize?.(method, mode, context) === true;
       if (allowed && mode === "asUser") {

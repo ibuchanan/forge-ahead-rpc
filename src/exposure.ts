@@ -10,7 +10,7 @@ export type Policy = Record<
   string,
   { execution: Mode; audit: "standard" | "critical" }
 >;
-export type Metadata = {
+type Metadata = {
   web?: boolean;
   execution?: Mode;
   audit?: "standard" | "critical";
@@ -23,7 +23,7 @@ const metadataFields: Record<keyof Metadata, (value: unknown) => boolean> = {
     value === undefined || value === "standard" || value === "critical",
 };
 /** Reject malformed reviewed method policy rather than weakening it silently. */
-export function methodMetadata(method: {
+function methodMetadata(method: {
   name?: unknown;
   "x-forge-ahead"?: unknown;
 }): Metadata {
@@ -43,6 +43,15 @@ export function methodMetadata(method: {
   if (metadata.web === true && (!metadata.execution || !metadata.audit))
     invalid();
   return value as Metadata;
+}
+
+/** The reviewed web policy for a method, or undefined when it is not web-exposed. */
+export function reviewedPolicy(method: {
+  name?: unknown;
+  "x-forge-ahead"?: unknown;
+}): Policy[string] | undefined {
+  const { web, execution, audit } = methodMetadata(method);
+  return web === true && execution && audit ? { execution, audit } : undefined;
 }
 
 /** Project selected methods and transitively referenced schemas; strip private metadata. */

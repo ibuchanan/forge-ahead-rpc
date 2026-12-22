@@ -1,7 +1,7 @@
 import Ajv from "ajv";
 import standaloneCode from "ajv/dist/standalone/index.js";
 import { validateErrorMetadata } from "./error-metadata";
-import { methodMetadata, type Policy } from "./exposure";
+import { type Policy, reviewedPolicy } from "./exposure";
 import {
   emitSchemaType,
   fail,
@@ -92,14 +92,13 @@ function parseMethod(
   const where = `methods[${index}]`;
   const method = object(value, where);
   validateErrorMetadata(method);
-  const metadata = methodMetadata(method);
   const name = method["name"];
   if (typeof name !== "string" || !methodName.test(name) || names.has(name))
     fail(where, `invalid or duplicate method name ${String(name)}`);
   if (name === "rpc.discover") fail(where, "reserved method name rpc.discover");
   names.add(name);
-  if (metadata.web === true && metadata.execution && metadata.audit)
-    policy[name] = { execution: metadata.execution, audit: metadata.audit };
+  const reviewed = reviewedPolicy(method);
+  if (reviewed) policy[name] = reviewed;
   const input = validateSchema(
     methodParams(method, where),
     `${where}.params`,
