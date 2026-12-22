@@ -45,6 +45,23 @@ Use your handler's actual authentication setup with test dependencies; the helpe
 
 For wire-level tests, use `rpc.request({ body })` to send a raw body and get the handler's original status, headers, and body. The helper defaults to POST and the shared headers. Supplying `headers` replaces that entire set; use `headers: undefined` to send none. Pass `{ context: undefined }` as the second argument to test missing invocation context. The same raw body can be passed directly to `createDispatcher` when HTTP and authentication are not part of the test.
 
+### Script an outbound peer
+
+Inject `peer.fetch` at your app's fetch seam. The fake matches the exact URL (after URL normalization), reuses the script until you replace it, and never falls back to the network:
+
+```ts
+import { createRpcPeerFake } from "forge-ahead-rpc/testing";
+
+const endpoint = "https://peer.example.test/rpc";
+const peer = createRpcPeerFake();
+peer.result(endpoint, "Hello Ada");
+const client = createAppClient({ endpoint, fetch: peer.fetch });
+
+expect(await client.greet("Ada")).toBe("Hello Ada");
+```
+
+Use `peer.error(endpoint, { code, message })` for a JSON-RPC error or `peer.disconnect(endpoint)` for a rejected fetch. RPC replies copy the outgoing request ID. When the request itself matters, `peer.requests` exposes the URL, method, headers, and raw body of calls to scripted endpoints. Keep credentials synthetic.
+
 ## Contributions
 
 Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).

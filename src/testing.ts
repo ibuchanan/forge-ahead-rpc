@@ -105,3 +105,5 @@ function readJson(body: string): unknown {
     throw invalidResponse();
   }
 }
+
+export { createRpcPeerFake } from "./testing-peer";

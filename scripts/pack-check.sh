@@ -18,12 +18,15 @@ ln -s "$PWD/node_modules/vitest" "$consumer/node_modules/vitest"
 ln -s "$PWD/node_modules/json-rpc-2.0" "$consumer/node_modules/json-rpc-2.0"
 ln -s "$PWD/node_modules/@forge-ahead/errors" "$consumer/node_modules/@forge-ahead/errors"
 tar -xzf "$package_dir"/*.tgz -C "$consumer/node_modules/forge-ahead-rpc" --strip-components=1
-cp tests/fixtures/packed-vitest/inbound.mts "$consumer/inbound.test.mts"
+for fixture in tests/fixtures/packed-vitest/*.mts; do
+  name=$(basename "$fixture" .mts)
+  cp "$fixture" "$consumer/$name.test.mts"
+done
 vitest="$PWD/node_modules/vitest/vitest.mjs"
 tsc="$PWD/node_modules/typescript/bin/tsc"
 (
   cd "$consumer"
-  node "$tsc" --noEmit --strict --exactOptionalPropertyTypes --skipLibCheck --target ES2022 --module NodeNext inbound.test.mts
+  node "$tsc" --noEmit --strict --exactOptionalPropertyTypes --skipLibCheck --target ES2022 --module NodeNext ./*.test.mts
   node -e 'if (typeof require("forge-ahead-rpc/testing").createRpcTestHarness !== "function") process.exit(1)'
   node "$vitest" run
 )
