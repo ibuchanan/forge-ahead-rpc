@@ -2,4 +2,88 @@
 
 All notable changes to this project are documented here.
 
-## [unreleased]
+## [0.1.0] - 2026-12-22
+
+### 🚀 Features
+
+- _(rpc)_ Add OpenRPC tracer dispatcher
+- _(contract)_ Add bounded OpenRPC profile generation
+- _(rpc)_ Map command outcomes to RPC failures
+- _(rpc)_ Add reviewed web exposure and discovery
+- _(webtrigger)_ Add fail-closed RPC ingress
+- _(auth)_ Add internal-use Jira admin verifier
+- _(auth)_ Require verified user execution context
+- _(audit)_ Gate critical RPC writes on audit acknowledgement
+- _(test)_ Add build-gated development RPC profile
+- _(package)_ Add consumer generator and guide
+- _(rpc)_ Preserve mapped app errors and deny absent context
+- _(rpc)_ Use error catalogs for JSON-RPC failures
+- _(openrpc)_ Type bounded catalog and share keywords
+- _(rpc)_ Delegate method routing to json-rpc-2.0
+- _(discovery)_ Add public error and retry metadata
+- _(testing)_ Add inbound webtrigger test harness
+- _(testing)_ Expose raw webtrigger requests
+- _(testing)_ Script outbound JSON-RPC peers
+- _(testing)_ Route RPC peers to local webtriggers
+- _(testing)_ Script peer aborts and raw responses
+
+### 🐛 Bug Fixes
+
+- _(rpc)_ Keep generated web policy drift-free
+- _(package)_ Declare Node 22 minimum
+- _(tooling)_ Order build and coverage verification tasks
+- _(generator)_ Preserve **proto** schema properties
+- _(build)_ Restore missing dependency declarations
+- _(release)_ Stage only files the release changes
+
+### 💼 Other
+
+- _(generator)_ Allowlist bundled dependencies
+- _(typecheck)_ Use bun check for typechecking
+- _(types)_ Emit declarations with tsdown
+- _(prepare)_ Run prepare with npm
+
+### 🚜 Refactor
+
+- _(rpc)_ Remove legacy error mapping
+- _(rpc)_ Separate core and web dispatch
+- _(webtrigger)_ Move Jira admin verifier to fixture
+- _(webtrigger)_ Separate validation and authentication
+- _(web)_ Use build-only test profile gate
+- _(generator)_ Separate contract generation seams
+- _(api)_ Settle package export surface
+- _(validation)_ Simplify metadata and credentials
+- _(dispatcher)_ Use library error and audit hooks
+- _(errors)_ Make catalog code validation cast-free
+- _(webtrigger)_ Remove validation passthroughs
+- _(example)_ Simplify Jira admin status mapping
+- _(dispatch)_ Validate web envelope once
+- _(test)_ Split schema instance generators
+- _(web)_ Share reviewed policy extraction
+- _(webtrigger)_ Tag authentication results
+
+### 📚 Documentation
+
+- _(spec)_ Record JSON-RPC design drafts
+- _(rpc)_ Record webtrigger transport boundary
+- _(testing)_ Add the Vitest webtrigger spec
+
+### 🎨 Styling
+
+- _(types)_ Format audit and OpenRPC unions
+
+### 🧪 Testing
+
+- _(generator)_ Use scratch for temporary files
+- _(audit)_ Verify branch response and outcome contract
+- _(validation)_ Add property-based invariant coverage
+
+### ⚙️ Miscellaneous Tasks
+
+- _(scaffold)_ Initial project scaffold
+- _(lint)_ Register intentional Fallow entries
+- _(package)_ Pin dependencies and clarify readiness
+- _(lint)_ Ignore bundled and scripted tools
+- _(lint)_ Update Biome schema reference
+- _(tooling)_ Configure coverage-backed Fallow checks
+- _(fallow)_ Drop redundant dependency ignores
