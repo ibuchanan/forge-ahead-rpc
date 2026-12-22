@@ -1,7 +1,7 @@
 # forge-ahead-rpc
 
 <!-- markdownlint-disable MD013 -->
-<!-- cspell:words webtrigger -->
+<!-- cspell:words supplychain webtrigger Workdown -->
 
 [![Atlassian license](https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square)](LICENSE) [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](CONTRIBUTING.md)
 
@@ -61,6 +61,22 @@ expect(await client.greet("Ada")).toBe("Hello Ada");
 ```
 
 Use `peer.error(endpoint, { code, message })` for a JSON-RPC error or `peer.disconnect(endpoint)` for a rejected fetch. RPC replies copy the outgoing request ID. When the request itself matters, `peer.requests` exposes the URL, method, headers, and raw body of calls to scripted endpoints. Keep credentials synthetic.
+
+### Route a peer to a local webtrigger
+
+Use `peer.webtrigger(endpoint, destinationHandler, destinationContext)` instead of scripting a reply. This uses the same injected `peer.fetch`. The destination context comes from fixture setup, not from the source request. The real destination handler still performs ingress, authentication, and dispatch. This tests an in-process handoff, not deployed Forge delivery.
+
+The packed Vitest examples model retained Workdown reads from `explore-supplychain-graph` without importing the app or using a deployed site. Both versions use the same local Command, client, and assertions on the retained document or the peer error. The baseline uses the existing webtrigger and an injected fetch adapter. The rewrite uses the harness and peer fake.
+
+| Lines of code (excluding blanks and comments) | Before | After |
+| --- | ---: | ---: |
+| Inbound read test | 19 | 3 |
+| Outbound peer error test | 15 | 8 |
+| Local handoff test | 25 | 5 |
+| Setup, imports, and shared fixtures | 105 | 108 |
+| **Total** | **164** | **124** |
+
+Both versions use the same formatter and count the fixture Command and client once per version. Test declarations are included; reusable library code is not. The packed inbound suite separately verifies that HTTP and RPC failures remain distinguishable.
 
 ## Contributions
 

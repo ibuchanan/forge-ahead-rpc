@@ -1,6 +1,11 @@
 import type { Request as RpcRequest } from "./envelope";
 
-type PeerScript = (body: string) => Response;
+import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger";
+
+type PeerScript = (
+  request: ObservedRequest,
+  hasBody: boolean,
+) => Response | Promise<Response>;
 type ObservedRequest = Pick<Request, "url" | "method" | "headers"> & {
   body: string;
 };
@@ -18,8 +23,9 @@ export function createRpcPeerFake() {
     if (!script) throw new TypeError("No RPC peer scripted for this endpoint");
     const body = await request.text();
     const { url, method, headers } = request;
-    requests.push({ url, method, headers, body });
-    return script(body);
+    const observed = { url, method, headers, body };
+    requests.push(observed);
+    return script(observed, request.body !== null);
   };
   return {
     fetch,
@@ -27,13 +33,26 @@ export function createRpcPeerFake() {
       return requests.slice();
     },
     result(endpoint: string | URL, result: unknown) {
-      scripts.set(new URL(endpoint).href, (body) =>
+      scripts.set(new URL(endpoint).href, ({ body }) =>
         Response.json({ jsonrpc: "2.0", id: requestId(body), result }),
       );
     },
     error(endpoint: string | URL, error: { code: number; message: string }) {
-      scripts.set(new URL(endpoint).href, (body) =>
+      scripts.set(new URL(endpoint).href, ({ body }) =>
         Response.json({ jsonrpc: "2.0", id: requestId(body), error }),
+      );
+    },
+    /** Route this peer to a local handler with independently supplied context. */
+    webtrigger<Context>(
+      endpoint: string | URL,
+      handle: (
+        request: WebtriggerRequest,
+        context: Context,
+      ) => Promise<WebtriggerResponse>,
+      context: Context,
+    ) {
+      scripts.set(new URL(endpoint).href, async (request, hasBody) =>
+        fetchResponse(await handle(forgeRequest(request, hasBody), context)),
       );
     },
     disconnect(endpoint: string | URL) {
@@ -68,4 +87,32 @@ function isNumericId(id: unknown): id is number {
 function normalizeRequest(input: string | URL | Request, init?: RequestInit) {
   if (input instanceof Request) return new Request(input, init);
   return new Request(String(input), init);
+}
+
+function forgeRequest(
+  { url, method, headers, body }: ObservedRequest,
+  hasBody: boolean,
+): WebtriggerRequest {
+  const query = new Map<string, string[]>();
+  for (const [name, value] of new URL(url).searchParams) {
+    const values = query.get(name) ?? [];
+    values.push(value);
+    query.set(name, values);
+  }
+  return {
+    method,
+    headers: Object.fromEntries(
+      [...headers].map(([name, value]) => [name, [value]]),
+    ),
+    ...(hasBody && { body }),
+    queryParameters: Object.fromEntries(query),
+  };
+}
+
+function fetchResponse(response: WebtriggerResponse): Response {
+  const headers = new Headers();
+  for (const [name, values] of Object.entries(response.headers)) {
+    for (const value of values) headers.append(name, value);
+  }
+  return new Response(response.body, { status: response.statusCode, headers });
 }

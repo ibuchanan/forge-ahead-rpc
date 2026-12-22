@@ -1,25 +1,16 @@
 import { createRpcPeerFake } from "forge-ahead-rpc/testing";
-import { isJSONRPCResponse, JSONRPCClient } from "json-rpc-2.0";
 import { expect, test, vi } from "vitest";
+import { createHttpRpcClient } from "./client.support.mjs";
 
 const endpoint = "https://peer.example.test/rpc";
 
 function consumer(
   fetch: (url: string, init?: RequestInit) => Promise<Response>,
 ) {
-  const client = new JSONRPCClient(
-    async (payload) => {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!response.ok)
-        throw new Error(`Peer returned HTTP ${response.status}`);
-      const reply: unknown = await response.json();
-      if (!isJSONRPCResponse(reply)) throw new Error("Invalid RPC reply");
-      client.receive(reply);
-    },
+  const client = createHttpRpcClient(
+    fetch,
+    endpoint,
+    { "Content-Type": "application/json" },
     () => "greeting-request",
   );
   return {

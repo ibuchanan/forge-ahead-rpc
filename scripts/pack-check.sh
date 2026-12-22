@@ -20,7 +20,10 @@ ln -s "$PWD/node_modules/@forge-ahead/errors" "$consumer/node_modules/@forge-ahe
 tar -xzf "$package_dir"/*.tgz -C "$consumer/node_modules/forge-ahead-rpc" --strip-components=1
 for fixture in tests/fixtures/packed-vitest/*.mts; do
   name=$(basename "$fixture" .mts)
-  cp "$fixture" "$consumer/$name.test.mts"
+  case "$name" in
+    *.support) cp "$fixture" "$consumer/$name.mts" ;;
+    *) cp "$fixture" "$consumer/$name.test.mts" ;;
+  esac
 done
 vitest="$PWD/node_modules/vitest/vitest.mjs"
 tsc="$PWD/node_modules/typescript/bin/tsc"
