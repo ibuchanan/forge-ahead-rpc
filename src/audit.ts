@@ -12,10 +12,7 @@ export type AuditReason =
   | "succeeded"
   | "failed";
 export type AuditPhase =
-  | "authentication"
-  | "authorization"
-  | "attempt"
-  | "outcome";
+  "authentication" | "authorization" | "attempt" | "outcome";
 export type AuditEvent = {
   specversion: "1.0";
   id: string;

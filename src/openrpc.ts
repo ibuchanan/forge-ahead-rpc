@@ -25,12 +25,7 @@ export type OpenRpcSchema = {
 
 /** Static JSON metadata; not a JSON Schema or executable error definition. */
 export type JsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
 export type OpenRpcError = {
   code: number;
