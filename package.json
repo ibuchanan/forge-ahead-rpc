@@ -76,7 +76,7 @@
     "lint:docs:spelling": "cspell lint \"**/*.md\"",
     "lint:fix": "biome lint --write",
     "pack:check": "sh scripts/pack-check.sh",
-    "prepare": "bun run build && (lefthook install || true)",
+    "prepare": "npm run build && (lefthook install || true)",
     "release": "bash scripts/release.sh",
     "release:check": "bun run check",
     "test": "bun test --pass-with-no-tests",
