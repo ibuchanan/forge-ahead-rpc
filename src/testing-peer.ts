@@ -3,8 +3,8 @@ import type { Request as RpcRequest } from "./envelope";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger";
 
 type PeerScript = (
-  request: ObservedRequest,
-  hasBody: boolean,
+  observed: ObservedRequest,
+  request: Request,
 ) => Response | Promise<Response>;
 type ObservedRequest = Pick<Request, "url" | "method" | "headers"> & {
   body: string;
@@ -21,11 +21,12 @@ export function createRpcPeerFake() {
     const request = normalizeRequest(input, init);
     const script = scripts.get(request.url);
     if (!script) throw new TypeError("No RPC peer scripted for this endpoint");
+    request.signal.throwIfAborted();
     const body = await request.text();
     const { url, method, headers } = request;
     const observed = { url, method, headers, body };
     requests.push(observed);
-    return script(observed, request.body !== null);
+    return script(observed, request);
   };
   return {
     fetch,
@@ -37,7 +38,10 @@ export function createRpcPeerFake() {
         Response.json({ jsonrpc: "2.0", id: requestId(body), result }),
       );
     },
-    error(endpoint: string | URL, error: { code: number; message: string }) {
+    error(
+      endpoint: string | URL,
+      error: { code: number; message: string; data?: unknown },
+    ) {
       scripts.set(new URL(endpoint).href, ({ body }) =>
         Response.json({ jsonrpc: "2.0", id: requestId(body), error }),
       );
@@ -51,8 +55,28 @@ export function createRpcPeerFake() {
       ) => Promise<WebtriggerResponse>,
       context: Context,
     ) {
-      scripts.set(new URL(endpoint).href, async (request, hasBody) =>
-        fetchResponse(await handle(forgeRequest(request, hasBody), context)),
+      scripts.set(new URL(endpoint).href, async (observed, request) =>
+        fetchResponse(
+          await handle(forgeRequest(observed, request.body !== null), context),
+        ),
+      );
+    },
+    /** Script exact HTTP fields without interpreting the request envelope. */
+    raw(
+      endpoint: string | URL,
+      { body = null, ...init }: ResponseInit & { body?: string | null },
+    ) {
+      scripts.set(new URL(endpoint).href, () => new Response(body, init));
+    },
+    empty(endpoint: string | URL) {
+      scripts.set(
+        new URL(endpoint).href,
+        () => new Response(null, { status: 204 }),
+      );
+    },
+    pendingUntilAbort(endpoint: string | URL) {
+      scripts.set(new URL(endpoint).href, (_, request) =>
+        untilAbort(request.signal),
       );
     },
     disconnect(endpoint: string | URL) {
@@ -115,4 +139,13 @@ function fetchResponse(response: WebtriggerResponse): Response {
     for (const value of values) headers.append(name, value);
   }
   return new Response(response.body, { status: response.statusCode, headers });
+}
+
+function untilAbort(signal: AbortSignal): Promise<never> {
+  signal.throwIfAborted();
+  return new Promise((_, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason), {
+      once: true,
+    });
+  });
 }

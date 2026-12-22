@@ -62,6 +62,8 @@ expect(await client.greet("Ada")).toBe("Hello Ada");
 
 Use `peer.error(endpoint, { code, message })` for a JSON-RPC error or `peer.disconnect(endpoint)` for a rejected fetch. RPC replies copy the outgoing request ID. When the request itself matters, `peer.requests` exposes the URL, method, headers, and raw body of calls to scripted endpoints. Keep credentials synthetic.
 
+For timeout tests, use `peer.pendingUntilAbort(endpoint)` and pass the caller's `AbortSignal` to fetch. The fake rejects with the abort reason; the client owns the deadline and retry policy. Use `peer.empty(endpoint)` for an HTTP 204 with no body, or `peer.raw(endpoint, { status, headers, body })` to script exact HTTP fields, such as a non-JSON body, an explicit batch reply, or a mismatched request ID. `peer.error` accepts optional JSON-RPC `data`. These fixtures represent external peers; they do not enable notifications or batches on the inbound webtrigger.
+
 ### Route a peer to a local webtrigger
 
 Use `peer.webtrigger(endpoint, destinationHandler, destinationContext)` instead of scripting a reply. This uses the same injected `peer.fetch`. The destination context comes from fixture setup, not from the source request. The real destination handler still performs ingress, authentication, and dispatch. This tests an in-process handoff, not deployed Forge delivery.

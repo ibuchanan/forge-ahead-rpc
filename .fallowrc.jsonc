@@ -28,6 +28,7 @@
     "tests/fixtures/packed-vitest/inbound.mts",
     "tests/fixtures/packed-vitest/outbound.mts",
     "tests/fixtures/packed-vitest/loopback.mts",
+    "tests/fixtures/packed-vitest/peer-interop.mts",
     "tests/fixtures/packed-vitest/workdown-before.mts",
     "tests/fixtures/packed-vitest/workdown-after.mts"
   ]

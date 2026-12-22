@@ -13,7 +13,9 @@ export function createHttpRpcClient(
       body: JSON.stringify(payload),
     });
     if (!response.ok) throw new Error(`Peer HTTP ${response.status}`);
-    const reply: unknown = await response.json();
+    const reply: unknown = await response.json().catch(() => {
+      throw new Error("Peer response was not JSON");
+    });
     if (!isJSONRPCResponse(reply)) throw new Error("Invalid RPC reply");
     client.receive(reply);
   }, id);
