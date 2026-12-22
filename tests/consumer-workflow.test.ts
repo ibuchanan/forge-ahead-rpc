@@ -30,15 +30,17 @@ test("consumer generator has a read-only drift check and deterministic artifacts
   run("check");
 });
 
-test("packed runtime entry points do not import the Ajv generator", () => {
-  if (!process.env["RPC_CHECK_BUILDS"]) return;
-  const manifest = JSON.parse(readFileSync("package.json", "utf8"));
-  expect(manifest.devDependencies.ajv).toBeDefined();
-  expect(manifest.dependencies.ajv).toBeUndefined();
-  for (const entry of ["index", "webtrigger"]) {
-    for (const ext of ["mjs", "cjs"]) {
-      const content = readFileSync(`dist/${entry}.${ext}`, "utf8");
-      expect(content).not.toMatch(/(?:ajv|generator)/i);
+test.skipIf(!process.env["RPC_CHECK_BUILDS"])(
+  "packed runtime entry points do not import the Ajv generator",
+  () => {
+    const manifest = JSON.parse(readFileSync("package.json", "utf8"));
+    expect(manifest.devDependencies.ajv).toBeDefined();
+    expect(manifest.dependencies.ajv).toBeUndefined();
+    for (const entry of ["index", "webtrigger"]) {
+      for (const ext of ["mjs", "cjs"]) {
+        const content = readFileSync(`dist/${entry}.${ext}`, "utf8");
+        expect(content).not.toMatch(/(?:ajv|generator)/i);
+      }
     }
-  }
-});
+  },
+);

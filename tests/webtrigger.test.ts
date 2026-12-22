@@ -122,106 +122,116 @@ test("Jira admin authentication uses trusted site and current Jira account on ev
   expect(calls).toEqual(["jira-verified"]);
 });
 
-test("Jira admin verifier distinguishes bad credentials, non-admin, and unavailable Jira", async () => {
-  calls.length = 0;
-  const basic = `Basic ${Buffer.from("claim@example.test:api-token").toString("base64")}`;
-  const input = request({
-    headers: { "Content-Type": ["application/json"], Authorization: [basic] },
-  });
-  const installation = { jiraSiteUrl: "https://trusted.atlassian.net" };
-  const invoke = async (
-    authorization: string,
-    jira: (url: string) => Promise<{ status: number; body: unknown }>,
-  ) =>
-    createWebtrigger({
-      ...options,
-      installation: (context: { installation: typeof installation }) =>
-        context.installation,
-      authenticate: createJiraAdminAuthenticator(jira),
-      context: (
-        _installation: typeof installation,
-        principal: { accountId: string },
-      ) => ({ principal }),
-    })(
-      {
-        ...input,
-        headers: { ...input.headers, Authorization: [authorization] },
-        body: body("rpc.discover"),
+const jiraSite = { jiraSiteUrl: "https://trusted.atlassian.net" };
+const basicAuth = (credentials: string) =>
+  `Basic ${Buffer.from(credentials).toString("base64")}`;
+const validBasic = basicAuth("claim@example.test:api-token");
+const jiraIdentity = { status: 200, body: { accountId: "verified" } };
+const jiraAdmin = {
+  status: 200,
+  body: { permissions: { ADMINISTER: { havePermission: true } } },
+};
+const discoverWithJira = (
+  authorization: string,
+  jira: (url: string) => Promise<{ status: number; body: unknown }>,
+) =>
+  createWebtrigger({
+    ...options,
+    installation: (context: { installation: typeof jiraSite }) =>
+      context.installation,
+    authenticate: createJiraAdminAuthenticator(jira),
+    context: (
+      _installation: typeof jiraSite,
+      principal: { accountId: string },
+    ) => ({ principal }),
+  })(
+    request({
+      headers: {
+        "Content-Type": ["application/json"],
+        Authorization: [authorization],
       },
-      { installation },
-    );
-  const admin = {
-    status: 200,
-    body: { permissions: { ADMINISTER: { havePermission: true } } },
-  };
-  const identity = { status: 200, body: { accountId: "verified" } };
-  for (const malformed of [
-    "Bearer token",
-    "Basic ???",
-    "Basic Zm9v",
-    `Basic ${Buffer.from("not-email:token").toString("base64")}`,
-    ...[
-      ":token",
-      "claim@example.test:",
-      "claim@example.test:token\n",
-      "claim@example.test:token\r",
-      "claim@example.test:to\nken",
-      "claim@example.test:to\rken",
-      "claim:extra@example.test:token",
-      "claim@exam ple.test:token",
-    ].map(
-      (credentials) => `Basic ${Buffer.from(credentials).toString("base64")}`,
-    ),
-  ]) {
+      body: body("rpc.discover"),
+    }),
+    { installation: jiraSite },
+  );
+
+test.each([
+  ["a non-Basic scheme", "Bearer token"],
+  ["non-base64 credentials", "Basic ???"],
+  ["credentials without a colon", "Basic Zm9v"],
+  ["a username that is not an email", basicAuth("not-email:token")],
+  ["an empty username", basicAuth(":token")],
+  ["an empty token", basicAuth("claim@example.test:")],
+  ["a trailing line feed", basicAuth("claim@example.test:token\n")],
+  ["a trailing carriage return", basicAuth("claim@example.test:token\r")],
+  ["an embedded line feed", basicAuth("claim@example.test:to\nken")],
+  ["an embedded carriage return", basicAuth("claim@example.test:to\rken")],
+  ["a colon inside the username", basicAuth("claim:extra@example.test:token")],
+  ["whitespace in the email host", basicAuth("claim@exam ple.test:token")],
+])(
+  "Jira admin verifier rejects %s with 401 without calling Jira",
+  async (_label, authorization) => {
+    calls.length = 0;
     let called = false;
-    const result = await invoke(malformed, async () => {
+    const result = await discoverWithJira(authorization, async () => {
       called = true;
-      return identity;
+      return jiraIdentity;
     });
     expect(result.statusCode).toBe(401);
     expect(called).toBe(false);
-  }
-  for (const [jira, status] of [
-    [
-      async (url: string) =>
-        url.endsWith("/myself")
-          ? { status: 401, body: { emailAddress: "secret" } }
-          : admin,
-      401,
-    ],
-    [
-      async (url: string) =>
-        url.endsWith("/myself")
-          ? identity
-          : {
-              status: 200,
-              body: { permissions: { ADMINISTER: { havePermission: false } } },
-            },
-      403,
-    ],
-    [
-      async (url: string) =>
-        url.endsWith("/myself") ? identity : { status: 401, body: {} },
-      401,
-    ],
-    [
-      async () => {
-        throw new Error("secret outage");
-      },
-      503,
-    ],
-    [
-      async (url: string) =>
-        url.endsWith("/myself") ? identity : { status: 200, body: {} },
-      503,
-    ],
-  ] as const) {
-    const response = await invoke(basic, jira);
+    expect(calls).toEqual([]);
+  },
+);
+
+test.each([
+  [
+    "Jira rejecting the credentials at /myself",
+    async (url: string) =>
+      url.endsWith("/myself")
+        ? { status: 401, body: { emailAddress: "secret" } }
+        : jiraAdmin,
+    401,
+  ],
+  [
+    "a non-admin account",
+    async (url: string) =>
+      url.endsWith("/myself")
+        ? jiraIdentity
+        : {
+            status: 200,
+            body: { permissions: { ADMINISTER: { havePermission: false } } },
+          },
+    403,
+  ],
+  [
+    "Jira rejecting the credentials at /mypermissions",
+    async (url: string) =>
+      url.endsWith("/myself") ? jiraIdentity : { status: 401, body: {} },
+    401,
+  ],
+  [
+    "Jira being unreachable",
+    async () => {
+      throw new Error("secret outage");
+    },
+    503,
+  ],
+  [
+    "a malformed permissions body",
+    async (url: string) =>
+      url.endsWith("/myself") ? jiraIdentity : { status: 200, body: {} },
+    503,
+  ],
+])(
+  "Jira admin verifier maps %s to %d with a generic body",
+  async (_label, jira, status) => {
+    calls.length = 0;
+    const response = await discoverWithJira(validBasic, jira);
     expect(response.statusCode).toBe(status);
     expect(response.body).toBe('{"error":"Request rejected"}');
-  }
-  expect(calls).toEqual([]);
-});
+    expect(calls).toEqual([]);
+  },
+);
 
 test("Jira admin verifier maps non-200 responses at either endpoint before reading their bodies", async () => {
   const authorization = `Basic ${Buffer.from("claim@example.test:api-token").toString("base64")}`;
@@ -431,51 +441,70 @@ test("malformed JSON is authenticated before returning a JSON-RPC parse error", 
   });
 });
 
-test("ingress rejects before dispatch with stable precedence and no secret leakage", async () => {
-  calls.length = 0;
-  const handle = createWebtrigger(options);
-  for (const [input, status] of [
-    [request({ method: "GET", headers: {} }), 405],
-    [request({ headers: { "Content-Type": ["text/plain"] } }), 415],
-    [request({ body: "x".repeat(65_537) }), 413],
-    [
-      request({
-        headers: {
-          "content-type": ["application/json"],
-          "Content-Type": ["application/json"],
-        },
-      }),
-      400,
-    ],
-    [
-      request({
-        headers: {
-          "Content-Type": ["application/json"],
-          Authorization: ["a", "b"],
-        },
-      }),
-      400,
-    ],
-    [request({ headers: { "Content-Type": "application/json" } }), 400],
-    [request({ headers: null }), 400],
-    [
-      request({
-        headers: {
-          Authorization: [null],
-          "Content-Type": ["application/json"],
-        },
-      }),
-      400,
-    ],
-    [request({ body: "é".repeat(32_769) }), 413],
-    [request({ headers: { "Content-Type": ["application/json"] } }), 401],
-  ] as const) {
-    const response = await handle(input, forgeContext);
+test.each([
+  ["a non-POST method", request({ method: "GET", headers: {} }), 405],
+  [
+    "a non-JSON content type",
+    request({ headers: { "Content-Type": ["text/plain"] } }),
+    415,
+  ],
+  ["an oversized body", request({ body: "x".repeat(65_537) }), 413],
+  [
+    "duplicate Content-Type headers differing in case",
+    request({
+      headers: {
+        "content-type": ["application/json"],
+        "Content-Type": ["application/json"],
+      },
+    }),
+    400,
+  ],
+  [
+    "multiple Authorization values",
+    request({
+      headers: {
+        "Content-Type": ["application/json"],
+        Authorization: ["a", "b"],
+      },
+    }),
+    400,
+  ],
+  [
+    "a non-array header value",
+    request({ headers: { "Content-Type": "application/json" } }),
+    400,
+  ],
+  ["null headers", request({ headers: null }), 400],
+  [
+    "a null Authorization value",
+    request({
+      headers: {
+        Authorization: [null],
+        "Content-Type": ["application/json"],
+      },
+    }),
+    400,
+  ],
+  [
+    "a body oversized in bytes but not in characters",
+    request({ body: "é".repeat(32_769) }),
+    413,
+  ],
+  [
+    "a missing Authorization header",
+    request({ headers: { "Content-Type": ["application/json"] } }),
+    401,
+  ],
+])(
+  "ingress rejects %s with %d before dispatch and without leaking secrets",
+  async (_label, input, status) => {
+    calls.length = 0;
+    const response = await createWebtrigger(options)(input, forgeContext);
     expect(response.statusCode).toBe(status);
     expect(response.body).not.toContain("secret");
-  }
-  expect(calls).toEqual([]);
-});
+    expect(calls).toEqual([]);
+  },
+);
 
 test("missing Forge context is unavailable without consulting installation or authentication", async () => {
   calls.length = 0;

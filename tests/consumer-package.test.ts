@@ -33,33 +33,35 @@ test("consumer build-time entry generates the reviewed contract", () => {
   );
 });
 
-test("Node 22-targeted package resolves ESM and CommonJS entries", async () => {
-  if (!process.env["RPC_CHECK_BUILDS"]) return;
-  const esm = spawnSync(
-    "bun",
-    [
-      "run",
-      "-e",
-      'import { createDispatcher } from "forge-ahead-rpc"; import * as webtrigger from "forge-ahead-rpc/webtrigger"; if (typeof createDispatcher !== "function" || typeof webtrigger.createWebtrigger !== "function" || "createJiraAdminAuthenticator" in webtrigger) process.exit(1)',
-    ],
-    { encoding: "utf8" },
-  );
-  expect(esm.status).toBe(0);
-  const runtime = {
-    "forge-ahead-rpc": [
-      "createDispatcher",
-      "createExecutor",
-      "createTestProfileSelection",
-      "createWebDispatcher",
-      "rpcErrorCatalog",
-    ],
-    "forge-ahead-rpc/webtrigger": ["createWebtrigger"],
-    "forge-ahead-rpc/generator": ["generateContract"],
-  };
-  for (const [entry, names] of Object.entries(runtime)) {
-    const imported = await import(entry);
-    expect(Object.keys(imported).sort()).toEqual(names.sort());
-    expect(Object.keys(require(entry)).sort()).toEqual(names);
-  }
-  expect(typeof generateContract).toBe("function");
-});
+test.skipIf(!process.env["RPC_CHECK_BUILDS"])(
+  "Node 22-targeted package resolves ESM and CommonJS entries",
+  async () => {
+    const esm = spawnSync(
+      "bun",
+      [
+        "run",
+        "-e",
+        'import { createDispatcher } from "forge-ahead-rpc"; import * as webtrigger from "forge-ahead-rpc/webtrigger"; if (typeof createDispatcher !== "function" || typeof webtrigger.createWebtrigger !== "function" || "createJiraAdminAuthenticator" in webtrigger) process.exit(1)',
+      ],
+      { encoding: "utf8" },
+    );
+    expect(esm.status).toBe(0);
+    const runtime = {
+      "forge-ahead-rpc": [
+        "createDispatcher",
+        "createExecutor",
+        "createTestProfileSelection",
+        "createWebDispatcher",
+        "rpcErrorCatalog",
+      ],
+      "forge-ahead-rpc/webtrigger": ["createWebtrigger"],
+      "forge-ahead-rpc/generator": ["generateContract"],
+    };
+    for (const [entry, names] of Object.entries(runtime)) {
+      const imported = await import(entry);
+      expect(Object.keys(imported).sort()).toEqual(names.sort());
+      expect(Object.keys(require(entry)).sort()).toEqual(names);
+    }
+    expect(typeof generateContract).toBe("function");
+  },
+);

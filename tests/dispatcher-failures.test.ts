@@ -41,39 +41,37 @@ const failure = (
   id: string | number | null = null,
 ) => ({ jsonrpc: "2.0" as const, id, error: { code, message } });
 
-test("malformed JSON and invalid envelopes are distinct and do not execute", async () => {
+test("malformed JSON is a parse error and does not execute", async () => {
   writes.length = 0;
   expect(await dispatch('{"jsonrpc":', {})).toEqual(
     failure(-32700, "Parse error"),
   );
-  for (const request of [
-    [],
-    [call("batch")],
-    { ...call("extra"), extra: true },
-    { ...call("null"), id: null },
-    { ...call("array"), params: [] },
-    { ...call("nan"), id: Number.NaN },
-    { ...call("infinity"), id: Infinity },
-    {
-      jsonrpc: "2.0",
-      method: "record.write",
-      params: { value: "notification" },
-    },
-  ]) {
-    expect(await dispatch(request, {})).toEqual(
-      failure(
-        -32600,
-        "Invalid request",
-        typeof (request as { id?: unknown })?.id === "string" ||
-          (typeof (request as { id?: unknown })?.id === "number" &&
-            Number.isFinite((request as { id: number }).id))
-          ? (request as { id: string | number }).id
-          : null,
-      ),
-    );
-  }
   expect(writes).toEqual([]);
 });
+
+test.each([
+  ["an empty batch", [], null],
+  ["a batch with a call", [call("batch")], null],
+  ["an unknown extra member", { ...call("extra"), extra: true }, 1],
+  ["a null id", { ...call("null"), id: null }, null],
+  ["array params", { ...call("array"), params: [] }, 1],
+  ["a NaN id", { ...call("nan"), id: Number.NaN }, null],
+  ["an infinite id", { ...call("infinity"), id: Infinity }, null],
+  [
+    "a notification without an id",
+    { jsonrpc: "2.0", method: "record.write", params: { value: "n" } },
+    null,
+  ],
+])(
+  "%s is an invalid request echoing id %p and does not execute",
+  async (_label, request, id) => {
+    writes.length = 0;
+    expect(await dispatch(request, {})).toEqual(
+      failure(-32600, "Invalid request", id),
+    );
+    expect(writes).toEqual([]);
+  },
+);
 
 test("unknown methods, invalid params, expected errors and exceptions are safe", async () => {
   writes.length = 0;
