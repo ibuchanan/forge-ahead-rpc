@@ -12,7 +12,7 @@
   "exports": {
     ".": {
       "import": {
-        "types": "./dist/index.d.ts",
+        "types": "./dist/index.d.mts",
         "default": "./dist/index.mjs"
       },
       "require": {
@@ -22,7 +22,7 @@
     },
     "./webtrigger": {
       "import": {
-        "types": "./dist/webtrigger.d.ts",
+        "types": "./dist/webtrigger.d.mts",
         "default": "./dist/webtrigger.mjs"
       },
       "require": {
@@ -32,7 +32,7 @@
     },
     "./generator": {
       "import": {
-        "types": "./dist/generator.d.ts",
+        "types": "./dist/generator.d.mts",
         "default": "./dist/generator.mjs"
       },
       "require": {
@@ -42,7 +42,7 @@
     },
     "./testing": {
       "import": {
-        "types": "./dist/testing.d.ts",
+        "types": "./dist/testing.d.mts",
         "default": "./dist/testing.mjs"
       },
       "require": {
@@ -52,12 +52,12 @@
     }
   },
   "main": "dist/index.cjs",
-  "types": "dist/index.d.ts",
+  "types": "dist/index.d.cts",
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "sh scripts/build.sh",
+    "build": "node scripts/ensure-errors-declarations.mjs && tsdown",
     "build:development": "tsdown --config tsdown.development.config.json --no-dts",
     "test:profiles": "RPC_CHECK_BUILDS=1 bun test tests/development-profile.test.ts",
     "changelog": "git cliff --config cliff.toml --unreleased -o CHANGELOG.md",
