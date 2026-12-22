@@ -1,20 +1,18 @@
-import { type AuditPort, auditSession } from "./audit";
-import { createWebDispatcher, type WebOptions } from "./index";
-import { authenticationOutcome } from "./webtrigger-auth";
+import { type AuditPort, assertAuditPort, auditSession } from "./audit";
+import { createWebDispatcher, type WebOptions } from "./web";
+import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 import { validateWebtriggerRequest } from "./webtrigger-request";
 
-/** Forge dynamic webtrigger request shape (no Forge runtime dependency). */
-export type WebtriggerRequest = {
-  method: string;
-  headers?: Record<string, string[]>;
-  body?: string;
-  queryParameters?: Record<string, string[]>;
-};
-export type WebtriggerResponse = {
-  statusCode: number;
-  headers: { "Content-Type": string[] };
-  body: string;
-};
+export type { WebtriggerRequest, WebtriggerResponse };
+
+/** Stable HTTP status and safe audit reason for each authentication outcome. */
+const authenticationOutcomes = {
+  missing: { status: 401, reason: "invalid-credentials" },
+  unauthorized: { status: 401, reason: "invalid-credentials" },
+  forbidden: { status: 403, reason: "not-admin" },
+  unavailable: { status: 503, reason: "unavailable" },
+  authenticated: { status: 200, reason: "authenticated" },
+} as const;
 
 type Authentication<Principal> =
   | { kind: "authenticated"; principal: Principal }
@@ -32,6 +30,14 @@ export type WebtriggerOptions<Context, ForgeContext, Installation, Principal> =
     /** App-provided acknowledged CloudEvents publisher; required for critical methods. */
     audit?: AuditPort<Installation, Principal>;
   };
+
+type Authenticated<Installation, Principal> = {
+  ok: true;
+  installation: Installation;
+  principal: Principal;
+};
+type Rejected = { ok: false; status: number };
+const rejected = (status: number): Rejected => ({ ok: false, status });
 
 const json = (statusCode: number, value: unknown): WebtriggerResponse => ({
   statusCode,
@@ -57,34 +63,25 @@ export function createWebtrigger<
     !auditPort
   )
     throw new Error("critical web methods require an audit publisher");
-  if (
-    auditPort &&
-    (!auditPort.source ||
-      typeof auditPort.identity !== "function" ||
-      typeof auditPort.publish !== "function" ||
-      typeof auditPort.onFailure !== "function" ||
-      !Number.isFinite(auditPort.timeoutMs) ||
-      auditPort.timeoutMs <= 0)
-  )
-    throw new Error("invalid audit configuration");
+  if (auditPort) assertAuditPort(auditPort);
   const authenticate = async (
     authorization: string | undefined,
     forgeContext: ForgeContext,
-  ) => {
+  ): Promise<Authenticated<Installation, Principal> | Rejected> => {
     // A missing header remains 401 even when trusted installation lookup fails.
     let installation: Installation | undefined;
     try {
       installation = options.installation(forgeContext);
     } catch {
-      if (authorization) return 503;
+      if (authorization) return rejected(503);
       try {
         auditPort?.onFailure("authentication");
       } catch {
         /* Preserve 401. */
       }
-      return 401;
+      return rejected(401);
     }
-    if (installation == null) return authorization ? 503 : 401;
+    if (installation == null) return rejected(authorization ? 503 : 401);
     let auth: Authentication<Principal> | { kind: "missing" };
     if (!authorization) auth = { kind: "missing" };
     else {
@@ -98,8 +95,8 @@ export function createWebtrigger<
       auth.kind === "authenticated" &&
       (!auth.principal || typeof auth.principal !== "object")
     )
-      return 503;
-    const outcome = authenticationOutcome(auth.kind);
+      return rejected(503);
+    const outcome = authenticationOutcomes[auth.kind];
     const principal =
       auth.kind === "authenticated" ? auth.principal : undefined;
     try {
@@ -112,8 +109,8 @@ export function createWebtrigger<
       // Authentication audit is best-effort; retain the decided HTTP status.
     }
     return auth.kind === "authenticated"
-      ? { installation, principal: auth.principal }
-      : outcome.status;
+      ? { ok: true, installation, principal: auth.principal }
+      : rejected(outcome.status);
   };
   return async (
     request: WebtriggerRequest,
@@ -128,7 +125,7 @@ export function createWebtrigger<
         validated.authorization,
         forgeContext,
       );
-      if (typeof authenticated === "number") return failure(authenticated);
+      if (!authenticated.ok) return failure(authenticated.status);
       const { installation, principal } = authenticated;
       const context = options.context(installation, principal);
       if (context == null) return failure(503);

@@ -1,5 +1,5 @@
 import type { Request } from "./envelope";
-import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger";
+import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
 /** Bind a webtrigger to test context without replacing its ingress or dispatch. */
 export function createRpcTestHarness<ForgeContext>(

@@ -41,6 +41,21 @@ export type AuditPort<Installation, Principal> = {
   timeoutMs: number;
 };
 
+/** Reject an operator-supplied port that could not publish or report failures. */
+export function assertAuditPort<Installation, Principal>(
+  port: AuditPort<Installation, Principal>,
+): void {
+  if (
+    !port.source ||
+    typeof port.identity !== "function" ||
+    typeof port.publish !== "function" ||
+    typeof port.onFailure !== "function" ||
+    !Number.isFinite(port.timeoutMs) ||
+    port.timeoutMs <= 0
+  )
+    throw new Error("invalid audit configuration");
+}
+
 /** Format a single allowlisted CloudEvent without copying request or exception data. */
 export function auditEvent(
   source: string,

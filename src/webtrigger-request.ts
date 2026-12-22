@@ -1,4 +1,4 @@
-import type { WebtriggerRequest } from "./webtrigger";
+import type { WebtriggerRequest } from "./webtrigger-types";
 
 const containsCredentials = (value: unknown): boolean => {
   if (!value || typeof value !== "object") return false;

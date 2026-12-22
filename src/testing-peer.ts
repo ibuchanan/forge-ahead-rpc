@@ -1,6 +1,6 @@
 import type { Request as RpcRequest } from "./envelope";
 
-import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger";
+import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
 type PeerScript = (
   observed: ObservedRequest,
