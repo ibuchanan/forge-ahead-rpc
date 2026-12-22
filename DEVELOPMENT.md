@@ -1,9 +1,9 @@
 # Development
 
-Install dependencies with `npm install`. After changing dependencies in
-`package.json`, run `npm install --package-lock-only --ignore-scripts` to refresh
-the npm lockfile, then install and run the checks. The npm lockfile and
-pack/release lifecycle use npm; tests and TypeScript utilities use Bun. The
+Install dependencies with `bun install`. After changing dependencies in
+`package.json`, run `bun install --lockfile-only --ignore-scripts` to refresh
+`bun.lock`, then install and run the checks. The pack/release lifecycle uses
+npm; the lockfile, tests, and TypeScript utilities use Bun. The
 package stays `private` until an explicit publishing decision and
 release-readiness review.
 

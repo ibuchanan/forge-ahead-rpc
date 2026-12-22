@@ -15,7 +15,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 git cliff --offline --no-exec --tag "$tag" --output "$tmp/CHANGELOG.md"
 bun run --bun npm version "$version" --no-git-tag-version --ignore-scripts --allow-same-version
 cp "$tmp/CHANGELOG.md" CHANGELOG.md
-git add -- package.json package-lock.json CHANGELOG.md
+git add -- package.json CHANGELOG.md
 git commit -m "chore(release): $tag"
 git tag -m "$tag" "$tag"
 git -c push.followTags=false push --atomic origin main "refs/tags/$tag"
