@@ -65,38 +65,46 @@ function instanceOf(normalized: OpenRpcSchema): fc.Arbitrary<unknown> {
   const types = Array.isArray(normalized.type)
     ? normalized.type
     : [normalized.type];
-  const nullable = types.includes("null");
   const kind = types.find((type) => type !== "null") ?? "null";
-  let value: fc.Arbitrary<unknown>;
-  if ("const" in normalized) value = fc.constant(normalized.const);
-  else if (normalized.enum) value = fc.constantFrom(...normalized.enum);
-  else if (kind === "string")
-    value = fc.string({
-      ...(normalized.minLength === undefined
-        ? {}
-        : { minLength: normalized.minLength }),
-      ...(normalized.maxLength === undefined
-        ? {}
-        : { maxLength: normalized.maxLength }),
-    });
-  else if (kind === "boolean") value = fc.boolean();
-  else if (kind === "object") {
-    const entries = Object.entries(normalized.properties ?? {}).map(
-      ([key, child]) =>
-        (normalized.required?.includes(key)
-          ? instanceOf(child)
-          : fc.option(instanceOf(child), { nil: undefined })
-        ).map((item) => [key, item] as const),
-    );
-    value = fc
-      .tuple(...entries)
-      .map((pairs) =>
-        Object.fromEntries(pairs.filter(([, item]) => item !== undefined)),
-      );
-  } else value = fc.constant(null);
-  return nullable && kind !== "null"
+  const value = baseValueOf(normalized, kind);
+  return types.includes("null") && kind !== "null"
     ? fc.oneof(value, fc.constant(null))
     : value;
+}
+
+function baseValueOf(
+  normalized: OpenRpcSchema,
+  kind: string,
+): fc.Arbitrary<unknown> {
+  if ("const" in normalized) return fc.constant(normalized.const);
+  if (normalized.enum) return fc.constantFrom(...normalized.enum);
+  if (kind === "string") return stringOf(normalized);
+  if (kind === "boolean") return fc.boolean();
+  if (kind === "object") return objectOf(normalized);
+  return fc.constant(null);
+}
+
+function stringOf(normalized: OpenRpcSchema): fc.Arbitrary<string> {
+  const { minLength, maxLength } = normalized;
+  return fc.string({
+    ...(minLength === undefined ? {} : { minLength }),
+    ...(maxLength === undefined ? {} : { maxLength }),
+  });
+}
+
+function objectOf(normalized: OpenRpcSchema): fc.Arbitrary<unknown> {
+  const entries = Object.entries(normalized.properties ?? {}).map(
+    ([key, child]) =>
+      (normalized.required?.includes(key)
+        ? instanceOf(child)
+        : fc.option(instanceOf(child), { nil: undefined })
+      ).map((item) => [key, item] as const),
+  );
+  return fc
+    .tuple(...entries)
+    .map((pairs) =>
+      Object.fromEntries(pairs.filter(([, item]) => item !== undefined)),
+    );
 }
 
 const normalize = (value: unknown) =>
