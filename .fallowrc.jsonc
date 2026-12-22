@@ -23,6 +23,8 @@
     "examples/tracer/contract-types.ts",
     "examples/tracer/generate.ts",
     "examples/tracer/generated/web-policy.ts",
-    "tests/contract-types.ts"
+    "tests/contract-types.ts",
+    // The pack check copies this fixture into an isolated consumer.
+    "tests/fixtures/packed-vitest/inbound.mts"
   ]
 }

@@ -10,3 +10,20 @@ trap 'exit 1' HUP INT TERM
 npm pack --ignore-scripts --pack-destination "$package_dir"
 publint --strict "$package_dir"/*.tgz
 attw --profile node16 "$package_dir"/*.tgz
+
+consumer="$package_dir/consumer"
+mkdir -p "$consumer/node_modules/forge-ahead-rpc" "$consumer/node_modules/@forge-ahead"
+# Reuse installed dependencies; only the package under test comes from the tarball.
+ln -s "$PWD/node_modules/vitest" "$consumer/node_modules/vitest"
+ln -s "$PWD/node_modules/json-rpc-2.0" "$consumer/node_modules/json-rpc-2.0"
+ln -s "$PWD/node_modules/@forge-ahead/errors" "$consumer/node_modules/@forge-ahead/errors"
+tar -xzf "$package_dir"/*.tgz -C "$consumer/node_modules/forge-ahead-rpc" --strip-components=1
+cp tests/fixtures/packed-vitest/inbound.mts "$consumer/inbound.test.mts"
+vitest="$PWD/node_modules/vitest/vitest.mjs"
+tsc="$PWD/node_modules/typescript/bin/tsc"
+(
+  cd "$consumer"
+  node "$tsc" --noEmit --strict --skipLibCheck --target ES2022 --module NodeNext inbound.test.mts
+  node -e 'if (typeof require("forge-ahead-rpc/testing").createRpcTestHarness !== "function") process.exit(1)'
+  node "$vitest" run
+)

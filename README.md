@@ -22,6 +22,27 @@ The [consumer fixture](examples/tracer/DEVELOPMENT.md) shows the complete spec-e
 
 See the [OpenRPC profile](docs/reference/openrpc-profile.md) and [development guide](DEVELOPMENT.md). Local tests do not establish deployed Forge security or production readiness.
 
+## Test a webtrigger with Vitest
+
+<!-- cspell:words Vitest -->
+
+Use the opt-in `forge-ahead-rpc/testing` entry point to exercise the real webtrigger handler in Node.js without deploying. Bind your app's test context and synthetic headers once, then call a Command by method name:
+
+```ts
+import { createRpcTestHarness } from "forge-ahead-rpc/testing";
+import { expect, test } from "vitest";
+
+const rpc = createRpcTestHarness(webtrigger, testContext, {
+  headers: { Authorization: ["Bearer synthetic-fixture"] },
+});
+
+test("greets the caller", async () => {
+  expect(await rpc.call("greeting.hello", { name: "Ada" })).toBe("Hello Ada");
+});
+```
+
+Use your handler's actual authentication setup with test dependencies; the helper does not bypass ingress. Omitted params become `{}`. `call` returns the decoded result (including `null`) and rejects with `kind: "http"`, `"rpc"`, or `"invalid-response"` when the response fails. HTTP and RPC errors also expose `status` and `code`, respectively. Vitest is only needed by the test suite, not by the helper.
+
 ## Contributions
 
 Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
