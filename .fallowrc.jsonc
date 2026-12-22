@@ -12,9 +12,6 @@
   "ignoreDependencies": [
     // The changelog script calls `git cliff`, which Fallow does not associate with git-cliff.
     "git-cliff",
-    // pack-check.sh calls these binaries; Fallow does not trace shell-script commands.
-    "@arethetypeswrong/cli",
-    "publint",
     // tsdown bundles Ajv into the build-time generator; deployed runtime entries do not import it.
     "ajv"
   ],
