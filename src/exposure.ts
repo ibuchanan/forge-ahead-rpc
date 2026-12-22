@@ -5,6 +5,11 @@ import {
 } from "./openrpc";
 
 export type Mode = "asApp" | "asUser";
+/** Reviewed web exposure per method, as generated and as read from the catalog. */
+export type Policy = Record<
+  string,
+  { execution: Mode; audit: "standard" | "critical" }
+>;
 export type Metadata = {
   web?: boolean;
   execution?: Mode;

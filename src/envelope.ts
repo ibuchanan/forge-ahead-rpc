@@ -1,13 +1,4 @@
-import type { PublicError } from "./errors";
-
-function requiredError(
-  errors: ReadonlyMap<string, PublicError>,
-  name: string,
-): PublicError {
-  const definition = errors.get(name);
-  if (!definition) throw new Error("missing built-in error mapping");
-  return definition;
-}
+import { type PublicError, requiredError } from "./errors";
 
 export type Request = {
   jsonrpc: "2.0";

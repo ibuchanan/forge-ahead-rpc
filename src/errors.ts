@@ -25,6 +25,16 @@ const validTitle = (title: unknown): title is string =>
   typeof title === "string" && /^[\x20-\x7e]{1,120}$/.test(title);
 export type PublicError = { code: number; message: string };
 
+/** Look up a built-in mapping that `resolveErrors` always provides. */
+export function requiredError(
+  errors: ReadonlyMap<string, PublicError>,
+  name: string,
+): PublicError {
+  const definition = errors.get(name);
+  if (!definition) throw new Error("missing built-in error mapping");
+  return definition;
+}
+
 function validApplicationCode(
   code: unknown,
   standard: PublicError | undefined,

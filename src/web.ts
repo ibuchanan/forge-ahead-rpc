@@ -1,18 +1,20 @@
 import type { DispatchAudit } from "./dispatcher";
-import { dispatcher } from "./dispatcher";
+import { validatedDispatcher } from "./dispatcher";
 import { type Response, validateEnvelope } from "./envelope";
 import { validateErrorMetadata } from "./error-metadata";
-import { type PublicError, resolveErrors } from "./errors";
+import { requiredError, resolveErrors } from "./errors";
 import type { Options } from "./executor";
-import { type Mode, methodMetadata, webDocument } from "./exposure";
+import {
+  type Mode,
+  methodMetadata,
+  type Policy,
+  webDocument,
+} from "./exposure";
 import type { OpenRpcDocument } from "./openrpc";
 
 export type WebOptions<Context> = Options<Context> & {
   /** Generated reviewed maximum; must match the catalog before serving requests. */
-  webPolicy: Record<
-    string,
-    { execution: Mode; audit: "standard" | "critical" }
-  >;
+  webPolicy: Policy;
   catalog: OpenRpcDocument;
   /** Trusted installation selection; absence exposes no application method. */
   selection?: (context: Context) => Record<string, Mode>;
@@ -46,10 +48,7 @@ export function createWebDispatcher<Context>(
   { requireAudit = false }: { requireAudit?: boolean } = {},
 ) {
   const eligible = new Map<string, Mode>();
-  const reviewed: Record<
-    string,
-    { execution: Mode; audit: "standard" | "critical" }
-  > = {};
+  const reviewed: Policy = {};
   for (const method of options.catalog.methods) {
     if (method["name"] === "rpc.discover")
       throw new Error("reserved method name rpc.discover");
@@ -95,7 +94,7 @@ export function createWebDispatcher<Context>(
     );
   };
   const errors = resolveErrors(options.errorCatalog);
-  const dispatchCore = dispatcher(
+  const dispatchCore = validatedDispatcher(
     {
       handlers: options.handlers,
       inputValidators: options.inputValidators,
@@ -109,7 +108,7 @@ export function createWebDispatcher<Context>(
     name: string,
     message?: string,
   ): Response => {
-    const definition = errors.get(name) as PublicError;
+    const definition = requiredError(errors, name);
     return {
       jsonrpc: "2.0",
       id,

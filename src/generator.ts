@@ -1,7 +1,7 @@
 import Ajv from "ajv";
 import standaloneCode from "ajv/dist/standalone/index.js";
 import { validateErrorMetadata } from "./error-metadata";
-import { methodMetadata } from "./exposure";
+import { methodMetadata, type Policy } from "./exposure";
 import {
   emitSchemaType,
   fail,
@@ -17,10 +17,6 @@ import {
 } from "./generator-templates";
 
 type Obj = Record<string, unknown>;
-type Policy = Record<
-  string,
-  { execution: "asApp" | "asUser"; audit: "standard" | "critical" }
->;
 const methodName = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/;
 const identifier = /^[A-Za-z_$][\w$]*$/;
 

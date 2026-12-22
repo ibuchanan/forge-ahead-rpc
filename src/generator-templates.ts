@@ -1,7 +1,4 @@
-type Policy = Record<
-  string,
-  { execution: "asApp" | "asUser"; audit: "standard" | "critical" }
->;
+import type { Policy } from "./exposure";
 
 function heading(source: string) {
   return `// Generated from ${source}; do not edit.\n`;
