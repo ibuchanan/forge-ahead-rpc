@@ -17,6 +17,11 @@ npm run typecheck
 npm run test
 ```
 
+Type checking uses `bun check --no-script`. Keep the flag: without it Bun runs
+this repository's own `check` script instead of the type checker.
+`typecheck:node` checks `src` with Node-only types, so a Bun-only global cannot
+reach the package that Node consumers install.
+
 ## Coverage-backed complexity checks
 
 Run `bun run check` for the ordered verification workflow: build production and

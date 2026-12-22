@@ -69,7 +69,8 @@
     "lint:check:biome": "biome lint",
     "lint:check:fallow": "FALLOW_TELEMETRY=off fallow --summary",
     "lint:check:format": "biome format",
-    "lint:check:typecheck": "tsc --project tsconfig.typecheck.json --noEmit",
+    "lint:check:typecheck": "bun run typecheck",
+    "lint:check:typecheck-node": "bun run typecheck:node",
     "lint:docs": "run-p --npm-path bun --print-label \"lint:docs:*\"",
     "lint:docs:markdown": "markdownlint-cli2 \"**/*.md\"",
     "lint:docs:spelling": "cspell lint \"**/*.md\"",
@@ -83,7 +84,8 @@
     "coverage:convert": "bun run scripts/coverage.mjs",
     "test:watch": "bun test --watch --pass-with-no-tests",
     "todo": "git grep -n -I -F TO\"DO\" -- .; status=$?; if [ \"$status\" -eq 1 ]; then echo \"No TO\"\"DO markers found.\"; elif [ \"$status\" -ne 0 ]; then exit \"$status\"; fi",
-    "typecheck": "tsc --project tsconfig.typecheck.json --noEmit"
+    "typecheck": "bun check --no-script --project tsconfig.typecheck.json",
+    "typecheck:node": "bun check --no-script --project tsconfig.json"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18",
