@@ -23,7 +23,7 @@ vitest="$PWD/node_modules/vitest/vitest.mjs"
 tsc="$PWD/node_modules/typescript/bin/tsc"
 (
   cd "$consumer"
-  node "$tsc" --noEmit --strict --skipLibCheck --target ES2022 --module NodeNext inbound.test.mts
+  node "$tsc" --noEmit --strict --exactOptionalPropertyTypes --skipLibCheck --target ES2022 --module NodeNext inbound.test.mts
   node -e 'if (typeof require("forge-ahead-rpc/testing").createRpcTestHarness !== "function") process.exit(1)'
   node "$vitest" run
 )

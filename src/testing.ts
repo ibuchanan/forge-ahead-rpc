@@ -5,7 +5,7 @@ import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger";
 export function createRpcTestHarness<ForgeContext>(
   handle: (
     request: WebtriggerRequest,
-    context: ForgeContext,
+    context: ForgeContext | undefined,
   ) => Promise<WebtriggerResponse>,
   context: ForgeContext,
   defaults: Pick<WebtriggerRequest, "headers"> = {},
@@ -15,20 +15,33 @@ export function createRpcTestHarness<ForgeContext>(
     !Object.keys(headers).some((name) => name.toLowerCase() === "content-type")
   )
     headers["Content-Type"] = ["application/json"];
+  const request = (
+    input: Omit<Partial<WebtriggerRequest>, "headers"> & {
+      headers?: WebtriggerRequest["headers"];
+    },
+    invocation: { context: ForgeContext | undefined } = { context },
+  ) => {
+    const { headers: supplied, ...fields } = input;
+    const requestHeaders = Object.hasOwn(input, "headers") ? supplied : headers;
+    return handle(
+      {
+        method: "POST",
+        ...fields,
+        ...(requestHeaders !== undefined && { headers: requestHeaders }),
+      },
+      invocation.context,
+    );
+  };
   return {
+    request,
     async call(
       method: string,
       params: Request["params"] = {},
       { id = 1 }: { id?: Request["id"] } = {},
     ) {
-      const response = await handle(
-        {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ jsonrpc: "2.0", method, params, id }),
-        },
-        context,
-      );
+      const response = await request({
+        body: JSON.stringify({ jsonrpc: "2.0", method, params, id }),
+      });
       if (response.statusCode !== 200)
         throw Object.assign(
           new Error(

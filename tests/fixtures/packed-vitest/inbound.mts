@@ -1,4 +1,5 @@
-import { ok } from "@forge-ahead/errors";
+import { err, ok } from "@forge-ahead/errors";
+import { createDispatcher, type WebOptions } from "forge-ahead-rpc";
 import { createRpcTestHarness } from "forge-ahead-rpc/testing";
 import { createWebtrigger } from "forge-ahead-rpc/webtrigger";
 import { expect, test } from "vitest";
@@ -21,7 +22,8 @@ const catalog = {
     },
   ],
 };
-const handle = createWebtrigger({
+const greetings: string[] = [];
+const options = {
   catalog,
   webPolicy: {
     "greeting.hello": { execution: "asApp", audit: "standard" },
@@ -31,7 +33,12 @@ const handle = createWebtrigger({
     "greeting.hello": async (
       { name }: { name: string },
       { installation }: { installation: string },
-    ) => ok(`Hello ${name} from ${installation}`),
+    ) => {
+      greetings.push(name);
+      if (name === "unavailable") return err("greeting-unavailable");
+      if (name === "exception") throw new Error("private fixture detail");
+      return ok(`Hello ${name} from ${installation}`);
+    },
     "greeting.clear": async () => ok(null),
   },
   inputValidators: {
@@ -49,7 +56,16 @@ const handle = createWebtrigger({
     "greeting.hello": (value) => typeof value === "string",
     "greeting.clear": (value) => value === null,
   },
-  selection: () => ({ "greeting.hello": "asApp", "greeting.clear": "asApp" }),
+  errorCatalog: {
+    "greeting-unavailable": { title: "Greeting unavailable", code: -32010 },
+  },
+  selection: ({ installation }) =>
+    installation === "limited-site"
+      ? { "greeting.clear": "asApp" }
+      : { "greeting.hello": "asApp", "greeting.clear": "asApp" },
+} satisfies WebOptions<{ installation: string }>;
+const handle = createWebtrigger({
+  ...options,
   authorize: () => true,
   installation: (context: { installation: string }) => context.installation,
   authenticate: async (authorization) =>
@@ -101,7 +117,7 @@ test("reports an RPC error separately from HTTP rejection", async () => {
 test("correlates a caller-supplied ID through the webtrigger", async () => {
   const id = "greeting-test";
   const observed = createRpcTestHarness(
-    async (request, context: { installation: string }) => {
+    async (request, context) => {
       const response = await handle(request, context);
       expect(JSON.parse(response.body)).toMatchObject({ id });
       return response;
@@ -134,4 +150,155 @@ test.each([
     kind: "invalid-response",
     message: "Invalid or uncorrelated JSON-RPC test response",
   });
+});
+
+test("returns the original HTTP response to a malformed body after authentication", async () => {
+  const response = await rpc.request({ body: "{" });
+  expect(response).toEqual({
+    statusCode: 200,
+    headers: { "Content-Type": ["application/json; charset=utf-8"] },
+    body: '{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}',
+  });
+});
+
+test("can omit default authentication and content-type headers", async () => {
+  const rejected = await rpc.request({
+    body: "{",
+    headers: { "Content-Type": ["application/json"] },
+  });
+  expect(rejected).toEqual({
+    statusCode: 401,
+    headers: { "Content-Type": ["application/json; charset=utf-8"] },
+    body: '{"error":"Request rejected"}',
+  });
+  expect(await rpc.request({ body: "{", headers: undefined })).toMatchObject({
+    statusCode: 415,
+  });
+});
+
+test("can replace trusted context or invoke the webtrigger with none", async () => {
+  const body =
+    '{"jsonrpc":"2.0","method":"greeting.hello","params":{"name":"Ada"},"id":9}';
+  const response = await rpc.request(
+    { body },
+    { context: { installation: "other-site" } },
+  );
+  expect(JSON.parse(response.body)).toEqual({
+    jsonrpc: "2.0",
+    id: 9,
+    result: "Hello Ada from other-site",
+  });
+  expect(await rpc.request({ body }, { context: undefined })).toMatchObject({
+    statusCode: 503,
+    body: '{"error":"Request rejected"}',
+  });
+});
+
+const greet = {
+  jsonrpc: "2.0",
+  method: "greeting.hello",
+  params: { name: "Ada" },
+  id: 21,
+};
+const dispatch = createDispatcher(options);
+
+test.each([
+  ["missing params", { jsonrpc: "2.0", method: "greeting.hello", id: 21 }, 21],
+  [
+    "positional params",
+    { ...greet, params: ["Ada"], id: "positional" },
+    "positional",
+  ],
+  [
+    "notification",
+    { jsonrpc: "2.0", method: "greeting.hello", params: { name: "Ada" } },
+    null,
+  ],
+  ["empty batch", [], null],
+  ["mixed batch", [greet, 7], null],
+] as const)(
+  "rejects %s at both seams without running the Command",
+  async (_, envelope, id) => {
+    const before = greetings.length;
+    const body = JSON.stringify(envelope);
+    const expected = {
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32600, message: "Invalid request" },
+    };
+    const response = await rpc.request({ body });
+    expect(response.statusCode).toBe(200);
+    expect(JSON.parse(response.body)).toEqual(expected);
+    expect(await dispatch(body, { installation: "test-site" })).toEqual(
+      expected,
+    );
+    expect(greetings).toHaveLength(before);
+  },
+);
+
+test.each([
+  [
+    "unknown method",
+    { ...greet, method: "greeting.unknown" },
+    -32601,
+    "Method not found",
+  ],
+  [
+    "invalid params",
+    { ...greet, params: { name: 7 } },
+    -32602,
+    "Invalid params",
+  ],
+  [
+    "internal error",
+    { ...greet, params: { name: "exception" } },
+    -32603,
+    "Internal error",
+  ],
+  [
+    "application error",
+    { ...greet, params: { name: "unavailable" } },
+    -32010,
+    "Greeting unavailable",
+  ],
+] as const)(
+  "returns a sanitized %s in an HTTP 200 response",
+  async (_, envelope, code, message) => {
+    const response = await rpc.request({ body: JSON.stringify(envelope) });
+    expect(response.statusCode).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({
+      jsonrpc: "2.0",
+      id: 21,
+      error: { code, message },
+    });
+  },
+);
+
+test("keeps discovery and method exposure scoped to trusted context", async () => {
+  const invocation = { context: { installation: "limited-site" } };
+  const discovery = await rpc.request(
+    { body: JSON.stringify({ ...greet, method: "rpc.discover", params: {} }) },
+    invocation,
+  );
+  expect(discovery.statusCode).toBe(200);
+  expect(JSON.parse(discovery.body).result.methods).toMatchObject([
+    { name: "greeting.clear" },
+  ]);
+  const hidden = await rpc.request({ body: JSON.stringify(greet) }, invocation);
+  expect(hidden.statusCode).toBe(200);
+  expect(JSON.parse(hidden.body)).toEqual({
+    jsonrpc: "2.0",
+    id: 21,
+    error: { code: -32601, message: "Method not found" },
+  });
+});
+
+test("passes non-default HTTP method, query parameters, and missing body to ingress", async () => {
+  expect(await rpc.request({ method: "GET", body: "{" })).toMatchObject({
+    statusCode: 405,
+  });
+  expect(
+    await rpc.request({ body: "{", queryParameters: { fixture: ["value"] } }),
+  ).toMatchObject({ statusCode: 400 });
+  expect(await rpc.request({})).toMatchObject({ statusCode: 400 });
 });
