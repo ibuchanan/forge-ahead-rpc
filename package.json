@@ -59,9 +59,9 @@
   "scripts": {
     "build": "node scripts/ensure-errors-declarations.mjs && tsdown",
     "build:development": "tsdown --config tsdown.development.config.json --no-dts",
-    "test:profiles": "RPC_CHECK_BUILDS=1 bun test tests/development-profile.test.ts",
+    "test:profiles": "bun test tests/development-profile.test.ts",
     "changelog": "git cliff --config cliff.toml --unreleased -o CHANGELOG.md",
-    "check": "bun run build && bun run build:development && RPC_CHECK_BUILDS=1 bun run lint && bun run pack:check",
+    "check": "bun run build && bun run build:development && bun run lint && bun run pack:check",
     "clean": "rm -rf node_modules package-lock.json dist",
     "format": "biome format --write",
     "format:check": "biome format",

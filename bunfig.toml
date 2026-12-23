@@ -1,2 +1,8 @@
 [test]
-coveragePathIgnorePatterns = ["scripts/**"]
+preload = ["./tests/build.preload.ts"]
+coveragePathIgnorePatterns = [
+  "scripts/**",
+  "dist/**",
+  "dist-development/**",
+  "tests/build.preload.ts",
+]

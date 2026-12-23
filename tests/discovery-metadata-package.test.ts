@@ -26,19 +26,17 @@ void typedCatalog;
 
 for (const profile of ["dist", "dist-development"]) {
   for (const format of ["esm", "cjs"]) {
-    test.skipIf(!process.env["RPC_CHECK_BUILDS"])(
-      `${profile} ${format} discovery metadata through public package boundaries`,
-      () => {
-        const extension = format === "esm" ? "mjs" : "cjs";
-        const entry = (name: string) =>
-          profile === "dist"
-            ? `forge-ahead-rpc${name === "index" ? "" : `/${name}`}`
-            : `./${profile}/${name}.${extension}`;
-        const load = (binding: string, path: string) =>
-          format === "esm"
-            ? `import { ${binding} } from ${JSON.stringify(path)};`
-            : `const { ${binding} } = require(${JSON.stringify(path)});`;
-        const script = `
+    test(`${profile} ${format} discovery metadata through public package boundaries`, () => {
+      const extension = format === "esm" ? "mjs" : "cjs";
+      const entry = (name: string) =>
+        profile === "dist"
+          ? `forge-ahead-rpc${name === "index" ? "" : `/${name}`}`
+          : `./${profile}/${name}.${extension}`;
+      const load = (binding: string, path: string) =>
+        format === "esm"
+          ? `import { ${binding} } from ${JSON.stringify(path)};`
+          : `const { ${binding} } = require(${JSON.stringify(path)});`;
+      const script = `
         ${load("createWebDispatcher", entry("index"))}
         ${load("createWebtrigger", entry("webtrigger"))}
         ${load("generateContract", "forge-ahead-rpc/generator")}
@@ -78,14 +76,13 @@ for (const profile of ["dist", "dist-development"]) {
           }
         })().catch(error => { console.error(error); process.exitCode = 1; });
       `;
-        const result = spawnSync(
-          "node",
-          [...(format === "esm" ? ["--input-type=module"] : []), "-e", script],
-          { encoding: "utf8" },
-        );
-        expect(result.stderr).toBe("");
-        expect(result.status).toBe(0);
-      },
-    );
+      const result = spawnSync(
+        "node",
+        [...(format === "esm" ? ["--input-type=module"] : []), "-e", script],
+        { encoding: "utf8" },
+      );
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(0);
+    });
   }
 }

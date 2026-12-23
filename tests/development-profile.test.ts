@@ -111,102 +111,96 @@ test("development selects reviewed web methods, while production keeps its trust
   ).toEqual([]);
 });
 
-test.skipIf(!process.env["RPC_CHECK_BUILDS"])(
-  "compiled production and development builds cannot be switched by runtime installation settings",
-  async () => {
-    expect(existsSync("dist/index.mjs")).toBe(true);
-    expect(existsSync("dist-development/index.mjs")).toBe(true);
-    const productionPath = "../dist/index.mjs";
-    const developmentPath = "../dist-development/index.mjs";
-    const { createTestProfileSelection: production } = await import(
-      productionPath
-    );
-    const { createTestProfileSelection: development } = await import(
-      developmentPath
-    );
-    const ordinary = () => ({ second: "asApp" as const });
-    expect(production(webPolicy, ordinary)(trusted)).toEqual({
-      second: "asApp",
-    });
-    expect(development(webPolicy, ordinary)(trusted)).toEqual({
-      first: "asUser",
-      second: "asApp",
-    });
-  },
-);
+test("compiled production and development builds cannot be switched by runtime installation settings", async () => {
+  expect(existsSync("dist/index.mjs")).toBe(true);
+  expect(existsSync("dist-development/index.mjs")).toBe(true);
+  const productionPath = "../dist/index.mjs";
+  const developmentPath = "../dist-development/index.mjs";
+  const { createTestProfileSelection: production } = await import(
+    productionPath
+  );
+  const { createTestProfileSelection: development } = await import(
+    developmentPath
+  );
+  const ordinary = () => ({ second: "asApp" as const });
+  expect(production(webPolicy, ordinary)(trusted)).toEqual({
+    second: "asApp",
+  });
+  expect(development(webPolicy, ordinary)(trusted)).toEqual({
+    first: "asUser",
+    second: "asApp",
+  });
+});
 
-test.skipIf(!process.env["RPC_CHECK_BUILDS"])(
-  "development webtrigger authenticates every call and preserves declared execution modes",
-  async () => {
-    const urls: string[] = [];
-    const modes: string[] = [];
-    let canAct = false;
-    const authorization = `Basic ${Buffer.from("user@example.test:token").toString("base64")}`;
-    const developmentPath = "../dist-development/webtrigger.mjs";
-    const developmentIndex = "../dist-development/index.mjs";
-    const { createWebtrigger: developmentWebtrigger } = (await import(
-      developmentPath
-    )) as typeof import("../src/webtrigger");
-    const { createTestProfileSelection: developmentSelection } = (await import(
-      developmentIndex
-    )) as typeof import("../src/index");
-    const handle = developmentWebtrigger({
-      ...shared,
-      installation: (forge: { installation: typeof installation }) =>
-        forge.installation,
-      authenticate: createJiraAdminAuthenticator(async (url) => {
-        urls.push(url);
-        return url.endsWith("/myself")
-          ? { status: 200, body: { accountId: "jira-verified" } }
-          : {
-              status: 200,
-              body: { permissions: { ADMINISTER: { havePermission: true } } },
-            };
-      }),
-      context: (site, verified: { accountId: string }): Context => ({
-        installation: site,
-        principal: verified,
-      }),
-      selection: developmentSelection(webPolicy, () => ({})),
-      authorize: (_method, mode) => {
-        modes.push(mode);
-        return true;
-      },
-      canActAsUser: () => canAct,
-    });
-    const invoke = (method: string, credential = authorization) =>
-      handle(
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": ["application/json"],
-            Authorization: [credential],
-          },
-          body: JSON.stringify(call(method)),
+test("development webtrigger authenticates every call and preserves declared execution modes", async () => {
+  const urls: string[] = [];
+  const modes: string[] = [];
+  let canAct = false;
+  const authorization = `Basic ${Buffer.from("user@example.test:token").toString("base64")}`;
+  const developmentPath = "../dist-development/webtrigger.mjs";
+  const developmentIndex = "../dist-development/index.mjs";
+  const { createWebtrigger: developmentWebtrigger } = (await import(
+    developmentPath
+  )) as typeof import("../src/webtrigger");
+  const { createTestProfileSelection: developmentSelection } = (await import(
+    developmentIndex
+  )) as typeof import("../src/index");
+  const handle = developmentWebtrigger({
+    ...shared,
+    installation: (forge: { installation: typeof installation }) =>
+      forge.installation,
+    authenticate: createJiraAdminAuthenticator(async (url) => {
+      urls.push(url);
+      return url.endsWith("/myself")
+        ? { status: 200, body: { accountId: "jira-verified" } }
+        : {
+            status: 200,
+            body: { permissions: { ADMINISTER: { havePermission: true } } },
+          };
+    }),
+    context: (site, verified: { accountId: string }): Context => ({
+      installation: site,
+      principal: verified,
+    }),
+    selection: developmentSelection(webPolicy, () => ({})),
+    authorize: (_method, mode) => {
+      modes.push(mode);
+      return true;
+    },
+    canActAsUser: () => canAct,
+  });
+  const invoke = (method: string, credential = authorization) =>
+    handle(
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": ["application/json"],
+          Authorization: [credential],
         },
-        { installation },
-      );
-    expect((await invoke("first", "Bearer invalid")).statusCode).toBe(401);
-    expect(urls).toEqual([]);
-    expect(JSON.parse((await invoke("first")).body)).toMatchObject({
-      error: { code: -32001 },
-    });
-    canAct = true;
-    expect(JSON.parse((await invoke("first")).body)).toMatchObject({
-      result: "first:jira-verified",
-    });
-    expect(JSON.parse((await invoke("second")).body)).toMatchObject({
-      result: "second:jira-verified",
-    });
-    expect(JSON.parse((await invoke("internal")).body)).toMatchObject({
-      error: { code: -32601 },
-    });
-    expect(
-      JSON.parse((await invoke("rpc.discover")).body).result.methods.map(
-        ({ name }: { name: string }) => name,
-      ),
-    ).toEqual(["first", "second"]);
-    expect(urls).toHaveLength(10);
-    expect(modes).toEqual(["asUser", "asUser", "asApp"]);
-  },
-);
+        body: JSON.stringify(call(method)),
+      },
+      { installation },
+    );
+  expect((await invoke("first", "Bearer invalid")).statusCode).toBe(401);
+  expect(urls).toEqual([]);
+  expect(JSON.parse((await invoke("first")).body)).toMatchObject({
+    error: { code: -32001 },
+  });
+  canAct = true;
+  expect(JSON.parse((await invoke("first")).body)).toMatchObject({
+    result: "first:jira-verified",
+  });
+  expect(JSON.parse((await invoke("second")).body)).toMatchObject({
+    result: "second:jira-verified",
+  });
+  expect(JSON.parse((await invoke("internal")).body)).toMatchObject({
+    error: { code: -32601 },
+  });
+  expect(
+    JSON.parse((await invoke("rpc.discover")).body).result.methods.map(
+      ({ name }: { name: string }) => name,
+    ),
+  ).toEqual(["first", "second"]);
+  expect(urls).toHaveLength(10);
+  expect(modes).toEqual(["asUser", "asUser", "asApp"]);
+});
