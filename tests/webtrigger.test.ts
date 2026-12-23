@@ -26,90 +26,110 @@ const catalog = {
     },
   ],
 };
-const calls: string[] = [];
-const options = {
-  catalog,
-  webPolicy: {
-    "write.one": { execution: "asApp" as const, audit: "standard" as const },
-  },
-  handlers: {
-    "write.one": async (
-      _: never,
-      context: { principal: { accountId: string } },
-    ) => {
-      calls.push(context.principal.accountId);
-      return ok("saved");
+// Fresh recorder and options per test: no shared mutable state between tests.
+const fixture = () => {
+  const calls: string[] = [];
+  const options = {
+    catalog,
+    webPolicy: {
+      "write.one": { execution: "asApp" as const, audit: "standard" as const },
     },
-  },
-  inputValidators: { "write.one": () => true },
-  outputValidators: { "write.one": () => true },
-  selection: () => ({ "write.one": "asApp" as const }),
-  authorize: () => true,
-  installation: (context: { installation?: { id: string } }) =>
-    context.installation,
-  authenticate: async () => ({
-    kind: "authenticated" as const,
-    principal: { accountId: "verified" },
-  }),
-  context: (
-    installation: { id: string },
-    principal: { accountId: string },
-  ) => ({ installation, principal }),
+    handlers: {
+      "write.one": async (
+        _: never,
+        context: { principal: { accountId: string } },
+      ) => {
+        calls.push(context.principal.accountId);
+        return ok("saved");
+      },
+    },
+    inputValidators: { "write.one": () => true },
+    outputValidators: { "write.one": () => true },
+    selection: () => ({ "write.one": "asApp" as const }),
+    authorize: () => true,
+    installation: (context: { installation?: { id: string } }) =>
+      context.installation,
+    authenticate: async () => ({
+      kind: "authenticated" as const,
+      principal: { accountId: "verified" },
+    }),
+    context: (
+      installation: { id: string },
+      principal: { accountId: string },
+    ) => ({ installation, principal }),
+  };
+  return { calls, options };
 };
+type Options = ReturnType<typeof fixture>["options"];
 const forgeContext = { installation: { id: "trusted" } };
 
-test("Jira admin authentication uses trusted site and current Jira account on every call", async () => {
-  calls.length = 0;
-  const requests: string[] = [];
-  const authenticate = createJiraAdminAuthenticator(
-    async (url, authorization) => {
-      requests.push(url);
-      expect(authorization).toBe(
-        `Basic ${Buffer.from("claim@example.test:api-token").toString("base64")}`,
-      );
-      if (url.endsWith("/myself"))
-        return { status: 200, body: { accountId: "jira-verified" } };
-      return {
-        status: 200,
-        body: { permissions: { ADMINISTER: { havePermission: true } } },
-      };
-    },
-  );
-  const handle = createWebtrigger({
-    ...options,
-    installation: (context: { installation: { jiraSiteUrl: string } }) =>
-      context.installation,
-    authenticate,
-    context: (
-      _installation: { jiraSiteUrl: string },
-      principal: { accountId: string },
-    ) => ({ principal }),
-  });
-  const forgeContext = {
-    installation: { jiraSiteUrl: "https://trusted.atlassian.net" },
-  };
-  const input = request({
+const jiraSite = { jiraSiteUrl: "https://trusted.atlassian.net" };
+const basicAuth = (credentials: string) =>
+  `Basic ${Buffer.from(credentials).toString("base64")}`;
+const validBasic = basicAuth("claim@example.test:api-token");
+const jiraIdentityAs = (accountId: string) => ({
+  status: 200,
+  body: { accountId },
+});
+const jiraIdentity = jiraIdentityAs("verified");
+const jiraAdmin = {
+  status: 200,
+  body: { permissions: { ADMINISTER: { havePermission: true } } },
+};
+type JiraFetch = (
+  url: string,
+  authorization: string,
+) => Promise<{ status: number; body: unknown }>;
+// Webtrigger options that authenticate against a (fake) Jira at the trusted site.
+const jiraOptions = (jira: JiraFetch) => ({
+  installation: (context: { installation: typeof jiraSite }) =>
+    context.installation,
+  authenticate: createJiraAdminAuthenticator(jira),
+  context: (
+    _installation: typeof jiraSite,
+    principal: { accountId: string },
+  ) => ({ principal }),
+});
+const withAuthorization = (authorization: string, method = "rpc.discover") =>
+  request({
     headers: {
       "Content-Type": ["application/json"],
-      Authorization: [
-        `Basic ${Buffer.from("claim@example.test:api-token").toString("base64")}`,
-      ],
+      Authorization: [authorization],
     },
-    body: body("write.one", {
-      site: "https://attacker.test",
-      accountId: "fake",
+    body: body(method),
+  });
+const discoverWithJira = async (authorization: string, jira: JiraFetch) => {
+  const { calls, options } = fixture();
+  const response = await createWebtrigger({
+    ...options,
+    ...jiraOptions(jira),
+  })(withAuthorization(authorization), { installation: jiraSite });
+  return { response, calls };
+};
+
+test("Jira admin authentication uses trusted site and current Jira account on every call", async () => {
+  const { calls, options } = fixture();
+  const requests: string[] = [];
+  const handle = createWebtrigger({
+    ...options,
+    ...jiraOptions(async (url, authorization) => {
+      requests.push(url);
+      expect(authorization).toBe(validBasic);
+      return url.endsWith("/myself")
+        ? jiraIdentityAs("jira-verified")
+        : jiraAdmin;
     }),
   });
   for (const method of ["write.one", "rpc.discover"]) {
     const response = await handle(
       {
-        ...input,
+        ...withAuthorization(validBasic),
         body: body(method, {
           site: "https://attacker.test",
           accountId: "fake",
         }),
       },
-      forgeContext,
+      { installation: jiraSite },
     );
     expect(response.statusCode).toBe(200);
   }
@@ -121,39 +141,6 @@ test("Jira admin authentication uses trusted site and current Jira account on ev
   ]);
   expect(calls).toEqual(["jira-verified"]);
 });
-
-const jiraSite = { jiraSiteUrl: "https://trusted.atlassian.net" };
-const basicAuth = (credentials: string) =>
-  `Basic ${Buffer.from(credentials).toString("base64")}`;
-const validBasic = basicAuth("claim@example.test:api-token");
-const jiraIdentity = { status: 200, body: { accountId: "verified" } };
-const jiraAdmin = {
-  status: 200,
-  body: { permissions: { ADMINISTER: { havePermission: true } } },
-};
-const discoverWithJira = (
-  authorization: string,
-  jira: (url: string) => Promise<{ status: number; body: unknown }>,
-) =>
-  createWebtrigger({
-    ...options,
-    installation: (context: { installation: typeof jiraSite }) =>
-      context.installation,
-    authenticate: createJiraAdminAuthenticator(jira),
-    context: (
-      _installation: typeof jiraSite,
-      principal: { accountId: string },
-    ) => ({ principal }),
-  })(
-    request({
-      headers: {
-        "Content-Type": ["application/json"],
-        Authorization: [authorization],
-      },
-      body: body("rpc.discover"),
-    }),
-    { installation: jiraSite },
-  );
 
 test.each([
   ["a non-Basic scheme", "Bearer token"],
@@ -171,13 +158,15 @@ test.each([
 ])(
   "Jira admin verifier rejects %s with 401 without calling Jira",
   async (_label, authorization) => {
-    calls.length = 0;
     let called = false;
-    const result = await discoverWithJira(authorization, async () => {
-      called = true;
-      return jiraIdentity;
-    });
-    expect(result.statusCode).toBe(401);
+    const { response, calls } = await discoverWithJira(
+      authorization,
+      async () => {
+        called = true;
+        return jiraIdentity;
+      },
+    );
+    expect(response.statusCode).toBe(401);
     expect(called).toBe(false);
     expect(calls).toEqual([]);
   },
@@ -225,8 +214,7 @@ test.each([
 ])(
   "Jira admin verifier maps %s to %d with a generic body",
   async (_label, jira, status) => {
-    calls.length = 0;
-    const response = await discoverWithJira(validBasic, jira);
+    const { response, calls } = await discoverWithJira(validBasic, jira);
     expect(response.statusCode).toBe(status);
     expect(response.body).toBe('{"error":"Request rejected"}');
     expect(calls).toEqual([]);
@@ -234,8 +222,8 @@ test.each([
 );
 
 test("Jira admin verifier maps non-200 responses at either endpoint before reading their bodies", async () => {
-  const authorization = `Basic ${Buffer.from("claim@example.test:api-token").toString("base64")}`;
-  const installation = { jiraSiteUrl: "https://trusted.atlassian.net" };
+  const authorization = validBasic;
+  const installation = jiraSite;
   for (const endpoint of ["myself", "mypermissions"]) {
     for (const [status, kind] of [
       [201, "unavailable"],
@@ -270,7 +258,7 @@ test("Jira admin verifier maps non-200 responses at either endpoint before readi
 });
 
 test("credential-bearing query or params are rejected before authentication and dispatch", async () => {
-  calls.length = 0;
+  const { calls, options } = fixture();
   let verified = 0;
   const handle = createWebtrigger({
     ...options,
@@ -299,41 +287,26 @@ test("credential-bearing query or params are rejected before authentication and 
 });
 
 test("asUser uses Jira-verified identity and never falls back to asApp", async () => {
+  const { options } = fixture();
   const executed: string[] = [];
   const checked: string[] = [];
   let forgeCanAct = false;
-  const asUserCatalog = {
-    ...catalog,
-    methods: catalog.methods.slice(0, 1).map((method) => ({
-      ...method,
-      "x-forge-ahead": {
-        web: true,
-        execution: "asUser",
-        audit: "standard",
-      },
-    })),
-  };
   const handle = createWebtrigger({
     ...options,
-    catalog: asUserCatalog,
+    catalog: {
+      ...options.catalog,
+      methods: options.catalog.methods.map((method) => ({
+        ...method,
+        "x-forge-ahead": { web: true, execution: "asUser", audit: "standard" },
+      })),
+    },
     webPolicy: {
       "write.one": { execution: "asUser" as const, audit: "standard" as const },
     },
     selection: () => ({ "write.one": "asUser" as const }),
-    authenticate: createJiraAdminAuthenticator(async (url) =>
-      url.endsWith("/myself")
-        ? { status: 200, body: { accountId: "jira-verified" } }
-        : {
-            status: 200,
-            body: { permissions: { ADMINISTER: { havePermission: true } } },
-          },
+    ...jiraOptions(async (url) =>
+      url.endsWith("/myself") ? jiraIdentityAs("jira-verified") : jiraAdmin,
     ),
-    installation: (context: { installation: { jiraSiteUrl: string } }) =>
-      context.installation,
-    context: (
-      _installation: { jiraSiteUrl: string },
-      principal: { accountId: string },
-    ) => ({ principal }),
     canActAsUser: async (context: { principal: { accountId: string } }) => {
       checked.push(context.principal.accountId);
       return forgeCanAct;
@@ -348,18 +321,8 @@ test("asUser uses Jira-verified identity and never falls back to asApp", async (
       },
     },
   });
-  const input = request({
-    headers: {
-      "Content-Type": ["application/json"],
-      Authorization: [
-        `Basic ${Buffer.from("claim@example.test:api-token").toString("base64")}`,
-      ],
-    },
-    body: body("write.one", { accountId: "forged" }),
-  });
-  const trusted = {
-    installation: { jiraSiteUrl: "https://trusted.atlassian.net" },
-  };
+  const input = withAuthorization(validBasic, "write.one");
+  const trusted = { installation: jiraSite };
   const denied = await handle(input, trusted);
   expect(denied.statusCode).toBe(200);
   expect(JSON.parse(denied.body)).toEqual({
@@ -379,10 +342,9 @@ test("asUser uses Jira-verified identity and never falls back to asApp", async (
   expect(executed).toEqual(["jira-verified"]);
 });
 
-test("authenticated POST returns a Forge JSON response with trusted context", async () => {
-  calls.length = 0;
-  const handle = createWebtrigger(options);
-  const response = await handle(
+test("an authenticated call runs the handler with the verified principal, not a forged one", async () => {
+  const { calls, options } = fixture();
+  const response = await createWebtrigger(options)(
     request({ body: body("write.one", { accountId: "forged" }) }),
     forgeContext,
   );
@@ -396,25 +358,23 @@ test("authenticated POST returns a Forge JSON response with trusted context", as
     result: "saved",
   });
   expect(calls).toEqual(["verified"]);
-  const discovery = await handle(
+});
+
+test("an authenticated discovery call lists the selected methods", async () => {
+  const { options } = fixture();
+  const response = await createWebtrigger(options)(
     request({ body: body("rpc.discover") }),
     forgeContext,
   );
   expect(
-    JSON.parse(discovery.body).result.methods.map(
+    JSON.parse(response.body).result.methods.map(
       (method: { name: string }) => method.name,
     ),
   ).toEqual(["write.one"]);
-  const invalid = await handle(request({ body: "{" }), forgeContext);
-  expect(invalid.statusCode).toBe(200);
-  expect(JSON.parse(invalid.body)).toEqual({
-    jsonrpc: "2.0",
-    id: null,
-    error: { code: -32700, message: "Parse error" },
-  });
 });
 
 test("malformed JSON is authenticated before returning a JSON-RPC parse error", async () => {
+  const { options } = fixture();
   let authenticationCalls = 0;
   const handle = createWebtrigger({
     ...options,
@@ -498,7 +458,7 @@ test.each([
 ])(
   "ingress rejects %s with %d before dispatch and without leaking secrets",
   async (_label, input, status) => {
-    calls.length = 0;
+    const { calls, options } = fixture();
     const response = await createWebtrigger(options)(input, forgeContext);
     expect(response.statusCode).toBe(status);
     expect(response.body).not.toContain("secret");
@@ -507,7 +467,7 @@ test.each([
 );
 
 test("missing Forge context is unavailable without consulting installation or authentication", async () => {
-  calls.length = 0;
+  const { calls, options } = fixture();
   let installationCalls = 0;
   let authenticationCalls = 0;
   const handle = createWebtrigger({
@@ -532,6 +492,7 @@ test("missing Forge context is unavailable without consulting installation or au
 });
 
 test("omitted selection authenticates but exposes no application methods", async () => {
+  const { options } = fixture();
   const { selection: _selection, ...withoutSelection } = options;
   const handle = createWebtrigger(withoutSelection);
   const response = await handle(request(), forgeContext);
@@ -540,7 +501,7 @@ test("omitted selection authenticates but exposes no application methods", async
 });
 
 test("missing configuration and failed authentication never run handlers", async () => {
-  calls.length = 0;
+  const { calls, options } = fixture();
   for (const config of [
     { ...options, installation: () => undefined },
     { ...options, context: undefined },
@@ -556,7 +517,7 @@ test("missing configuration and failed authentication never run handlers", async
       authenticate: async () => ({ kind: "unavailable" as const }),
     },
   ]) {
-    const response = await createWebtrigger(config as typeof options)(
+    const response = await createWebtrigger(config as Options)(
       request(),
       forgeContext,
     );

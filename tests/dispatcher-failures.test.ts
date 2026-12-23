@@ -7,28 +7,32 @@ import {
   rpcErrorCatalog,
 } from "../src/index";
 
-const writes: string[] = [];
-const dispatch = createDispatcher({
-  handlers: {
-    "record.write": async ({ value }: { value: string }) => {
-      writes.push(value);
-      if (value === "denied") return err("private reason");
-      if (value === "throw") throw new Error("private exception");
-      return ok(value === "invalid-output" ? 42 : value);
+// Fresh recorder and dispatcher per test: no shared mutable state.
+const fixture = () => {
+  const writes: string[] = [];
+  const dispatch = createDispatcher({
+    handlers: {
+      "record.write": async ({ value }: { value: string }) => {
+        writes.push(value);
+        if (value === "denied") return err("private reason");
+        if (value === "throw") throw new Error("private exception");
+        return ok(value === "invalid-output" ? 42 : value);
+      },
     },
-  },
-  inputValidators: {
-    "record.write": (value: unknown) =>
-      !!value &&
-      typeof value === "object" &&
-      !Array.isArray(value) &&
-      Object.keys(value).length === 1 &&
-      typeof (value as { value?: unknown }).value === "string",
-  },
-  outputValidators: {
-    "record.write": (value: unknown) => typeof value === "string",
-  },
-});
+    inputValidators: {
+      "record.write": (value: unknown) =>
+        !!value &&
+        typeof value === "object" &&
+        !Array.isArray(value) &&
+        Object.keys(value).length === 1 &&
+        typeof (value as { value?: unknown }).value === "string",
+    },
+    outputValidators: {
+      "record.write": (value: unknown) => typeof value === "string",
+    },
+  });
+  return { writes, dispatch };
+};
 const call = (value: string, id: string | number = 1) => ({
   jsonrpc: "2.0",
   method: "record.write",
@@ -42,7 +46,7 @@ const failure = (
 ) => ({ jsonrpc: "2.0" as const, id, error: { code, message } });
 
 test("malformed JSON is a parse error and does not execute", async () => {
-  writes.length = 0;
+  const { writes, dispatch } = fixture();
   expect(await dispatch('{"jsonrpc":', {})).toEqual(
     failure(-32700, "Parse error"),
   );
@@ -65,7 +69,7 @@ test.each([
 ])(
   "%s is an invalid request echoing id %p and does not execute",
   async (_label, request, id) => {
-    writes.length = 0;
+    const { writes, dispatch } = fixture();
     expect(await dispatch(request, {})).toEqual(
       failure(-32600, "Invalid request", id),
     );
@@ -74,7 +78,7 @@ test.each([
 );
 
 test("unknown methods, invalid params, expected errors and exceptions are safe", async () => {
-  writes.length = 0;
+  const { writes, dispatch } = fixture();
   expect(
     await dispatch({ ...call("x", "missing"), method: "missing" }, {}),
   ).toEqual(failure(-32601, "Method not found", "missing"));
@@ -185,6 +189,7 @@ test("dispatch audits critical success, expected failure, thrown failure, and re
 });
 
 test("library error handling is silent and never exposes unexpected error text", async () => {
+  const { dispatch } = fixture();
   const warn = spyOn(console, "warn").mockImplementation(() => {});
   const log = spyOn(console, "log").mockImplementation(() => {});
   const error = spyOn(console, "error").mockImplementation(() => {});
@@ -436,7 +441,7 @@ test("catalog-only mapping rejects reserved handler names and unknown failures",
 });
 
 test("invalid output after a write reports internal failure without repeating the write", async () => {
-  writes.length = 0;
+  const { writes, dispatch } = fixture();
   expect(await dispatch(call("invalid-output", 5), {})).toEqual(
     failure(-32603, "Internal error", 5),
   );
