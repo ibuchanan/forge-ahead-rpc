@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type {
   DispatchAudit,
+  ExecutionFailure,
   OpenRpcDocument,
   WebOptions,
 } from "forge-ahead-rpc";
@@ -21,6 +22,7 @@ import { generateContract } from "forge-ahead-rpc/generator";
 
 type PublicTypes = [
   DispatchAudit,
+  ExecutionFailure,
   OpenRpcDocument,
   WebOptions<object>,
   WebtriggerOptions<object, object, object, object>,

@@ -346,7 +346,7 @@ test("default catalog and app-owned catalog project safe JSON-RPC errors", async
   const execute = createExecutor(options);
   expect(
     (await execute("preview", { text: "missing" }, {}))._unsafeUnwrapErr(),
-  ).toBe("not-configured");
+  ).toEqual({ name: "not-configured" });
   const app = createDispatcher(options);
   const request = (text: unknown) => ({
     jsonrpc: "2.0",
@@ -428,9 +428,9 @@ test("catalog-only mapping rejects reserved handler names and unknown failures",
     ["unknown", failure(-32000, "Command failed", 1)],
   ] as const) {
     const outcome = await execute("preview", { reason: name }, {});
-    expect(outcome._unsafeUnwrapErr()).toBe(
-      expected.error.code === -32000 ? "command-failed" : name,
-    );
+    expect(outcome._unsafeUnwrapErr()).toEqual({
+      name: expected.error.code === -32000 ? "command-failed" : name,
+    });
     expect(
       await app(
         { jsonrpc: "2.0", id: 1, method: "preview", params: { reason: name } },
@@ -517,7 +517,7 @@ test("reserved names, unknown names, and exceptions never produce data", async (
   );
 });
 
-test("createExecutor reports only the public name of a failure with data", async () => {
+test("createExecutor reports the failure name with its data", async () => {
   const execute = createExecutor({
     handlers: { export: async () => err({ name: "export-blocked", data: 1 }) },
     inputValidators: { export: () => true },
@@ -526,7 +526,8 @@ test("createExecutor reports only the public name of a failure with data", async
       "export-blocked": { title: "Export blocked", code: -32003 },
     },
   });
-  expect((await execute("export", {}, {}))._unsafeUnwrapErr()).toBe(
-    "export-blocked",
-  );
+  expect((await execute("export", {}, {}))._unsafeUnwrapErr()).toEqual({
+    name: "export-blocked",
+    data: 1,
+  });
 });

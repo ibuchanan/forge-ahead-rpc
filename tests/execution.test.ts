@@ -30,11 +30,11 @@ test("executor returns semantic outcomes with trusted context separate from inpu
   ).toEqual(ok("Hello Ada"));
   expect(
     await execute("account.rename", { name: "blocked" }, { prefix: "Hello " }),
-  ).toEqual(err("command-failed"));
+  ).toEqual(err({ name: "command-failed" }));
   expect(
     await execute("unknown", { name: "Ada" }, { prefix: "Hello " }),
-  ).toEqual(err("method-not-found"));
+  ).toEqual(err({ name: "method-not-found" }));
   expect(
     await execute("account.rename", { name: 3 }, { prefix: "Hello " }),
-  ).toEqual(err("invalid-params"));
+  ).toEqual(err({ name: "invalid-params" }));
 });

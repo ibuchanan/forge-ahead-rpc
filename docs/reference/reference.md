@@ -5,17 +5,18 @@
 
 ## Package exports
 
-| Entry point                  | Runtime exports                                                                                                                                                           | Type exports                                                                                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `forge-ahead-rpc`            | `checkDiscovery`, `createAuditSession`, `createDispatcher`, `createExecutor`, `createWebDispatcher`, `createTestProfileSelection`, `publishedDocument`, `rpcErrorCatalog` | `AuditEvent`, `AuditPhase`, `AuditPort`, `AuditReason`, `DiscoveryDifferences`, `DiscoveryMismatch`, `DispatchAudit`, `OpenRpcDocument`, `WebOptions` |
-| `forge-ahead-rpc/webtrigger` | `createWebtrigger`                                                                                                                                                        | `WebtriggerOptions`, `WebtriggerRequest`, `WebtriggerResponse`                                                                                        |
-| `forge-ahead-rpc/generator`  | `generateContract` (build-time only)                                                                                                                                      | None                                                                                                                                                  |
-| `forge-ahead-rpc/client`     | `createRpcClient`, `fetchTransport`, `webtriggerTransport`                                                                                                                | `RpcClientFailure`, `RpcError`, `RpcTransport`                                                                                                        |
+| Entry point                  | Runtime exports                                                                                                                                                           | Type exports                                                                                                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `forge-ahead-rpc`            | `checkDiscovery`, `createAuditSession`, `createDispatcher`, `createExecutor`, `createWebDispatcher`, `createTestProfileSelection`, `publishedDocument`, `rpcErrorCatalog` | `AuditEvent`, `AuditPhase`, `AuditPort`, `AuditReason`, `DiscoveryDifferences`, `DiscoveryMismatch`, `DispatchAudit`, `ExecutionFailure`, `OpenRpcDocument`, `WebOptions` |
+| `forge-ahead-rpc/webtrigger` | `createWebtrigger`                                                                                                                                                        | `WebtriggerOptions`, `WebtriggerRequest`, `WebtriggerResponse`                                                                                                            |
+| `forge-ahead-rpc/generator`  | `generateContract` (build-time only)                                                                                                                                      | None                                                                                                                                                                      |
+| `forge-ahead-rpc/client`     | `createRpcClient`, `fetchTransport`, `webtriggerTransport`                                                                                                                | `RpcClientFailure`, `RpcError`, `RpcTransport`                                                                                                                            |
 
 Only these entry-point exports are supported; other source modules and generated fixture helpers are internal. The Jira-admin authenticator lives in the consumer fixture, not the package.
 
 `createExecutor(options)` returns `execute(method, params, trustedContext)`,
-a promise of `@forge-ahead/errors` `Result`. The caller supplies trusted
+a promise of `@forge-ahead/errors` `Result` whose failure is an
+`ExecutionFailure`, `{ name, data? }`. The caller supplies trusted
 context separately from untrusted params; request fields never become context.
 `options` holds `handlers`, `inputValidators`, and `outputValidators`, all
 keyed by wire method name. A method requires all three entries to be routable.
@@ -40,8 +41,8 @@ like declared error metadata: null, booleans, strings, finite numbers, arrays,
 and plain objects, with no cycles, functions, class instances, or `undefined`.
 Invalid `data` fails the call as `internal-error` without `data`. Reserved
 names, unregistered names, and thrown exceptions never produce `data`; the
-library never copies exception or request content. `createExecutor` reports
-only the failure name, so `data` appears only on framed and `invoke` failures.
+library never copies exception or request content. `createExecutor`
+failures carry the same `data` as `{ name, data }`.
 
 `createDispatcher(options)` returns `dispatch(request, trustedContext)`, a
 promise of one JSON-RPC response. `request` may be a parsed value or a JSON

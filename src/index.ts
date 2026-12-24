@@ -8,7 +8,7 @@ export { checkDiscovery } from "./discovery-check";
 export type { DispatchAudit } from "./dispatcher";
 export { createDispatcher } from "./dispatcher";
 export { rpcErrorCatalog } from "./errors";
-export { createExecutor } from "./executor";
+export { createExecutor, type ExecutionFailure } from "./executor";
 export type { OpenRpcDocument } from "./openrpc";
 export type { WebOptions } from "./web";
 export {
