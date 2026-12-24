@@ -92,3 +92,17 @@ test("generation returns artifacts keyed by the file names their imports use", (
   expect(imports).toEqual(["contract"]);
   expect(Object.keys(files)).toContain("contract.ts");
 });
+
+test("the reviewed web policy is a pretty-printed JSON literal held as const", () => {
+  const files = generateContract(catalog, "openrpc.json");
+  expect(files["web-policy.ts"]).toBe(
+    `// Generated from openrpc.json; do not edit.
+export const webPolicy = {
+  "greeting.hello": {
+    "execution": "asUser",
+    "audit": "standard"
+  }
+} as const;
+`,
+  );
+});

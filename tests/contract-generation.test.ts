@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -11,7 +10,7 @@ import {
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { webDocument } from "../src/exposure";
-import { generateContract } from "../src/generator";
+import { generateContract, generateContractFiles } from "../src/generator";
 import {
   type OpenRpcDocument,
   type OpenRpcSchema,
@@ -119,18 +118,16 @@ test("every generated schema keyword survives public discovery", () => {
   }
 });
 
-test("CLI drift check compares without changing artifacts", () => {
+test("drift check compares without changing artifacts", () => {
   mkdirSync(".scratch", { recursive: true });
   const dir = mkdtempSync(join(".scratch", "tmp_rovo_contract_"));
   try {
     const spec = join(dir, "openrpc.json");
     const out = join(dir, "generated");
     writeFileSync(spec, JSON.stringify(doc));
-    const run = (mode: string) =>
-      spawnSync("bun", ["run", "scripts/generate-tracer.ts", mode, spec, out], {
-        encoding: "utf8",
-      });
-    expect(run("generate").status).toBe(0);
+    const run = (mode: string) => () =>
+      generateContractFiles({ mode, spec, out });
+    expect(run("generate")).not.toThrow();
     expect(readdirSync(out).sort()).toEqual([
       "contract.ts",
       "validators.d.ts",
@@ -144,7 +141,7 @@ test("CLI drift check compares without changing artifacts", () => {
         (match) => match[1],
       ),
     ).toEqual(["inputValidators", "outputValidators"]);
-    expect(run("check").status).toBe(0);
+    expect(run("check")).not.toThrow();
     writeFileSync(
       spec,
       JSON.stringify({
@@ -162,13 +159,13 @@ test("CLI drift check compares without changing artifacts", () => {
         ],
       }),
     );
-    expect(run("check").status).not.toBe(0);
+    expect(run("check")).toThrow("Generated artifact drift");
     expect(readFileSync(join(out, "contract.ts"), "utf8")).toBe(before);
     writeFileSync(spec, JSON.stringify({ ...doc, methods: [doc.methods[1]] }));
-    expect(run("check").status).not.toBe(0);
+    expect(run("check")).toThrow("Generated artifact drift");
     expect(readFileSync(join(out, "contract.ts"), "utf8")).toBe(before);
-    expect(run("generate").status).toBe(0);
-    expect(run("check").status).toBe(0);
+    expect(run("generate")).not.toThrow();
+    expect(run("check")).not.toThrow();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -10,15 +10,8 @@ import {
   object,
   validateSchema,
 } from "./generator-schema";
-import {
-  contractTemplate,
-  declarationsTemplate,
-  policyTemplate,
-  validatorsTemplate,
-} from "./generator-templates";
 
 type Obj = Record<string, unknown>;
-const contractFile = "contract.ts";
 const identifier = /^[A-Za-z_$][\w$]*$/;
 
 function compileValidators(ajv: Ajv, exports: Record<string, string>): string {
@@ -130,18 +123,15 @@ export function generateContract(document: unknown, source: string) {
     );
   });
   const code = compileValidators(ajv, exports);
+  const names = methods.map(({ name }) => name);
+  const validators = (kind: string) =>
+    names.map((key, i) => `${JSON.stringify(key)}: ${kind}${i}`).join(", ");
+  const heading = `// Generated from ${source}; do not edit.\n`;
   return {
-    [contractFile]: contractTemplate(source, entries),
-    "validators.js": validatorsTemplate(
-      source,
-      code,
-      methods.map(({ name }) => name),
-    ),
-    "validators.d.ts": declarationsTemplate(
-      source,
-      `./${contractFile.replace(/\.ts$/, "")}`,
-    ),
-    "web-policy.ts": policyTemplate(source, Object.fromEntries(reviewed)),
+    "contract.ts": `${heading}import type { Result } from "@forge-ahead/errors";\n\nexport interface Commands {\n${entries.map((entry) => `  ${entry}`).join("\n")}\n}\nexport type HandlerMap<Context, Failure> = {\n  [M in keyof Commands]: (params: Commands[M]["params"], context: Context) => Promise<Result<Commands[M]["result"], Failure>>;\n};\nexport type Caller = <M extends keyof Commands>(method: M, params: Commands[M]["params"]) => Promise<Commands[M]["result"]>;\n`,
+    "validators.js": `${heading}${code}\nexport const inputValidators = { ${validators("input")} };\nexport const outputValidators = { ${validators("output")} };\n`,
+    "validators.d.ts": `${heading}import type { Commands } from "./contract";\ntype Validate<T> = (value: unknown) => value is T;\nexport const inputValidators: { [M in keyof Commands]: Validate<Commands[M]["params"]> };\nexport const outputValidators: { [M in keyof Commands]: Validate<Commands[M]["result"]> };\n`,
+    "web-policy.ts": `${heading}export const webPolicy = ${JSON.stringify(Object.fromEntries(reviewed), null, 2)} as const;\n`,
   };
 }
 
