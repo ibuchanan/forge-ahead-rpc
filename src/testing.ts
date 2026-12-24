@@ -1,3 +1,4 @@
+import { createRpcClient, type RpcClientFailure } from "./client";
 import type { Request } from "./envelope";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
@@ -32,78 +33,31 @@ export function createRpcTestHarness<ForgeContext>(
       invocation.context,
     );
   };
+  const client = createRpcClient(async (body) => {
+    const response = await request({ body });
+    return { status: response.statusCode, body: response.body };
+  });
   return {
     request,
-    async call(
+    call(
       method: string,
       params: Request["params"] = {},
       { id = 1 }: { id?: Request["id"] } = {},
     ) {
-      const response = await request({
-        body: JSON.stringify({ jsonrpc: "2.0", method, params, id }),
-      });
-      if (response.statusCode !== 200)
-        throw Object.assign(
-          new Error(
-            `Webtrigger rejected the test request (HTTP ${response.statusCode})`,
-          ),
-          { kind: "http", status: response.statusCode },
-        );
-      return decodeResponse(response.body, id);
+      return client.call(method, params, { id }).catch(relabel);
     },
   };
 }
 
-function decodeResponse(body: string, id: Request["id"]): unknown {
-  const envelope = readEnvelope(body, id);
-  const hasResult = Object.hasOwn(envelope, "result");
-  const hasError = Object.hasOwn(envelope, "error");
-  if (hasResult === hasError) throw invalidResponse();
-  if (hasResult) return envelope["result"];
-  throw rpcFailure(envelope["error"]);
-}
-
-function rpcFailure(error: unknown): Error {
-  if (
-    !isObject(error) ||
-    !Number.isInteger(error["code"]) ||
-    typeof error["message"] !== "string"
-  )
-    return invalidResponse();
-  const code = error["code"];
-  return Object.assign(new Error(`JSON-RPC test call failed (code ${code})`), {
-    kind: "rpc",
-    code,
-  });
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function invalidResponse() {
-  return Object.assign(
-    new Error("Invalid or uncorrelated JSON-RPC test response"),
-    {
-      kind: "invalid-response",
-    },
-  );
-}
-
-function readEnvelope(body: string, id: Request["id"]) {
-  const parsed = readJson(body);
-  if (!isObject(parsed) || parsed["jsonrpc"] !== "2.0" || parsed["id"] !== id)
-    throw invalidResponse();
-  return parsed;
-}
-
-function readJson(body: string): unknown {
-  try {
-    return JSON.parse(body);
-  } catch {
-    // Parser errors may quote untrusted response text.
-    throw invalidResponse();
-  }
+/** Keep the harness's test-specific wording on the shared client failures. */
+function relabel(failure: RpcClientFailure): never {
+  if (failure.kind === "http")
+    failure.message = `Webtrigger rejected the test request (HTTP ${failure.status})`;
+  else if (failure.kind === "rpc")
+    failure.message = `JSON-RPC test call failed (code ${failure.code})`;
+  else if (failure.kind === "invalid-response")
+    failure.message = "Invalid or uncorrelated JSON-RPC test response";
+  throw failure;
 }
 
 export { createRpcPeerFake } from "./testing-peer";

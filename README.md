@@ -18,7 +18,7 @@ bun run typecheck
 bun test examples/tracer/dispatcher.test.ts
 ```
 
-The [consumer fixture](examples/tracer/DEVELOPMENT.md) shows the complete spec-edit, regeneration, drift-check, handler, dispatcher-test, and endpoint review workflow. Runtime exports are `forge-ahead-rpc` (`createDispatcher`, `createExecutor`, `createWebDispatcher`, `createTestProfileSelection`, `rpcErrorCatalog`), `forge-ahead-rpc/webtrigger` (`createWebtrigger`), and `forge-ahead-rpc/generator` (`generateContract`, build-time only). Public types are listed in the [API reference](docs/reference/reference.md#package-exports). The internal-use-only Jira admin authenticator is [consumer fixture code](examples/tracer/jira-admin-authenticator.ts), not a package export. The generator is build-time tooling and must not be imported by deployed handlers.
+The [consumer fixture](examples/tracer/DEVELOPMENT.md) shows the complete spec-edit, regeneration, drift-check, handler, dispatcher-test, and endpoint review workflow. Runtime exports are `forge-ahead-rpc` (`createDispatcher`, `createExecutor`, `createWebDispatcher`, `createTestProfileSelection`, `rpcErrorCatalog`), `forge-ahead-rpc/webtrigger` (`createWebtrigger`), and `forge-ahead-rpc/generator` (`generateContract`, build-time only), and `forge-ahead-rpc/client` (`createRpcClient`, `fetchTransport`, `webtriggerTransport`). Public types are listed in the [API reference](docs/reference/reference.md#package-exports). The internal-use-only Jira admin authenticator is [consumer fixture code](examples/tracer/jira-admin-authenticator.ts), not a package export. The generator is build-time tooling and must not be imported by deployed handlers.
 
 See the [OpenRPC profile](docs/reference/openrpc-profile.md) and [development guide](DEVELOPMENT.md). Local tests do not establish deployed Forge security or production readiness.
 
@@ -41,9 +41,21 @@ test("greets the caller", async () => {
 });
 ```
 
-Use your handler's actual authentication setup with test dependencies; the helper does not bypass ingress. Omitted params become `{}`. `call` returns the decoded result (including `null`) and rejects with `kind: "http"`, `"rpc"`, or `"invalid-response"` when the response fails. HTTP and RPC errors also expose `status` and `code`, respectively. Vitest is only needed by the test suite, not by the helper.
+Use your handler's actual authentication setup with test dependencies; the helper does not bypass ingress. Omitted params become `{}`. `call` returns the decoded result (including `null`) and rejects with `kind: "http"`, `"rpc"`, or `"invalid-response"` when the response fails. HTTP errors also expose `status`. RPC errors expose `code` and `error: { code, message, data? }`. Vitest is only needed by the test suite, not by the helper.
 
 For wire-level tests, use `rpc.request({ body })` to send a raw body and get the handler's original status, headers, and body. The helper defaults to POST and the shared headers. Supplying `headers` replaces that entire set; use `headers: undefined` to send none. Pass `{ context: undefined }` as the second argument to test missing invocation context. The same raw body can be passed directly to `createDispatcher` when HTTP and authentication are not part of the test.
+
+### Call a deployed endpoint
+
+Operator scripts and deployed suites use the same client as the harness, from `forge-ahead-rpc/client`, without importing test code. `fetchTransport` accepts only HTTPS endpoints, refuses redirects, and times out (10 seconds by default). Network failures and timeouts reject with `kind: "transport"`. See the [RPC client reference](docs/reference/reference.md#rpc-client).
+
+```ts
+import { createRpcClient, fetchTransport } from "forge-ahead-rpc/client";
+
+const rpc = createRpcClient(
+  fetchTransport({ endpoint, headers: { Authorization: `Bearer ${token}` } }),
+);
+```
 
 ### Script an outbound peer
 

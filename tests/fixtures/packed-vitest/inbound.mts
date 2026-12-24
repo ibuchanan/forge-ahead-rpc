@@ -111,6 +111,7 @@ test("reports an RPC error separately from HTTP rejection", async () => {
     kind: "rpc",
     code: -32602,
     message: "JSON-RPC test call failed (code -32602)",
+    error: { code: -32602, message: "Invalid params" },
   });
 });
 

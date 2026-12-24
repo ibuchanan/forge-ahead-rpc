@@ -12,6 +12,11 @@ import type {
   WebtriggerRequest,
   WebtriggerResponse,
 } from "forge-ahead-rpc/webtrigger";
+import type {
+  RpcClientFailure,
+  RpcError,
+  RpcTransport,
+} from "forge-ahead-rpc/client";
 import { generateContract } from "forge-ahead-rpc/generator";
 
 type PublicTypes = [
@@ -21,6 +26,9 @@ type PublicTypes = [
   WebtriggerOptions<object, object, object, object>,
   WebtriggerRequest,
   WebtriggerResponse,
+  RpcClientFailure,
+  RpcError,
+  RpcTransport,
 ];
 void (0 as unknown as PublicTypes);
 
@@ -56,6 +64,11 @@ test("Node 22-targeted package resolves ESM and CommonJS entries", async () => {
     ],
     "forge-ahead-rpc/webtrigger": ["createWebtrigger"],
     "forge-ahead-rpc/generator": ["generateContract"],
+    "forge-ahead-rpc/client": [
+      "createRpcClient",
+      "fetchTransport",
+      "webtriggerTransport",
+    ],
   };
   for (const [entry, names] of Object.entries(runtime)) {
     const imported = await import(entry);
