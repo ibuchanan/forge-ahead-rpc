@@ -1,24 +1,80 @@
-import type { ErrorMember } from "./shapes";
+import { type ErrorMember, isPlainObject } from "./shapes";
+
+type KeywordRule = {
+  type?: "string" | "number" | "array" | "object";
+  nesting?: "schema" | "map" | "list";
+};
+
+/**
+ * Every keyword in the bounded draft-07 schema profile: the type it applies to
+ * (`number` covers integer and number; absent means any type), and whether its
+ * value holds one schema, a map of schemas, or a list of schemas.
+ */
+const schemaKeywordTable = {
+  $ref: {},
+  type: {},
+  properties: { type: "object", nesting: "map" },
+  required: { type: "object" },
+  additionalProperties: { type: "object" },
+  const: {},
+  enum: {},
+  minLength: { type: "string" },
+  maxLength: { type: "string" },
+  pattern: { type: "string" },
+  minimum: { type: "number" },
+  maximum: { type: "number" },
+  items: { type: "array", nesting: "schema" },
+  minItems: { type: "array" },
+  maxItems: { type: "array" },
+  oneOf: { nesting: "list" },
+} as const satisfies Record<string, KeywordRule>;
+type SchemaKeyword = keyof typeof schemaKeywordTable;
 
 /** Keywords supported by the bounded draft-07 schema profile. */
-export const schemaKeywords = [
-  "$ref",
-  "type",
-  "properties",
-  "required",
-  "additionalProperties",
-  "const",
-  "enum",
-  "minLength",
-  "maxLength",
-  "pattern",
-  "minimum",
-  "maximum",
-  "items",
-  "minItems",
-  "maxItems",
-  "oneOf",
-] as const;
+export const schemaKeywords = Object.keys(
+  schemaKeywordTable,
+) as readonly SchemaKeyword[];
+
+/** The table entry for a supported keyword, or undefined for any other key. */
+export function keywordRule(key: string): KeywordRule | undefined {
+  const table: Record<string, KeywordRule> = schemaKeywordTable;
+  return Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
+/**
+ * Copy a schema's supported keywords in source order, replacing every nested
+ * schema with `visit`'s result. `path` locates the child, as in `.items`,
+ * `.properties.name`, or `.oneOf[1]`. Unsupported keys are dropped.
+ */
+export function mapSchema(
+  schema: Record<string, unknown>,
+  visit: (child: unknown, path: string) => OpenRpcSchema,
+): OpenRpcSchema {
+  const result: OpenRpcSchema = {};
+  for (const key of Object.keys(schema)) {
+    const rule = keywordRule(key);
+    if (!rule) continue;
+    const value = schema[key];
+    const nesting = rule.nesting;
+    Object.assign(result, {
+      [key]:
+        nesting === "schema"
+          ? visit(value, `.${key}`)
+          : nesting === "map" && isPlainObject(value)
+            ? // fromEntries defines own properties, so a "__proto__" key survives.
+              Object.fromEntries(
+                Object.entries(value).map(([name, child]) => [
+                  name,
+                  visit(child, `.${key}.${name}`),
+                ]),
+              )
+            : nesting === "list" && Array.isArray(value)
+              ? value.map((child, index) => visit(child, `.${key}[${index}]`))
+              : value,
+    });
+  }
+  return result;
+}
 
 export type OpenRpcSchema = {
   $ref?: string;

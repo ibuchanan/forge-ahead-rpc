@@ -209,3 +209,30 @@ test("projecting a public view again with its own methods changes nothing and th
     }),
   );
 });
+
+test("each referenced component schema is copied once", () => {
+  let reads = 0;
+  const label = Object.defineProperty({}, "type", {
+    enumerable: true,
+    get: () => {
+      reads += 1;
+      return "string";
+    },
+  }) as OpenRpcSchema;
+  const ref = { $ref: `${refPrefix}Label` };
+  const document: OpenRpcDocument = {
+    openrpc: "1.3.2",
+    info: { title: "Once", version: "1" },
+    components: { schemas: { Label: label } },
+    methods: [
+      {
+        name: "m.one",
+        params: [{ name: "label", schema: ref }],
+        result: { name: "result", schema: ref },
+      },
+    ],
+  };
+  const view = webDocument(document, new Set(["m.one"]));
+  expect(view.components?.schemas).toEqual({ Label: { type: "string" } });
+  expect(reads).toBe(1);
+});

@@ -50,3 +50,27 @@ test("a property named __proto__ is kept as an ordinary property", () => {
   expect(Object.keys(schema.properties ?? {})).toEqual(["__proto__"]);
   expect(emitSchemaType(schema)).toBe('{ "__proto__": string }');
 });
+
+test("each type-scoped keyword on another type is rejected with its group's message", () => {
+  const misplaced: [string, unknown, string][] = [
+    ["minLength", 1, "string limits require string type"],
+    ["maxLength", 1, "string limits require string type"],
+    ["pattern", "^a$", "string limits require string type"],
+    ["minimum", 1, "numeric bounds require integer or number type"],
+    ["maximum", 1, "numeric bounds require integer or number type"],
+    ["items", { type: "string" }, "array keywords require array type"],
+    ["minItems", 1, "array keywords require array type"],
+    ["maxItems", 1, "array keywords require array type"],
+    ["properties", {}, "object keywords require object type"],
+    ["required", [], "object keywords require object type"],
+    ["additionalProperties", false, "object keywords require object type"],
+  ];
+  for (const [keyword, value, message] of misplaced)
+    expect(() =>
+      validateSchema(
+        { type: "boolean", [keyword]: value },
+        "result",
+        new Map(),
+      ),
+    ).toThrow(`result: ${message}`);
+});

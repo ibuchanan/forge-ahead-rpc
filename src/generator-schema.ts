@@ -1,9 +1,50 @@
-import type { OpenRpcSchema } from "./openrpc";
-import { schemaKeywords } from "./openrpc";
+import {
+  keywordRule,
+  mapSchema,
+  type OpenRpcSchema,
+  schemaKeywords,
+} from "./openrpc";
 import { isPlainObject } from "./shapes";
 
 type Obj = Record<string, unknown>;
-const schemaKeys = new Set<string>(schemaKeywords);
+
+/** The schema kinds each keyword type admits, and the message when it is misplaced. */
+const keywordTypes: Record<
+  "string" | "number" | "array" | "object",
+  { kinds: readonly string[]; message: string }
+> = {
+  string: { kinds: ["string"], message: "string limits require string type" },
+  number: {
+    kinds: ["integer", "number"],
+    message: "numeric bounds require integer or number type",
+  },
+  array: { kinds: ["array"], message: "array keywords require array type" },
+  object: { kinds: ["object"], message: "object keywords require object type" },
+};
+
+/** Reject any keyword of the given type on a schema of another kind. */
+function requireType(
+  schema: Obj,
+  kind: string,
+  type: keyof typeof keywordTypes,
+  where: string,
+) {
+  const { kinds, message } = keywordTypes[type];
+  if (
+    !kinds.includes(kind) &&
+    schemaKeywords.some(
+      (key) => keywordRule(key)?.type === type && key in schema,
+    )
+  )
+    fail(where, message);
+}
+
+/** The non-null member of a declared type list, or "null" when there is none. */
+function kindOf(types: readonly unknown[]): string {
+  return (
+    (types.find((type) => type !== "null") as string | undefined) ?? "null"
+  );
+}
 
 export function fail(where: string, reason: string): never {
   throw new Error(`${where}: ${reason}`);
@@ -45,11 +86,7 @@ function schemaKind(schema: Obj, where: string) {
     fail(where, "unsupported type");
   if (types.length > 2 || (types.length === 2 && !types.includes("null")))
     fail(where, "only nullable unions are supported");
-  return {
-    types,
-    kind:
-      (types.find((type) => type !== "null") as string | undefined) ?? "null",
-  };
+  return { types, kind: kindOf(types) };
 }
 
 function validateLiterals(
@@ -116,21 +153,13 @@ function validateCounts(schema: Obj, min: string, max: string, where: string) {
 }
 
 function validateLimits(schema: Obj, kind: string, where: string) {
-  if (
-    kind !== "string" &&
-    ["minLength", "maxLength", "pattern"].some((key) => key in schema)
-  )
-    fail(where, "string limits require string type");
+  requireType(schema, kind, "string", where);
   validateCounts(schema, "minLength", "maxLength", where);
   if ("pattern" in schema) validatePattern(schema, where);
 }
 
 function validateBounds(schema: Obj, kind: string, where: string) {
-  if (
-    !["integer", "number"].includes(kind) &&
-    ("minimum" in schema || "maximum" in schema)
-  )
-    fail(where, "numeric bounds require integer or number type");
+  requireType(schema, kind, "number", where);
   for (const key of ["minimum", "maximum"])
     if (key in schema && !Number.isFinite(schema[key]))
       fail(where, `${key} must be a finite number`);
@@ -144,11 +173,7 @@ function validateBounds(schema: Obj, kind: string, where: string) {
 
 /** maxItems is required so every array, like the request body, has a declared bound. */
 function validateItems(schema: Obj, kind: string, where: string) {
-  if (
-    kind !== "array" &&
-    ["items", "minItems", "maxItems"].some((key) => key in schema)
-  )
-    fail(where, "array keywords require array type");
+  requireType(schema, kind, "array", where);
   if (kind !== "array") return;
   const items = schema["items"];
   if (!isPlainObject(items)) fail(where, "array requires one items schema");
@@ -156,13 +181,7 @@ function validateItems(schema: Obj, kind: string, where: string) {
   validateCounts(schema, "minItems", "maxItems", where);
 }
 
-function validateObject(
-  schema: Obj,
-  types: unknown[],
-  where: string,
-  refs: Map<string, Obj>,
-  stack: string[],
-): OpenRpcSchema {
+function validateObject(schema: Obj, types: unknown[], where: string) {
   if (
     types.length !== 1 ||
     "const" in schema ||
@@ -182,32 +201,14 @@ function validateObject(
     )
   )
     fail(where, "required must list unique declared properties");
-  // fromEntries defines own properties, so a "__proto__" key is not lost to the prototype setter.
-  const props: Record<string, OpenRpcSchema> = Object.fromEntries(
-    Object.entries(properties).map(([key, item]) => [
-      key,
-      validateSchema(item, `${where}.properties.${key}`, refs, stack),
-    ]),
-  );
-  return { ...schema, properties: props } as OpenRpcSchema;
 }
 
 /** oneOf stands alone so its type is exactly the union of its members. */
-function validateUnion(
-  schema: Obj,
-  where: string,
-  refs: Map<string, Obj>,
-  stack: string[],
-): OpenRpcSchema {
+function validateUnion(schema: Obj, where: string) {
   if (Object.keys(schema).length !== 1)
     fail(where, "oneOf cannot have siblings");
   const members = list(schema["oneOf"], where);
   if (members.length < 2) fail(where, "oneOf requires at least two members");
-  return {
-    oneOf: members.map((member, index) =>
-      validateSchema(member, `${where}.oneOf[${index}]`, refs, stack),
-    ),
-  };
 }
 
 /** Validate and normalize a schema without emitting TypeScript. */
@@ -219,7 +220,7 @@ export function validateSchema(
 ): OpenRpcSchema {
   const schema = object(value, where);
   for (const key of Object.keys(schema))
-    if (!schemaKeys.has(key)) fail(where, `unsupported keyword ${key}`);
+    if (!keywordRule(key)) fail(where, `unsupported keyword ${key}`);
   if ("$ref" in schema) {
     const ref = schema["$ref"];
     if (Object.keys(schema).length !== 1)
@@ -229,29 +230,24 @@ export function validateSchema(
     if (stack.includes(ref)) fail(where, `circular reference ${ref}`);
     return validateSchema(refs.get(ref), ref, refs, [...stack, ref]);
   }
-  if ("oneOf" in schema) return validateUnion(schema, where, refs, stack);
+  const visit = (child: unknown, path: string) =>
+    validateSchema(child, `${where}${path}`, refs, stack);
+  if ("oneOf" in schema) {
+    validateUnion(schema, where);
+    return mapSchema(schema, visit);
+  }
   const { kind, types } = schemaKind(schema, where);
   validateLiterals(schema, kind, types, where);
   validateLimits(schema, kind, where);
   validateBounds(schema, kind, where);
   validateItems(schema, kind, where);
-  if (
-    kind !== "object" &&
-    ["properties", "required", "additionalProperties"].some(
-      (key) => key in schema,
-    )
-  )
-    fail(where, "object keywords require object type");
-  if (kind === "object")
-    return validateObject(schema, types, where, refs, stack);
-  if (kind === "array")
-    return {
-      ...schema,
-      items: validateSchema(schema["items"], `${where}.items`, refs, stack),
-    } as OpenRpcSchema;
-  return (
-    schema["type"] === undefined ? { ...schema, type: kind } : { ...schema }
-  ) as OpenRpcSchema;
+  requireType(schema, kind, "object", where);
+  if (kind === "object") validateObject(schema, types, where);
+  const normalized = mapSchema(schema, visit);
+  if (kind === "object" && !("properties" in schema))
+    normalized.properties = {};
+  if (schema["type"] === undefined) normalized.type = kind;
+  return normalized;
 }
 
 /** Emit TypeScript from a previously validated, normalized schema. */
@@ -268,9 +264,7 @@ export function emitSchemaType(schema: OpenRpcSchema): string {
           )
           .join("; ")} }`;
   }
-  const kind = Array.isArray(schema.type)
-    ? (schema.type.find((type) => type !== "null") ?? "null")
-    : schema.type;
+  const kind = Array.isArray(schema.type) ? kindOf(schema.type) : schema.type;
   let ts =
     kind === "array" && schema.items
       ? `Array<${emitSchemaType(schema.items)}>`

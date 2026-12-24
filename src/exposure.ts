@@ -1,8 +1,4 @@
-import {
-  type OpenRpcDocument,
-  type OpenRpcSchema,
-  schemaKeywords,
-} from "./openrpc";
+import { mapSchema, type OpenRpcDocument, type OpenRpcSchema } from "./openrpc";
 import { isPlainObject } from "./shapes";
 
 export type Mode = "asApp" | "asUser";
@@ -55,51 +51,27 @@ export function reviewedPolicy(method: {
   return web === true && execution && audit ? { execution, audit } : undefined;
 }
 
-/** Keywords whose values contain schemas, copied recursively to follow $refs. */
-const nestedKeywords = new Set<string>([
-  "$ref",
-  "properties",
-  "items",
-  "oneOf",
-]);
-
 /** Project selected methods and transitively referenced schemas; strip private metadata. */
 export function webDocument(
   document: OpenRpcDocument,
   names: { has(name: string): boolean },
 ): OpenRpcDocument {
   const schemas = document.components?.schemas ?? {};
-  const referencedSchema = (key: string): OpenRpcSchema => {
-    const schema = schemas[key];
-    if (!schema) throw new Error(`unresolved schema ${key}`);
-    return schema;
-  };
-  const included = new Set<string>();
-  const copySchema = (schema: OpenRpcSchema): OpenRpcSchema => {
-    if (schema.$ref !== undefined) {
-      const ref = schema.$ref;
-      const key = ref.slice("#/components/schemas/".length);
-      if (!included.has(key)) {
-        included.add(key);
-        copySchema(referencedSchema(key));
-      }
-      return { $ref: ref };
+  /** Referenced components in first-reference order, each copied once. */
+  const components = new Map<string, OpenRpcSchema>();
+  const copySchema = (value: unknown): OpenRpcSchema => {
+    const schema = isPlainObject(value) ? value : {};
+    if (schema["$ref"] === undefined) return mapSchema(schema, copySchema);
+    const ref = String(schema["$ref"]);
+    const key = ref.slice("#/components/schemas/".length);
+    if (!components.has(key)) {
+      const component = schemas[key];
+      if (!component) throw new Error(`unresolved schema ${key}`);
+      // Reserve the slot first so a self-referencing component terminates.
+      components.set(key, {});
+      components.set(key, copySchema(component));
     }
-    const result: OpenRpcSchema = {};
-    for (const key of schemaKeywords) {
-      if (nestedKeywords.has(key)) continue;
-      if (key in schema) Object.assign(result, { [key]: schema[key] });
-    }
-    if (schema.properties)
-      result.properties = Object.fromEntries(
-        Object.entries(schema.properties).map(([key, value]) => [
-          key,
-          copySchema(value),
-        ]),
-      );
-    if (schema.items) result.items = copySchema(schema.items);
-    if (schema.oneOf) result.oneOf = schema.oneOf.map(copySchema);
-    return result;
+    return { $ref: ref };
   };
   const methods = document.methods
     .filter((method) => names.has(method.name))
@@ -141,11 +113,7 @@ export function webDocument(
     info: { title: document.info.title, version: document.info.version },
     methods,
   };
-  if (included.size)
-    view.components = {
-      schemas: Object.fromEntries(
-        [...included].map((key) => [key, copySchema(referencedSchema(key))]),
-      ),
-    };
+  if (components.size)
+    view.components = { schemas: Object.fromEntries(components) };
   return view;
 }
