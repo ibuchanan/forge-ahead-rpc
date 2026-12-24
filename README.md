@@ -57,6 +57,14 @@ const rpc = createRpcClient(
 );
 ```
 
+Before a deployed suite has side effects, `checkDiscovery` from `forge-ahead-rpc` confirms the endpoint serves the catalog's published view. A mismatch rejects with the added, removed, and changed method names, never response content. The resolved `digest` identifies the expected view in run records.
+
+```ts
+import { checkDiscovery } from "forge-ahead-rpc";
+
+const { digest } = await checkDiscovery(rpc, catalog);
+```
+
 ### Script an outbound peer
 
 Inject `peer.fetch` at your app's fetch seam. The fake matches the exact URL (after URL normalization), reuses the script until you replace it, and never falls back to the network:

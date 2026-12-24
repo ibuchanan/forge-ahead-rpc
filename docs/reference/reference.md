@@ -5,12 +5,12 @@
 
 ## Package exports
 
-| Entry point                  | Runtime exports                                                                                                                                         | Type exports                                                                                             |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `forge-ahead-rpc`            | `createAuditSession`, `createDispatcher`, `createExecutor`, `createWebDispatcher`, `createTestProfileSelection`, `publishedDocument`, `rpcErrorCatalog` | `AuditEvent`, `AuditPhase`, `AuditPort`, `AuditReason`, `DispatchAudit`, `OpenRpcDocument`, `WebOptions` |
-| `forge-ahead-rpc/webtrigger` | `createWebtrigger`                                                                                                                                      | `WebtriggerOptions`, `WebtriggerRequest`, `WebtriggerResponse`                                           |
-| `forge-ahead-rpc/generator`  | `generateContract` (build-time only)                                                                                                                    | None                                                                                                     |
-| `forge-ahead-rpc/client`     | `createRpcClient`, `fetchTransport`, `webtriggerTransport`                                                                                              | `RpcClientFailure`, `RpcError`, `RpcTransport`                                                           |
+| Entry point                  | Runtime exports                                                                                                                                                           | Type exports                                                                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `forge-ahead-rpc`            | `checkDiscovery`, `createAuditSession`, `createDispatcher`, `createExecutor`, `createWebDispatcher`, `createTestProfileSelection`, `publishedDocument`, `rpcErrorCatalog` | `AuditEvent`, `AuditPhase`, `AuditPort`, `AuditReason`, `DiscoveryDifferences`, `DiscoveryMismatch`, `DispatchAudit`, `OpenRpcDocument`, `WebOptions` |
+| `forge-ahead-rpc/webtrigger` | `createWebtrigger`                                                                                                                                                        | `WebtriggerOptions`, `WebtriggerRequest`, `WebtriggerResponse`                                                                                        |
+| `forge-ahead-rpc/generator`  | `generateContract` (build-time only)                                                                                                                                      | None                                                                                                                                                  |
+| `forge-ahead-rpc/client`     | `createRpcClient`, `fetchTransport`, `webtriggerTransport`                                                                                                                | `RpcClientFailure`, `RpcError`, `RpcTransport`                                                                                                        |
 
 Only these entry-point exports are supported; other source modules and generated fixture helpers are internal. The Jira-admin authenticator lives in the consumer fixture, not the package.
 
@@ -107,6 +107,19 @@ delivery.
 - **Per-installation view:** pass the same name-to-`asApp`/`asUser` map that `selection(trustedContext)` returns. Only reviewed methods selected at their reviewed mode are published, exactly as `rpc.discover` does.
 
 The view keeps `summary`, `description`, declared `errors`, `x-retryable-errors`, by-name params, results, every supported schema keyword, and the component schemas those methods reference. It omits internal methods, `x-forge-ahead`, method `examples`, other extension or unpublished fields, and unreferenced component schemas. Malformed reviewed metadata, invalid error metadata, and a method named `rpc.discover` throw instead of publishing. The function does not know which methods have handlers; `publicDocument` additionally drops reviewed methods that are not fully routable.
+
+### Deployed discovery check
+
+`checkDiscovery(client, catalog, selection?)` calls `rpc.discover` through any client with a `call(method)` method, such as `createRpcClient` from `forge-ahead-rpc/client`. It compares the result with `publishedDocument(catalog, selection)`. Pass the installation's `selection` map when the deployment serves a per-installation view; omit it for the reviewed maximum.
+
+- **Match:** resolves `{ digest }`, where `digest` is `sha256:` plus the hex SHA-256 of the expected view serialized with sorted object keys. Key order does not change it; record it with deployed runs.
+- **Mismatch:** rejects with a `DiscoveryMismatch` error: `kind: "discovery-mismatch"`, the same `digest`, and `differences`:
+  - `added`: method names the endpoint serves that the view lacks.
+  - `removed`: expected method names the endpoint does not serve.
+  - `changed`: `{ method, parts }` for methods both serve, where `parts` names the differing method members (for example `result` or `params`).
+  - `document`: differing top-level members other than `methods` (for example `components` or `info`), plus `methods` when the list is missing, malformed, or has duplicate names.
+- **No echo:** the message and fields carry names only, never response values. Method order is ignored; every other array is compared in order.
+- **Client failures:** HTTP, RPC, invalid-response, and transport failures reject unchanged as `RpcClientFailure`.
 
 ## Development test profile
 

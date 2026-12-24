@@ -54,6 +54,7 @@ test("Node 22-targeted package resolves ESM and CommonJS entries", async () => {
   expect(esm.status).toBe(0);
   const runtime = {
     "forge-ahead-rpc": [
+      "checkDiscovery",
       "createAuditSession",
       "createDispatcher",
       "createExecutor",
