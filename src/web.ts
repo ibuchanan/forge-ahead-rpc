@@ -19,9 +19,15 @@ export type WebOptions<Context> = Options<Context> & {
   /** Trusted installation selection; absence exposes no application method. */
   selection?: (context: Context) => Record<string, Mode>;
   /** App-owned authorization (not authentication); defaults to deny. */
-  authorize?: (method: string, mode: Mode, context: Context) => boolean;
+  authorize?: (
+    method: string,
+    mode: Mode,
+    context: Context,
+  ) => boolean | Promise<boolean>;
   /** Confirm Forge can act as the Jira-verified user in trusted context; required for asUser. */
   canActAsUser?: (context: Context) => boolean | Promise<boolean>;
+  /** Authorize and audit `rpc.discover` as `authorize("rpc.discover", "asApp", context)`; defaults to open discovery. */
+  authorizeDiscovery?: boolean;
 };
 
 declare const __RPC_DEV_PROFILE__: boolean;
@@ -54,6 +60,17 @@ function reviewedMethods(catalog: OpenRpcDocument): Policy {
       reviewed[method["name"]] = policy;
   }
   return reviewed;
+}
+
+/** Await app-owned authorization; a failing hook denies as unavailable without leaking content. */
+async function decide(
+  check: () => Promise<boolean>,
+): Promise<"allowed" | "denied" | "unavailable"> {
+  try {
+    return (await check()) ? "allowed" : "denied";
+  } catch {
+    return "unavailable";
+  }
 }
 
 /** Selected names: present in the selection with the reviewed execution mode. */
@@ -140,21 +157,18 @@ export function createWebDispatcher<Context>(
         return failure("method-not-found");
       }
       const mode = reviewed[method]?.execution;
-      let allowed =
-        !!mode && options.authorize?.(method, mode, context) === true;
-      if (allowed && mode === "asUser") {
-        try {
-          allowed = (await options.canActAsUser?.(context)) === true;
-        } catch {
-          allowed = false;
-        }
-      }
-      await audit?.emit(
-        "authorization",
-        allowed ? "allowed" : "denied",
-        method,
-      );
-      if (!allowed) return failure("forbidden", "Not permitted");
+      const decision = !mode
+        ? "denied"
+        : await decide(async () => {
+            if ((await options.authorize?.(method, mode, context)) !== true)
+              return false;
+            return (
+              mode !== "asUser" ||
+              (await options.canActAsUser?.(context)) === true
+            );
+          });
+      await audit?.emit("authorization", decision, method);
+      if (decision !== "allowed") return failure("forbidden", "Not permitted");
     } catch {
       return failure("internal-error");
     }
@@ -203,6 +217,19 @@ export function createWebDispatcher<Context>(
         ? { jsonrpc: "2.0", id, result: outcome.value }
         : { jsonrpc: "2.0", id, error: outcome.error };
     if (method === "rpc.discover") {
+      if (options.authorizeDiscovery === true) {
+        const decision = await decide(
+          async () =>
+            (await options.authorize?.(method, "asApp", context)) === true,
+        );
+        try {
+          await audit?.emit("authorization", decision, method);
+        } catch {
+          /* The decision stands even if its audit cannot be published. */
+        }
+        if (decision !== "allowed")
+          return frame(failure("forbidden", "Not permitted"));
+      }
       if (Object.keys(params).length !== 0)
         return frame(failure("invalid-params"));
       try {

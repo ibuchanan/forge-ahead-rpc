@@ -78,6 +78,36 @@ only; they do not provide idempotency or replay protection.
 
 `dispatch` expects authentication to have already completed. `rpc.discover` accepts empty named params and returns an OpenRPC view of the current selected methods; discovery is not an authorization grant. Unknown and unexposed methods both return `-32601 Method not found`; exposed methods denied by `authorize` return `-32001 Not permitted`. Both views omit internal methods, private extension metadata, and unreferenced component schemas. Do not use this in-memory API as a webtrigger on its own: it provides no authentication, Forge user capability implementation, HTTP ingress, or audit publishing. These are separate integration prerequisites.
 
+### Authorization
+
+`authorize(method, mode, trustedContext)` may return a `boolean` or a
+`Promise<boolean>`. The dispatcher awaits it once per request, and only
+`true` allows. Without `authorize`, every web Command is denied.
+
+- **Order:** selection, then `authorize`, then `canActAsUser` for `asUser`,
+  then the authorization audit event, then params validation and the handler.
+  Unselected methods never reach `authorize`.
+- **Denials:** a result other than `true` fails with `-32001 Not permitted`
+  and is audited as `denied`.
+- **Hook failures:** if `authorize` or `canActAsUser` throws or rejects, the
+  call fails with `-32001 Not permitted` and is audited as `unavailable`, so
+  operators can tell a failed lookup from a policy decision. The exception
+  content is never returned or audited.
+
+#### Authorizing discovery
+
+By default, `rpc.discover` is open to every authenticated caller, never calls
+`authorize`, and emits no audit event. Set `authorizeDiscovery: true` to run
+discovery through `authorize("rpc.discover", "asApp", trustedContext)`.
+Discovery makes no product call as the user, so `"asApp"` is passed and
+`canActAsUser` is not consulted.
+
+- **Audit:** one `authorization` event for `rpc.discover` with `allowed`,
+  `denied`, or `unavailable`. Discovery emits no `attempt` or `outcome` event.
+- **Denials and failures:** fail with `-32001 Not permitted`, including when
+  no `authorize` is supplied. Authorization runs before the params check, so a
+  denied caller never sees `-32602 Invalid params`.
+
 ### Invoking web Commands without framing
 
 `invoke(method, params, trustedContext, audit?)` runs one web Command for a

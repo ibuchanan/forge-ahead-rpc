@@ -337,6 +337,17 @@ test("policy callback failures do not execute or leak exceptions", async () => {
   expect(await web.dispatch(request("public.one"), {})).toEqual({
     jsonrpc: "2.0",
     id: 1,
+    error: { code: -32001, message: "Not permitted" },
+  });
+  const unselectable = createWebDispatcher({
+    ...options,
+    selection: () => {
+      throw new Error("private selection detail");
+    },
+  });
+  expect(await unselectable.dispatch(request("public.one"), {})).toEqual({
+    jsonrpc: "2.0",
+    id: 1,
     error: { code: -32603, message: "Internal error" },
   });
 });
