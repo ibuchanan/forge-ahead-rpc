@@ -108,6 +108,21 @@ test("unselected, internal, unknown, and discovery methods cannot be invoked", a
   expect(purged).toBe(false);
 });
 
+test("a method whose handler entry is empty is neither published nor invoked", async () => {
+  const dispatcher = web({
+    handlers: {
+      "note.write": undefined,
+      "note.read": async () => ok("hello"),
+    },
+  });
+  expect(dispatcher.publicDocument.methods.map(({ name }) => name)).toEqual([
+    "note.read",
+  ]);
+  expect(
+    await failure(dispatcher.invoke("note.write", { text: "x" }, {})),
+  ).toEqual(notFound);
+});
+
 test("denied Commands fail as forbidden before validation", async () => {
   for (const overrides of [
     { authorize: () => false },
