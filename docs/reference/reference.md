@@ -5,11 +5,11 @@
 
 ## Package exports
 
-| Entry point                  | Runtime exports                                                                                              | Type exports                                                   |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
-| `forge-ahead-rpc`            | `createDispatcher`, `createExecutor`, `createWebDispatcher`, `createTestProfileSelection`, `rpcErrorCatalog` | `DispatchAudit`, `OpenRpcDocument`, `WebOptions`               |
-| `forge-ahead-rpc/webtrigger` | `createWebtrigger`                                                                                           | `WebtriggerOptions`, `WebtriggerRequest`, `WebtriggerResponse` |
-| `forge-ahead-rpc/generator`  | `generateContract` (build-time only)                                                                         | None                                                           |
+| Entry point                  | Runtime exports                                                                                                                   | Type exports                                                   |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `forge-ahead-rpc`            | `createDispatcher`, `createExecutor`, `createWebDispatcher`, `createTestProfileSelection`, `publishedDocument`, `rpcErrorCatalog` | `DispatchAudit`, `OpenRpcDocument`, `WebOptions`               |
+| `forge-ahead-rpc/webtrigger` | `createWebtrigger`                                                                                                                | `WebtriggerOptions`, `WebtriggerRequest`, `WebtriggerResponse` |
+| `forge-ahead-rpc/generator`  | `generateContract` (build-time only)                                                                                              | None                                                           |
 
 Only these entry-point exports are supported; other source modules and generated fixture helpers are internal. The Jira-admin authenticator lives in the consumer fixture, not the package.
 
@@ -65,6 +65,15 @@ only; they do not provide idempotency or replay protection.
 `createWebDispatcher({ catalog, webPolicy, handlers, inputValidators, outputValidators, selection, authorize })` returns `{ publicDocument, dispatch }`. Supply the authoritative OpenRPC document, generated `webPolicy` from that document, and the same complete handler/validator maps as `createDispatcher`. A policy/catalog mismatch fails at construction; it cannot widen the reviewed maximum. `publicDocument` is the maximum web-eligible OpenRPC view (not current availability); its method set is limited to fully routable methods. `selection(trustedContext)` supplies a trusted per-installation name-to-`asApp`/`asUser` map. If absent, nothing is selected. A name is exposed only when it is web-eligible, routable, selected, and its selected mode matches the reviewed mode. Selection may change between calls. `authorize(method, mode, trustedContext)` is app-owned and defaults to deny; it does not select a different execution mode. For `asUser`, supply `canActAsUser(trustedContext)` to check that Forge can act as the Jira-verified account in trusted context (for example, by checking the app's user impersonation capability for that account). Only an explicit `true` permits execution; absent, false, or throwing checks return `-32001 Not permitted` without falling back to `asApp`. `asApp` does not require a user-context check. The app must bind both this check and the handler's user capability to the same verified account ID; neither may use an ID from params. Authentication as an admin does not override the reviewed mode or app-owned policy.
 
 `dispatch` expects authentication to have already completed. `rpc.discover` accepts empty named params and returns an OpenRPC view of the current selected methods; discovery is not an authorization grant. Unknown and unexposed methods both return `-32601 Method not found`; exposed methods denied by `authorize` return `-32001 Not permitted`. Both views omit internal methods, private extension metadata, and unreferenced component schemas. Do not use this in-memory API as a webtrigger on its own: it provides no authentication, Forge user capability implementation, HTTP ingress, or audit publishing. These are separate integration prerequisites.
+
+### Published discovery view
+
+`publishedDocument(catalog, selection?)` returns the OpenRPC document that `rpc.discover` publishes, without dispatching a request. `rpc.discover` and `publicDocument` both use it, so the views cannot drift. Use it to compare a local catalog with deployed discovery.
+
+- **Reviewed maximum:** omit `selection` to publish every reviewed web method in the catalog.
+- **Per-installation view:** pass the same name-to-`asApp`/`asUser` map that `selection(trustedContext)` returns. Only reviewed methods selected at their reviewed mode are published, exactly as `rpc.discover` does.
+
+The view keeps `summary`, `description`, declared `errors`, `x-retryable-errors`, by-name params, results, every supported schema keyword, and the component schemas those methods reference. It omits internal methods, `x-forge-ahead`, method `examples`, other extension or unpublished fields, and unreferenced component schemas. Malformed reviewed metadata, invalid error metadata, and a method named `rpc.discover` throw instead of publishing. The function does not know which methods have handlers; `publicDocument` additionally drops reviewed methods that are not fully routable.
 
 ## Development test profile
 

@@ -42,13 +42,10 @@ export function createTestProfileSelection<Context>(
     : productionSelection;
 }
 
-/** Create views and a web-scoped in-memory dispatcher; caller authenticates before invoking dispatch. */
-export function createWebDispatcher<Context>(
-  options: WebOptions<Context>,
-  { requireAudit = false }: { requireAudit?: boolean } = {},
-) {
+/** Reviewed web policy per method; rejects reserved names and malformed metadata. */
+function reviewedMethods(catalog: OpenRpcDocument): Policy {
   const reviewed: Policy = {};
-  for (const method of options.catalog.methods) {
+  for (const method of catalog.methods) {
     if (method["name"] === "rpc.discover")
       throw new Error("reserved method name rpc.discover");
     validateErrorMetadata(method);
@@ -56,6 +53,47 @@ export function createWebDispatcher<Context>(
     if (policy && typeof method["name"] === "string")
       reviewed[method["name"]] = policy;
   }
+  return reviewed;
+}
+
+/** Selected names: present in the selection with the reviewed execution mode. */
+function selectedNames(
+  reviewed: Policy,
+  names: Iterable<string>,
+  selection: Record<string, Mode>,
+): Set<string> {
+  return new Set(
+    [...names].filter(
+      (name) =>
+        Object.hasOwn(selection, name) &&
+        selection[name] === reviewed[name]?.execution,
+    ),
+  );
+}
+
+/**
+ * The OpenRPC document `rpc.discover` publishes for this catalog.
+ * Without `selection`, the reviewed maximum: every reviewed web method.
+ * With an installation `selection`, only reviewed methods selected at their reviewed mode.
+ */
+export function publishedDocument(
+  catalog: OpenRpcDocument,
+  selection?: Record<string, Mode>,
+): OpenRpcDocument {
+  const reviewed = reviewedMethods(catalog);
+  const names = Object.keys(reviewed);
+  return webDocument(
+    catalog,
+    selection ? selectedNames(reviewed, names, selection) : new Set(names),
+  );
+}
+
+/** Create views and a web-scoped in-memory dispatcher; caller authenticates before invoking dispatch. */
+export function createWebDispatcher<Context>(
+  options: WebOptions<Context>,
+  { requireAudit = false }: { requireAudit?: boolean } = {},
+) {
+  const reviewed = reviewedMethods(options.catalog);
   if (
     Object.keys(reviewed).length !== Object.keys(options.webPolicy).length ||
     Object.entries(reviewed).some(
@@ -71,17 +109,16 @@ export function createWebDispatcher<Context>(
     Object.hasOwn(options.inputValidators, name) &&
     Object.hasOwn(options.outputValidators, name);
   const maximum = new Set(Object.keys(reviewed).filter(routable));
-  const publicDocument = webDocument(options.catalog, maximum);
-  const selected = (context: Context) => {
-    const selection = options.selection?.(context) ?? {};
-    return new Set(
-      [...maximum].filter(
-        (name) =>
-          Object.hasOwn(selection, name) &&
-          selection[name] === reviewed[name]?.execution,
-      ),
+  const asSelection = (names: Iterable<string>) =>
+    Object.fromEntries(
+      [...names].map((name) => [name, reviewed[name]?.execution as Mode]),
     );
-  };
+  const publicDocument = publishedDocument(
+    options.catalog,
+    asSelection(maximum),
+  );
+  const selected = (context: Context) =>
+    selectedNames(reviewed, maximum, options.selection?.(context) ?? {});
   const errors = resolveErrors(options.errorCatalog);
   const dispatchCore = validatedDispatcher(
     {
@@ -119,7 +156,7 @@ export function createWebDispatcher<Context>(
           ? {
               jsonrpc: "2.0",
               id,
-              result: webDocument(options.catalog, exposed),
+              result: publishedDocument(options.catalog, asSelection(exposed)),
             }
           : error(id, "invalid-params");
       if (!exposed.has(method)) {

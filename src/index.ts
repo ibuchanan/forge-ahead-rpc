@@ -4,4 +4,8 @@ export { rpcErrorCatalog } from "./errors";
 export { createExecutor } from "./executor";
 export type { OpenRpcDocument } from "./openrpc";
 export type { WebOptions } from "./web";
-export { createTestProfileSelection, createWebDispatcher } from "./web";
+export {
+  createTestProfileSelection,
+  createWebDispatcher,
+  publishedDocument,
+} from "./web";

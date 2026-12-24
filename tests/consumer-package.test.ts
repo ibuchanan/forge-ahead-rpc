@@ -50,6 +50,7 @@ test("Node 22-targeted package resolves ESM and CommonJS entries", async () => {
       "createExecutor",
       "createTestProfileSelection",
       "createWebDispatcher",
+      "publishedDocument",
       "rpcErrorCatalog",
     ],
     "forge-ahead-rpc/webtrigger": ["createWebtrigger"],
