@@ -7,7 +7,10 @@
     "coverage": "coverage/coverage-final.json",
     "maxCognitive": 20,
     // Generated Ajv code remains subject to dead-code and duplication checks.
-    "ignore": ["examples/tracer/generated/validators.js"]
+    "ignore": [
+      "examples/tracer/generated/validators.js",
+      "tests/fixtures/workdown/generated/validators.js"
+    ]
   },
   "ignoreDependencies": [
     // The changelog script calls `git cliff`, which Fallow does not associate with git-cliff.
@@ -21,6 +24,7 @@
     "examples/tracer/generate.ts",
     "examples/tracer/generated/web-policy.ts",
     "tests/contract-types.ts",
+    "tests/fixtures/workdown/contract-types.ts",
     // The pack check copies these fixtures into an isolated consumer.
     "tests/fixtures/packed-vitest/inbound.mts",
     "tests/fixtures/packed-vitest/outbound.mts",

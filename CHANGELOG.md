@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here.
 
+## [unreleased]
+
+### 🚀 Features
+
+- _(generator)_ Support numeric bounds and string patterns
+- _(generator)_ Support bounded arrays
+- _(generator)_ Support oneOf unions
+- _(discovery)_ Export the published discovery view
+
+### 📚 Documentation
+
+- Fix markdown and spelling lint
+
+### 🧪 Testing
+
+- _(suite)_ Label rejection cases and surface skips
+- _(webtrigger)_ Isolate state and share Jira helpers
+- _(build)_ Always run built-package tests
+- _(generator)_ Generate a Workdown-shaped catalog end to end
+
 ## [0.1.0] - 2026-12-22
 
 ### 🚀 Features

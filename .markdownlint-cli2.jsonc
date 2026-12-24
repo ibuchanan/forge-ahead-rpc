@@ -9,7 +9,11 @@
   //
   // MD032 (blanks-around-lists) is off because Biome formats Markdown and
   // removes the blank line between a paragraph and the list that follows it.
+  //
+  // MD024 (no-duplicate-heading) checks siblings only, because every
+  // changelog release repeats the same section headings.
   "config": {
+    "MD024": { "siblings_only": true },
     "MD032": false,
     "MD013": {
       "tables": false,
