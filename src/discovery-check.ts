@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Mode } from "./exposure";
 import type { OpenRpcDocument } from "./openrpc";
-import { isPlainObject } from "./shapes";
+import { canonical, isPlainObject } from "./shapes";
 import { publishedDocument } from "./web";
 
 /** Which parts of the deployed view differ; names only, never response content. */
@@ -109,17 +109,6 @@ function describe({
     document.length > 0 && `changed document (${document.join(", ")})`,
   ].filter(Boolean);
   return `Deployed discovery does not match the catalog: ${parts.join("; ")}`;
-}
-
-/** JSON with object keys sorted, so equal documents serialize identically. */
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (isPlainObject(value))
-    return `{${Object.keys(value)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)
-      .join(",")}}`;
-  return JSON.stringify(value);
 }
 
 function sha256(text: string): string {

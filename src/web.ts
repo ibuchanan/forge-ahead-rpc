@@ -1,18 +1,13 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
 import { auditEmitter, type DispatchAudit } from "./audit";
 import { type Response, respond, validateEnvelope } from "./envelope";
-import { validateErrorMetadata } from "./error-metadata";
+import { parseCatalog, type Reviewed } from "./catalog";
 import { requiredError, resolveErrors } from "./errors";
 import { executor, type Options } from "./executor";
-import {
-  type Mode,
-  type Policy,
-  reviewedPolicy,
-  webDocument,
-} from "./exposure";
+import { type Mode, type Policy, webDocument } from "./exposure";
 import type { OpenRpcDocument } from "./openrpc";
 import { commandRunner } from "./runner";
-import type { ErrorMember } from "./shapes";
+import { canonical, type ErrorMember } from "./shapes";
 
 /** Criticality comes only from the reviewed policy, so the core `critical` callback is not accepted. */
 export type WebOptions<Context> = Omit<Options<Context>, "critical"> & {
@@ -51,20 +46,6 @@ export function createTestProfileSelection<Context>(
     : productionSelection;
 }
 
-/** Reviewed web policy per method; rejects reserved names and malformed metadata. */
-function reviewedMethods(catalog: OpenRpcDocument): Policy {
-  const reviewed: Policy = {};
-  for (const method of catalog.methods) {
-    if (method["name"] === "rpc.discover")
-      throw new Error("reserved method name rpc.discover");
-    validateErrorMetadata(method);
-    const policy = reviewedPolicy(method);
-    if (policy && typeof method["name"] === "string")
-      reviewed[method["name"]] = policy;
-  }
-  return reviewed;
-}
-
 /** Await app-owned authorization; a failing hook denies as unavailable without leaking content. */
 async function decide(
   check: () => Promise<boolean>,
@@ -76,17 +57,15 @@ async function decide(
   }
 }
 
-/** Selected names: present in the selection with the reviewed execution mode. */
-function selectedNames(
-  reviewed: Policy,
-  names: Iterable<string>,
+/** Reviewed methods present in the selection with their reviewed execution mode. */
+function selectedMethods(
+  reviewed: ReadonlyMap<string, Reviewed>,
   selection: Record<string, Mode>,
-): Set<string> {
-  return new Set(
-    [...names].filter(
-      (name) =>
-        Object.hasOwn(selection, name) &&
-        selection[name] === reviewed[name]?.execution,
+): ReadonlyMap<string, Reviewed> {
+  return new Map(
+    [...reviewed].filter(
+      ([name, { execution }]) =>
+        Object.hasOwn(selection, name) && selection[name] === execution,
     ),
   );
 }
@@ -100,44 +79,28 @@ export function publishedDocument(
   catalog: OpenRpcDocument,
   selection?: Record<string, Mode>,
 ): OpenRpcDocument {
-  const reviewed = reviewedMethods(catalog);
-  const names = Object.keys(reviewed);
+  const { document, reviewed } = parseCatalog(catalog);
   return webDocument(
-    catalog,
-    selection ? selectedNames(reviewed, names, selection) : new Set(names),
+    document,
+    selection ? selectedMethods(reviewed, selection) : reviewed,
   );
 }
 
 /** Create views and a web-scoped in-memory dispatcher; caller authenticates before invoking dispatch. */
 export function createWebDispatcher<Context>(options: WebOptions<Context>) {
-  const reviewed = reviewedMethods(options.catalog);
-  if (
-    Object.keys(reviewed).length !== Object.keys(options.webPolicy).length ||
-    Object.entries(reviewed).some(
-      ([name, policy]) =>
-        !Object.hasOwn(options.webPolicy, name) ||
-        options.webPolicy[name]?.execution !== policy.execution ||
-        options.webPolicy[name]?.audit !== policy.audit,
-    )
-  )
+  const { document, reviewed } = parseCatalog(options.catalog);
+  if (canonical(Object.fromEntries(reviewed)) !== canonical(options.webPolicy))
     throw new Error("reviewed web policy drift; regenerate contract");
   const errors = resolveErrors(options.errorCatalog);
   const { execute, routable } = executor(options, errors);
-  const maximum = new Set(Object.keys(reviewed).filter(routable));
-  const asSelection = (names: Iterable<string>) =>
-    Object.fromEntries(
-      [...names].map((name) => [name, reviewed[name]?.execution as Mode]),
-    );
-  const publicDocument = publishedDocument(
-    options.catalog,
-    asSelection(maximum),
-  );
+  const maximum = new Map([...reviewed].filter(([name]) => routable(name)));
+  const publicDocument = webDocument(document, maximum);
   const selected = (context: Context) =>
-    selectedNames(reviewed, maximum, options.selection?.(context) ?? {});
+    selectedMethods(maximum, options.selection?.(context) ?? {});
   const run = commandRunner(
     execute,
     errors,
-    (name) => reviewed[name]?.audit === "critical",
+    (name) => maximum.get(name)?.audit === "critical",
   );
   const failure = (name: string, message?: string) => {
     const definition = requiredError(errors, name);
@@ -149,20 +112,17 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
    */
   const authorized = async (
     method: string,
-    mode: Mode | undefined,
+    mode: Mode,
     context: Context,
     emit: DispatchAudit["emit"],
   ): Promise<boolean> => {
-    const decision = !mode
-      ? "denied"
-      : await decide(async () => {
-          if ((await options.authorize?.(method, mode, context)) !== true)
-            return false;
-          return (
-            mode !== "asUser" ||
-            (await options.canActAsUser?.(context)) === true
-          );
-        });
+    const decision = await decide(async () => {
+      if ((await options.authorize?.(method, mode, context)) !== true)
+        return false;
+      return (
+        mode !== "asUser" || (await options.canActAsUser?.(context)) === true
+      );
+    });
     await emit("authorization", decision, method);
     return decision === "allowed";
   };
@@ -174,13 +134,12 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     emit: DispatchAudit["emit"],
   ): Promise<Result<unknown, ErrorMember>> => {
     try {
-      if (!selected(context).has(method)) {
+      const policy = selected(context).get(method);
+      if (!policy) {
         await emit("authorization", "unknown");
         return failure("method-not-found");
       }
-      if (
-        !(await authorized(method, reviewed[method]?.execution, context, emit))
-      )
+      if (!(await authorized(method, policy.execution, context, emit)))
         return failure("forbidden", "Not permitted");
     } catch {
       // A throwing selection callback fails closed without leaking content.
@@ -214,8 +173,7 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
       if (Object.keys(params).length !== 0)
         return respond(id, failure("invalid-params"));
       try {
-        const exposed = asSelection(selected(context));
-        return respond(id, ok(publishedDocument(options.catalog, exposed)));
+        return respond(id, ok(webDocument(document, selected(context))));
       } catch {
         return respond(id, failure("internal-error"));
       }

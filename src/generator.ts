@@ -1,7 +1,6 @@
 import Ajv from "ajv";
 import standaloneCode from "ajv/dist/standalone/index.js";
-import { validateErrorMetadata } from "./error-metadata";
-import { type Policy, reviewedPolicy } from "./exposure";
+import { parseCatalog } from "./catalog";
 import {
   emitSchemaType,
   fail,
@@ -17,7 +16,6 @@ import {
 } from "./generator-templates";
 
 type Obj = Record<string, unknown>;
-const methodName = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/;
 const identifier = /^[A-Za-z_$][\w$]*$/;
 
 function compileValidators(ajv: Ajv, exports: Record<string, string>): string {
@@ -82,23 +80,12 @@ function methodParams(method: Obj, where: string): Obj {
   return { type: "object", properties, required, additionalProperties: false };
 }
 
-function parseMethod(
-  value: unknown,
-  index: number,
+/** Validate a parsed method's params and result schemas against the shared references. */
+function methodSchemas(
+  method: Obj,
+  where: string,
   refs: Map<string, Obj>,
-  names: Set<string>,
-  policy: Policy,
-) {
-  const where = `methods[${index}]`;
-  const method = object(value, where);
-  validateErrorMetadata(method);
-  const name = method["name"];
-  if (typeof name !== "string" || !methodName.test(name) || names.has(name))
-    fail(where, `invalid or duplicate method name ${String(name)}`);
-  if (name === "rpc.discover") fail(where, "reserved method name rpc.discover");
-  names.add(name);
-  const reviewed = reviewedPolicy(method);
-  if (reviewed) policy[name] = reviewed;
+): { input: Obj; output: Obj } {
   const input = validateSchema(
     methodParams(method, where),
     `${where}.params`,
@@ -109,14 +96,14 @@ function parseMethod(
     `${where}.result.schema`,
     refs,
   );
-  return { name, input, output };
+  return { input, output };
 }
 
 /** Generate reviewable artifacts from the bounded OpenRPC 1.3.2 / JSON Schema draft-07 profile. */
 export function generateContract(document: unknown, source: string) {
   const doc = object(document, "OpenRPC document");
   if (doc["openrpc"] !== "1.3.2") fail("openrpc", "expected 1.3.2");
-  const methods = list(doc["methods"], "methods");
+  const { methods, reviewed } = parseCatalog(doc);
   if (!methods.length) fail("methods", "expected nonempty array");
   const refs = schemaReferences(doc);
   const ajv = new Ajv({
@@ -128,17 +115,9 @@ export function generateContract(document: unknown, source: string) {
     removeAdditional: false,
   });
   const entries: string[] = [];
-  const policy: Policy = {};
   const exports: Record<string, string> = {};
-  const names = new Set<string>();
-  methods.forEach((value, index) => {
-    const { name, input, output } = parseMethod(
-      value,
-      index,
-      refs,
-      names,
-      policy,
-    );
+  methods.forEach(({ name, method }, index) => {
+    const { input, output } = methodSchemas(method, `methods[${index}]`, refs);
     ajv.addSchema(input, `rpc-input-${index}`);
     ajv.addSchema(output, `rpc-output-${index}`);
     exports[`input${index}`] = `rpc-input-${index}`;
@@ -150,8 +129,12 @@ export function generateContract(document: unknown, source: string) {
   const code = compileValidators(ajv, exports);
   return {
     contract: contractTemplate(source, entries),
-    validators: validatorsTemplate(source, code, [...names]),
+    validators: validatorsTemplate(
+      source,
+      code,
+      methods.map(({ name }) => name),
+    ),
     declarations: declarationsTemplate(source),
-    policy: policyTemplate(source, policy),
+    policy: policyTemplate(source, Object.fromEntries(reviewed)),
   };
 }

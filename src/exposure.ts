@@ -66,7 +66,7 @@ const nestedKeywords = new Set<string>([
 /** Project selected methods and transitively referenced schemas; strip private metadata. */
 export function webDocument(
   document: OpenRpcDocument,
-  names: ReadonlySet<string>,
+  names: { has(name: string): boolean },
 ): OpenRpcDocument {
   const schemas = document.components?.schemas ?? {};
   const referencedSchema = (key: string): OpenRpcSchema => {

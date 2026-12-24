@@ -162,6 +162,21 @@ test("runtime document cannot widen the generated maximum", () => {
   );
 });
 
+test("a web policy that differs from the generated one in any field is drift", () => {
+  const widened = {
+    ...options.webPolicy,
+    "public.two": { ...options.webPolicy["public.two"], audit: "critical" },
+  } as const;
+  const extended = {
+    ...options.webPolicy,
+    "public.two": { ...options.webPolicy["public.two"], web: false },
+  };
+  for (const webPolicy of [widened, extended])
+    expect(() => createWebDispatcher({ ...options, webPolicy })).toThrow(
+      "reviewed web policy drift; regenerate contract",
+    );
+});
+
 test("discovery follows changing trusted selection and excludes unroutable methods", async () => {
   let selected: Record<string, "asApp" | "asUser"> = {
     "public.one": "asUser",
@@ -192,6 +207,20 @@ test("discovery follows changing trusted selection and excludes unroutable metho
   });
 });
 
+test("discovery serves the catalog parsed at construction without re-validating it", async () => {
+  const catalog = structuredClone(document);
+  const web = createWebDispatcher({
+    ...options,
+    catalog,
+    selection: () => ({ "public.one": "asUser", "public.two": "asApp" }),
+  });
+  // Corrupt reviewed metadata after construction; only a re-parse would see it.
+  Object.assign(catalog.methods[1] ?? {}, { "x-forge-ahead": { web: 1 } });
+  expect(await web.dispatch(request("rpc.discover"), {})).toMatchObject({
+    result: { methods: [{ name: "public.one" }, { name: "public.two" }] },
+  });
+});
+
 test("reserved discovery name cannot become an application method", () => {
   expect(() =>
     createWebDispatcher({
@@ -213,6 +242,35 @@ test("reserved discovery name cannot become an application method", () => {
       "fixture.json",
     ),
   ).toThrow(/reserved/);
+});
+
+test("generation and the runtime reject a malformed catalog with the same message", () => {
+  const [first, second] = document.methods;
+  const malformed: [unknown[], string][] = [
+    [
+      [{ ...first, name: "rpc.discover" }],
+      "methods[0]: reserved method name rpc.discover",
+    ],
+    [
+      [first, { ...second, name: first?.name }],
+      "methods[1]: invalid or duplicate method name public.one",
+    ],
+    [[{ ...first, name: 7 }], "methods[0]: invalid or duplicate method name 7"],
+    [[7], "methods[0]: expected object"],
+    [
+      [{ ...first, errors: {} }],
+      "public.one.errors: invalid inline error metadata",
+    ],
+    [
+      [{ ...first, "x-forge-ahead": { web: true } }],
+      "public.one.x-forge-ahead: invalid reviewed metadata",
+    ],
+  ];
+  for (const [methods, message] of malformed) {
+    const catalog = { ...document, methods } as typeof document;
+    expect(() => generateContract(catalog, "fixture.json")).toThrow(message);
+    expect(() => createWebDispatcher({ ...options, catalog })).toThrow(message);
+  }
 });
 
 test("selected asUser method needs an explicit Forge user-context check", async () => {
