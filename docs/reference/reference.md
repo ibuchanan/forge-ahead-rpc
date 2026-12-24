@@ -5,11 +5,11 @@
 
 ## Package exports
 
-| Entry point                  | Runtime exports                                                                                                                   | Type exports                                                   |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `forge-ahead-rpc`            | `createDispatcher`, `createExecutor`, `createWebDispatcher`, `createTestProfileSelection`, `publishedDocument`, `rpcErrorCatalog` | `DispatchAudit`, `OpenRpcDocument`, `WebOptions`               |
-| `forge-ahead-rpc/webtrigger` | `createWebtrigger`                                                                                                                | `WebtriggerOptions`, `WebtriggerRequest`, `WebtriggerResponse` |
-| `forge-ahead-rpc/generator`  | `generateContract` (build-time only)                                                                                              | None                                                           |
+| Entry point                  | Runtime exports                                                                                                                                         | Type exports                                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `forge-ahead-rpc`            | `createAuditSession`, `createDispatcher`, `createExecutor`, `createWebDispatcher`, `createTestProfileSelection`, `publishedDocument`, `rpcErrorCatalog` | `AuditEvent`, `AuditPhase`, `AuditPort`, `AuditReason`, `DispatchAudit`, `OpenRpcDocument`, `WebOptions` |
+| `forge-ahead-rpc/webtrigger` | `createWebtrigger`                                                                                                                                      | `WebtriggerOptions`, `WebtriggerRequest`, `WebtriggerResponse`                                           |
+| `forge-ahead-rpc/generator`  | `generateContract` (build-time only)                                                                                                                    | None                                                                                                     |
 
 Only these entry-point exports are supported; other source modules and generated fixture helpers are internal. The Jira-admin authenticator lives in the consumer fixture, not the package.
 
@@ -93,8 +93,10 @@ never from params or a payload, and confirm it matches the account the context
 claims. It must also decide whether a missing account (for example an
 app-initiated Automation run) is acceptable for the method. The caller then
 builds the trusted handler context from those values only. For an audit
-session outside the webtrigger, pass any `DispatchAudit` whose `emit` resolves
-`true` only on acknowledged delivery.
+session outside the webtrigger, use `createAuditSession` (see
+[Audit sessions outside the webtrigger](#audit-sessions-outside-the-webtrigger))
+or any `DispatchAudit` whose `emit` resolves `true` only on acknowledged
+delivery.
 
 ### Published discovery view
 
@@ -143,6 +145,44 @@ publication failure calls `onFailure` but does not turn a successful write
 into a retryable error. No rollback, automatic retry, audit completeness,
 or durable retention is claimed. In-memory dispatcher tests can run without
 a publisher; this does not verify deployed audit security.
+
+### Audit sessions outside the webtrigger
+
+`createAuditSession(port, trustedInstallation, verifiedPrincipal?)` returns the
+`DispatchAudit` that the webtrigger creates for each request. Use it when a
+Forge resolver, Rovo action, or Automation action calls `dispatch` or `invoke`
+directly. The `port` is the same `AuditPort` that `createWebtrigger` accepts.
+
+- **Validation:** an unusable port throws `invalid audit configuration` when
+  the session is created, as it does at webtrigger construction.
+- **Capture:** the session copies the port, so later changes to it do not
+  affect that session.
+- **Correlation:** every event from one session shares a generated
+  `data.correlationId`. Create one session per dispatch or invoke.
+- **Events:** the session emits the same CloudEvent shape, acknowledgement
+  timeout, and `onFailure` behavior as the webtrigger. It does not emit the
+  authentication event, because the caller owns authentication.
+
+Pass installation and principal values that the caller has already verified
+from the Forge invocation context. `accountId(verifiedPrincipal)` is called
+only when a principal is given.
+
+```ts
+import { createAuditSession, createWebDispatcher } from "forge-ahead-rpc";
+
+const web = createWebDispatcher(options, { requireAudit: true });
+
+// Forge resolver: call a Command without JSON-RPC framing.
+const audit = createAuditSession(auditPort, installation, principal);
+const outcome = await web.invoke("note.write", { text }, context, audit);
+
+// Or dispatch a JSON-RPC request with a fresh session.
+const response = await web.dispatch(
+  request,
+  context,
+  createAuditSession(auditPort, installation, principal),
+);
+```
 
 ## Forge dynamic webtrigger adapter
 

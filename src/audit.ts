@@ -72,6 +72,25 @@ export function auditEvent(
   };
 }
 
+/**
+ * Create one correlated audit session for a dispatch or invoke outside the webtrigger.
+ * The port is validated and copied, so later mutation cannot change its timeout.
+ */
+export function createAuditSession<Installation, Principal>(
+  port: AuditPort<Installation, Principal>,
+  installation: Installation,
+  principal?: Principal,
+): {
+  emit: (
+    phase: AuditPhase,
+    reason: AuditReason,
+    method?: string,
+  ) => Promise<boolean>;
+} {
+  assertAuditPort(port);
+  return auditSession({ ...port }, installation, principal);
+}
+
 export function auditSession<Installation, Principal>(
   port: AuditPort<Installation, Principal>,
   installation: Installation,
