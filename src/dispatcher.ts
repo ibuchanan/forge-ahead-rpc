@@ -35,8 +35,8 @@ export function createDispatcher<Context>(
   };
 }
 
-/** Dispatch an already validated envelope; shares the error lookup with a composing adapter. */
-export function validatedDispatcher<Context>(
+/** Dispatch an already validated envelope. */
+function validatedDispatcher<Context>(
   options: Options<Context>,
   errors: ReadonlyMap<string, PublicError>,
 ): (

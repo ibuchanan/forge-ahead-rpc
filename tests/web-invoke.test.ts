@@ -1,0 +1,347 @@
+import { expect, test } from "bun:test";
+import { ok } from "@forge-ahead/errors";
+import { createWebDispatcher } from "../src/index";
+
+const document = {
+  openrpc: "1.3.2",
+  info: { title: "Commands", version: "1.0.0" },
+  methods: [
+    {
+      name: "note.write",
+      paramStructure: "by-name",
+      params: [{ name: "text", required: true, schema: { type: "string" } }],
+      result: { name: "saved", schema: { type: "string" } },
+      "x-forge-ahead": { web: true, execution: "asApp", audit: "critical" },
+    },
+    {
+      name: "note.read",
+      paramStructure: "by-name",
+      params: [],
+      result: { name: "text", schema: { type: "string" } },
+      "x-forge-ahead": { web: true, execution: "asUser", audit: "standard" },
+    },
+    {
+      name: "note.purge",
+      paramStructure: "by-name",
+      params: [],
+      result: { name: "done", schema: { type: "boolean" } },
+    },
+  ],
+};
+
+const isText = (value: unknown) =>
+  !!value &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  Object.keys(value).length === 1 &&
+  typeof (value as { text?: unknown }).text === "string";
+
+const web = (overrides: Record<string, unknown> = {}, requireAudit = false) =>
+  createWebDispatcher(
+    {
+      catalog: document,
+      webPolicy: {
+        "note.write": { execution: "asApp", audit: "critical" },
+        "note.read": { execution: "asUser", audit: "standard" },
+      },
+      handlers: {
+        "note.write": async ({ text }: { text: string }) => ok(`saved ${text}`),
+        "note.read": async () => ok("hello"),
+        "note.purge": async () => ok(true),
+      },
+      inputValidators: {
+        "note.write": isText,
+        "note.read": (value: unknown) =>
+          !!value &&
+          typeof value === "object" &&
+          Object.keys(value).length === 0,
+        "note.purge": () => true,
+      },
+      outputValidators: {
+        "note.write": (value: unknown) => typeof value === "string",
+        "note.read": (value: unknown) => typeof value === "string",
+        "note.purge": () => true,
+      },
+      selection: () => ({ "note.write": "asApp", "note.read": "asUser" }),
+      authorize: () => true,
+      canActAsUser: () => true,
+      ...overrides,
+    },
+    { requireAudit },
+  );
+
+test("a selected, authorized Command is invoked without JSON-RPC framing", async () => {
+  const outcome = await web().invoke("note.read", {}, {});
+  expect(outcome.isOk() && outcome.value).toBe("hello");
+});
+
+const failure = async (
+  invoked: Promise<{ isErr(): boolean; error?: unknown }>,
+) => {
+  const outcome = await invoked;
+  return outcome.isErr() ? outcome.error : "succeeded";
+};
+const notFound = { code: -32601, message: "Method not found" };
+const forbidden = { code: -32001, message: "Not permitted" };
+
+test("unselected, internal, unknown, and discovery methods cannot be invoked", async () => {
+  let purged = false;
+  const dispatcher = web({
+    handlers: {
+      "note.write": async () => ok("saved"),
+      "note.read": async () => ok("hello"),
+      "note.purge": async () => {
+        purged = true;
+        return ok(true);
+      },
+    },
+    selection: () => ({ "note.read": "asUser", "note.purge": "asApp" }),
+  });
+  for (const method of [
+    "note.write",
+    "note.purge",
+    "invented",
+    "rpc.discover",
+    "__proto__",
+  ])
+    expect(await failure(dispatcher.invoke(method, {}, {}))).toEqual(notFound);
+  expect(purged).toBe(false);
+});
+
+test("denied Commands fail as forbidden before validation", async () => {
+  for (const overrides of [
+    { authorize: () => false },
+    { authorize: () => "yes" },
+    { canActAsUser: () => false },
+    { canActAsUser: async () => Promise.reject(new Error("private")) },
+  ])
+    expect(
+      await failure(web(overrides).invoke("note.read", { bad: 1 }, {})),
+    ).toEqual(forbidden);
+});
+
+test("Command failures carry only the public code and message", async () => {
+  const dispatcher = web({
+    handlers: {
+      "note.write": async () => {
+        throw new Error("private exception");
+      },
+      "note.read": async () => ok(42),
+      "note.purge": async () => ok(true),
+    },
+  });
+  expect(
+    await failure(dispatcher.invoke("note.write", { text: 1 }, {})),
+  ).toEqual({ code: -32602, message: "Invalid params" });
+  expect(
+    await failure(dispatcher.invoke("note.write", { text: "x" }, {})),
+  ).toEqual({ code: -32603, message: "Internal error" });
+  expect(await failure(dispatcher.invoke("note.read", {}, {}))).toEqual({
+    code: -32603,
+    message: "Internal error",
+  });
+  expect(
+    await failure(
+      web({
+        selection: () => {
+          throw new Error("private");
+        },
+      }).invoke("note.read", {}, {}),
+    ),
+  ).toEqual({ code: -32603, message: "Internal error" });
+});
+
+const recorder = (acknowledge = true) => {
+  const events: unknown[] = [];
+  return {
+    events,
+    audit: {
+      emit: async (...event: unknown[]) => {
+        events.push(event);
+        return acknowledge;
+      },
+    },
+  };
+};
+
+test("invoke audits authorization, the critical attempt, and the outcome", async () => {
+  const written: string[] = [];
+  const dispatcher = web(
+    {
+      handlers: {
+        "note.write": async ({ text }: { text: string }) => {
+          written.push(text);
+          return ok(`saved ${text}`);
+        },
+        "note.read": async () => ok("hello"),
+        "note.purge": async () => ok(true),
+      },
+    },
+    true,
+  );
+  const allowed = recorder();
+  const saved = await dispatcher.invoke(
+    "note.write",
+    { text: "a" },
+    {},
+    allowed.audit,
+  );
+  expect(saved.isOk() && saved.value).toBe("saved a");
+  expect(allowed.events).toEqual([
+    ["authorization", "allowed", "note.write"],
+    ["attempt", "started", "note.write"],
+    ["outcome", "succeeded", "note.write"],
+  ]);
+  const denied = recorder();
+  await web({ authorize: () => false }).invoke(
+    "note.read",
+    {},
+    {},
+    denied.audit,
+  );
+  expect(denied.events).toEqual([["authorization", "denied", "note.read"]]);
+  const unknown = recorder();
+  await web().invoke("note.purge", {}, {}, unknown.audit);
+  expect(unknown.events).toEqual([["authorization", "unknown"]]);
+  const invalid = recorder();
+  await web().invoke("note.read", { extra: 1 }, {}, invalid.audit);
+  expect(invalid.events).toEqual([
+    ["authorization", "allowed", "note.read"],
+    ["outcome", "failed", "note.read"],
+  ]);
+  expect(written).toEqual(["a"]);
+});
+
+test("required audit fails a critical Command closed without an acknowledged attempt", async () => {
+  let writes = 0;
+  const overrides = {
+    handlers: {
+      "note.write": async () => {
+        writes++;
+        return ok("saved");
+      },
+      "note.read": async () => ok("hello"),
+      "note.purge": async () => ok(true),
+    },
+  };
+  const internal = { code: -32603, message: "Internal error" };
+  const refused = recorder(false);
+  expect(
+    await failure(
+      web(overrides, true).invoke(
+        "note.write",
+        { text: "a" },
+        {},
+        refused.audit,
+      ),
+    ),
+  ).toEqual(internal);
+  expect(refused.events).toEqual([
+    ["authorization", "allowed", "note.write"],
+    ["attempt", "started", "note.write"],
+    ["outcome", "failed", "note.write"],
+  ]);
+  expect(
+    await failure(web(overrides, true).invoke("note.write", { text: "a" }, {})),
+  ).toEqual(internal);
+  expect(writes).toBe(0);
+  const read = await web(overrides, true).invoke("note.read", {}, {});
+  expect(read.isOk()).toBe(true);
+  const optional = await web(overrides).invoke("note.write", { text: "a" }, {});
+  expect(optional.isOk()).toBe(true);
+  expect(writes).toBe(1);
+});
+
+test("dispatch frames the same outcomes and audit events as invoke", async () => {
+  const cases = [
+    ["note.read", {}],
+    ["note.read", { extra: 1 }],
+    ["note.write", { text: "a" }],
+    ["note.purge", {}],
+  ] as const;
+  for (const overrides of [{}, { authorize: () => false }])
+    for (const [method, params] of cases) {
+      const invoked = recorder();
+      const dispatched = recorder();
+      const outcome = await web(overrides, true).invoke(
+        method,
+        params,
+        {},
+        invoked.audit,
+      );
+      expect(
+        await web(overrides, true).dispatch(
+          { jsonrpc: "2.0", id: 7, method, params },
+          {},
+          dispatched.audit,
+        ),
+      ).toEqual(
+        outcome.isOk()
+          ? { jsonrpc: "2.0", id: 7, result: outcome.value }
+          : { jsonrpc: "2.0", id: 7, error: outcome.error },
+      );
+      expect(dispatched.events).toEqual(invoked.events);
+    }
+});
+
+test("a throwing audit port fails a critical attempt closed but cannot undo an outcome", async () => {
+  let writes = 0;
+  const overrides = {
+    handlers: {
+      "note.write": async () => {
+        writes++;
+        return ok("saved");
+      },
+      "note.read": async () => ok("hello"),
+      "note.purge": async () => ok(true),
+    },
+  };
+  const throwingAt = (phase: string) => ({
+    emit: async (event: string) => {
+      if (event === phase) throw new Error("private audit failure");
+      return true;
+    },
+  });
+  expect(
+    await failure(
+      web(overrides, true).invoke(
+        "note.write",
+        { text: "a" },
+        {},
+        throwingAt("attempt"),
+      ),
+    ),
+  ).toEqual({ code: -32603, message: "Internal error" });
+  expect(writes).toBe(0);
+  const saved = await web(overrides, true).invoke(
+    "note.write",
+    { text: "a" },
+    {},
+    throwingAt("outcome"),
+  );
+  expect(saved.isOk() && saved.value).toBe("saved");
+  expect(writes).toBe(1);
+});
+
+test("discovery stays a dispatch concern and fails safely when selection throws", async () => {
+  const discover = {
+    jsonrpc: "2.0",
+    id: 3,
+    method: "rpc.discover",
+    params: {},
+  };
+  expect(
+    await web({
+      selection: () => {
+        throw new Error("private selection failure");
+      },
+    }).dispatch(discover, {}),
+  ).toEqual({
+    jsonrpc: "2.0",
+    id: 3,
+    error: { code: -32603, message: "Internal error" },
+  });
+  expect(await web().dispatch(discover, {})).toMatchObject({
+    result: { methods: [{ name: "note.write" }, { name: "note.read" }] },
+  });
+});

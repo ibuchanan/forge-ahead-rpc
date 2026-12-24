@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 - _(generator)_ Support bounded arrays
 - _(generator)_ Support oneOf unions
 - _(discovery)_ Export the published discovery view
+- _(web)_ Invoke web Commands without JSON-RPC framing
 
 ### 📚 Documentation
 

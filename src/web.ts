@@ -1,9 +1,9 @@
 import type { DispatchAudit } from "./dispatcher";
-import { validatedDispatcher } from "./dispatcher";
 import { type Response, validateEnvelope } from "./envelope";
 import { validateErrorMetadata } from "./error-metadata";
-import { requiredError, resolveErrors } from "./errors";
-import type { Options } from "./executor";
+import { err, ok, type Result } from "@forge-ahead/errors";
+import { type PublicError, requiredError, resolveErrors } from "./errors";
+import { executor, type Options } from "./executor";
 import {
   type Mode,
   type Policy,
@@ -120,48 +120,24 @@ export function createWebDispatcher<Context>(
   const selected = (context: Context) =>
     selectedNames(reviewed, maximum, options.selection?.(context) ?? {});
   const errors = resolveErrors(options.errorCatalog);
-  const dispatchCore = validatedDispatcher(
-    {
-      handlers: options.handlers,
-      inputValidators: options.inputValidators,
-      outputValidators: options.outputValidators,
-      critical: (name) => requireAudit && reviewed[name]?.audit === "critical",
-    },
-    errors,
-  );
-  const error = (
-    id: string | number,
-    name: string,
-    message?: string,
-  ): Response => {
+  const critical = (name: string) =>
+    requireAudit && reviewed[name]?.audit === "critical";
+  const execute = executor(options, errors);
+  const failure = (name: string, message?: string) => {
     const definition = requiredError(errors, name);
-    return {
-      jsonrpc: "2.0",
-      id,
-      error: message ? { ...definition, message } : definition,
-    };
+    return err(message ? { ...definition, message } : definition);
   };
-  const dispatch = async (
-    request: unknown,
+  /** Run one web Command through selection, authorization, validation, and audit. */
+  const invoke = async (
+    method: string,
+    params: unknown,
     context: Context,
     audit?: DispatchAudit,
-  ): Promise<Response> => {
-    const validated = validateEnvelope(request, errors);
-    if ("response" in validated) return validated.response;
-    const { method, params, id } = validated.request;
+  ): Promise<Result<unknown, PublicError>> => {
     try {
-      const exposed = selected(context);
-      if (method === "rpc.discover")
-        return Object.keys(params).length === 0
-          ? {
-              jsonrpc: "2.0",
-              id,
-              result: publishedDocument(options.catalog, asSelection(exposed)),
-            }
-          : error(id, "invalid-params");
-      if (!exposed.has(method)) {
+      if (!selected(context).has(method)) {
         await audit?.emit("authorization", "unknown");
-        return error(id, "method-not-found");
+        return failure("method-not-found");
       }
       const mode = reviewed[method]?.execution;
       let allowed =
@@ -178,11 +154,60 @@ export function createWebDispatcher<Context>(
         allowed ? "allowed" : "denied",
         method,
       );
-      if (!allowed) return error(id, "forbidden", "Not permitted");
+      if (!allowed) return failure("forbidden", "Not permitted");
     } catch {
-      return error(id, "internal-error");
+      return failure("internal-error");
     }
-    return dispatchCore(validated.request, context, audit);
+    let outcome: Result<unknown, PublicError>;
+    try {
+      if (
+        critical(method) &&
+        !(audit && (await audit.emit("attempt", "started", method)))
+      )
+        outcome = failure("internal-error");
+      else {
+        const executed = await execute(method, params, context);
+        outcome = executed.isOk()
+          ? ok(executed.value)
+          : err(requiredError(errors, executed.error));
+      }
+    } catch {
+      outcome = failure("internal-error");
+    }
+    try {
+      await audit?.emit(
+        "outcome",
+        outcome.isOk() ? "succeeded" : "failed",
+        method,
+      );
+    } catch {
+      /* An outcome publication failure cannot change the result. */
+    }
+    return outcome;
   };
-  return { publicDocument, dispatch };
+  const dispatch = async (
+    request: unknown,
+    context: Context,
+    audit?: DispatchAudit,
+  ): Promise<Response> => {
+    const validated = validateEnvelope(request, errors);
+    if ("response" in validated) return validated.response;
+    const { method, params, id } = validated.request;
+    const frame = (outcome: Result<unknown, PublicError>): Response =>
+      outcome.isOk()
+        ? { jsonrpc: "2.0", id, result: outcome.value }
+        : { jsonrpc: "2.0", id, error: outcome.error };
+    if (method === "rpc.discover") {
+      if (Object.keys(params).length !== 0)
+        return frame(failure("invalid-params"));
+      try {
+        const exposed = asSelection(selected(context));
+        return frame(ok(publishedDocument(options.catalog, exposed)));
+      } catch {
+        return frame(failure("internal-error"));
+      }
+    }
+    return frame(await invoke(method, params, context, audit));
+  };
+  return { publicDocument, dispatch, invoke };
 }

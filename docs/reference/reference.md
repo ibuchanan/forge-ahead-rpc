@@ -62,9 +62,39 @@ only; they do not provide idempotency or replay protection.
 
 ## Web-scoped in-memory dispatch
 
-`createWebDispatcher({ catalog, webPolicy, handlers, inputValidators, outputValidators, selection, authorize })` returns `{ publicDocument, dispatch }`. Supply the authoritative OpenRPC document, generated `webPolicy` from that document, and the same complete handler/validator maps as `createDispatcher`. A policy/catalog mismatch fails at construction; it cannot widen the reviewed maximum. `publicDocument` is the maximum web-eligible OpenRPC view (not current availability); its method set is limited to fully routable methods. `selection(trustedContext)` supplies a trusted per-installation name-to-`asApp`/`asUser` map. If absent, nothing is selected. A name is exposed only when it is web-eligible, routable, selected, and its selected mode matches the reviewed mode. Selection may change between calls. `authorize(method, mode, trustedContext)` is app-owned and defaults to deny; it does not select a different execution mode. For `asUser`, supply `canActAsUser(trustedContext)` to check that Forge can act as the Jira-verified account in trusted context (for example, by checking the app's user impersonation capability for that account). Only an explicit `true` permits execution; absent, false, or throwing checks return `-32001 Not permitted` without falling back to `asApp`. `asApp` does not require a user-context check. The app must bind both this check and the handler's user capability to the same verified account ID; neither may use an ID from params. Authentication as an admin does not override the reviewed mode or app-owned policy.
+`createWebDispatcher({ catalog, webPolicy, handlers, inputValidators, outputValidators, selection, authorize })` returns `{ publicDocument, dispatch, invoke }`. Supply the authoritative OpenRPC document, generated `webPolicy` from that document, and the same complete handler/validator maps as `createDispatcher`. A policy/catalog mismatch fails at construction; it cannot widen the reviewed maximum. `publicDocument` is the maximum web-eligible OpenRPC view (not current availability); its method set is limited to fully routable methods. `selection(trustedContext)` supplies a trusted per-installation name-to-`asApp`/`asUser` map. If absent, nothing is selected. A name is exposed only when it is web-eligible, routable, selected, and its selected mode matches the reviewed mode. Selection may change between calls. `authorize(method, mode, trustedContext)` is app-owned and defaults to deny; it does not select a different execution mode. For `asUser`, supply `canActAsUser(trustedContext)` to check that Forge can act as the Jira-verified account in trusted context (for example, by checking the app's user impersonation capability for that account). Only an explicit `true` permits execution; absent, false, or throwing checks return `-32001 Not permitted` without falling back to `asApp`. `asApp` does not require a user-context check. The app must bind both this check and the handler's user capability to the same verified account ID; neither may use an ID from params. Authentication as an admin does not override the reviewed mode or app-owned policy.
 
 `dispatch` expects authentication to have already completed. `rpc.discover` accepts empty named params and returns an OpenRPC view of the current selected methods; discovery is not an authorization grant. Unknown and unexposed methods both return `-32601 Method not found`; exposed methods denied by `authorize` return `-32001 Not permitted`. Both views omit internal methods, private extension metadata, and unreferenced component schemas. Do not use this in-memory API as a webtrigger on its own: it provides no authentication, Forge user capability implementation, HTTP ingress, or audit publishing. These are separate integration prerequisites.
+
+### Invoking web Commands without framing
+
+`invoke(method, params, trustedContext, audit?)` runs one web Command for a
+Forge resolver, Rovo action, or Automation action. It returns a
+`Result` instead of a JSON-RPC envelope: success holds the validated result,
+and failure holds only the public `{ code, message }` that `dispatch` would
+frame. `dispatch` validates the envelope, answers `rpc.discover`, and frames
+the `invoke` outcome, so both apply the same selection, `authorize`,
+`canActAsUser` check for `asUser`, validation, and audit events.
+
+- **Unselected, internal, or unknown methods:** fail with `-32601 Method not
+  found` and audit authorization as `unknown`.
+- **Denied methods:** fail with `-32001 Not permitted` before params are
+  validated.
+- **Critical methods with `requireAudit`:** fail with `-32603 Internal error`
+  without running the handler unless `audit` acknowledges the attempt.
+- **Discovery:** `rpc.discover` cannot be invoked and fails as `method-not-found`.
+  Discovery stays a `dispatch` concern. Use `publishedDocument` for the view.
+
+`invoke` trusts its context the same way `dispatch` does. Authentication and
+Forge-context checks stay with the caller. Before invoking, the caller must
+confirm the invocation belongs to the expected installation, site, and
+environment. It must derive the account ID from the Forge invocation context,
+never from params or a payload, and confirm it matches the account the context
+claims. It must also decide whether a missing account (for example an
+app-initiated Automation run) is acceptable for the method. The caller then
+builds the trusted handler context from those values only. For an audit
+session outside the webtrigger, pass any `DispatchAudit` whose `emit` resolves
+`true` only on acknowledged delivery.
 
 ### Published discovery view
 
