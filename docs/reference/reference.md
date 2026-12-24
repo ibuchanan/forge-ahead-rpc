@@ -215,6 +215,26 @@ into a retryable error. No rollback, automatic retry, audit completeness,
 or durable retention is claimed. In-memory dispatcher tests can run without
 a publisher; this does not verify deployed audit security.
 
+The webtrigger classifies each request's authentication into exactly one
+outcome, and one table decides its status, authentication audit reason, and
+whether `onFailure("authentication")` is called directly:
+
+| Outcome                                                        | Status | Authentication event            | `onFailure`        |
+| -------------------------------------------------------------- | ------ | ------------------------------- | ------------------ |
+| Installation lookup throws or returns nothing, no credential   | 401    | none (no installation identity) | called             |
+| Installation lookup throws or returns nothing, credential sent | 503    | none (no installation identity) | called             |
+| No credential                                                  | 401    | `invalid-credentials`           | on publish failure |
+| Credential rejected                                            | 401    | `invalid-credentials`           | on publish failure |
+| Not an administrator                                           | 403    | `not-admin`                     | on publish failure |
+| Authenticator unavailable, throws, or returns an unknown kind  | 503    | `unavailable`                   | on publish failure |
+| `authenticated` without an object principal                    | 503    | `unavailable`, no account ID    | on publish failure |
+| Authenticated                                                  | 200    | `authenticated`                 | on publish failure |
+
+When a configured port's `identity` throws, no session opens and no event is
+emitted. `onFailure("authentication")` is called, a rejected request keeps the
+status above, and an authenticated request is rejected with 503 before
+dispatch. An `onFailure` callback that throws never changes a status.
+
 ### Audit sessions outside the webtrigger
 
 `createAuditSession(port, trustedInstallation, verifiedPrincipal?)` returns the

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { err, ok } from "@forge-ahead/errors";
 import { auditEvent } from "../src/audit";
-import { createWebtrigger } from "../src/webtrigger";
+import { createWebtrigger, type WebtriggerRequest } from "../src/webtrigger";
 
 const catalog = {
   openrpc: "1.3.2",
@@ -390,4 +390,122 @@ test("every audit event of one webtrigger request shares one correlation ID", as
   ]);
   expect(firstId).not.toBe(secondId);
 });
-type AuditEventShape = { type: string; data: { correlationId: string } };
+type AuditEventShape = {
+  type: string;
+  data: { correlationId: string; reason: string; accountId?: string };
+};
+
+/** Run one webtrigger request, recording every audit event and failure report. */
+const observe = async (
+  overrides: Partial<typeof options>,
+  input: WebtriggerRequest = request,
+) => {
+  const recorded: { events: AuditEventShape[]; failures: string[] } = {
+    events: [],
+    failures: [],
+  };
+  calls.length = 0;
+  const response = await createWebtrigger({
+    ...options,
+    ...overrides,
+    audit: {
+      ...options.audit,
+      ...overrides.audit,
+      publish: async (event: unknown) => {
+        recorded.events.push(event as AuditEventShape);
+      },
+      onFailure: (phase: string) => {
+        recorded.failures.push(phase);
+      },
+    },
+  })(input, trusted);
+  return { response, ...recorded, dispatched: calls.includes("write") };
+};
+const withoutCredentials = {
+  ...request,
+  headers: { "Content-Type": ["application/json"] },
+};
+const rejectedBody = JSON.stringify({ error: "Request rejected" });
+
+test.each([
+  ["throws", "without credentials", 401],
+  ["throws", "with credentials", 503],
+  ["returns null", "without credentials", 401],
+  ["returns null", "with credentials", 503],
+] as const)(
+  "an installation lookup that %s %s rejects with %i and reports the authentication failure",
+  async (lookup, credentials, status) => {
+    const { response, events, failures, dispatched } = await observe(
+      {
+        installation: () => {
+          if (lookup === "throws") throw new Error("private lookup failure");
+          return null as never;
+        },
+      },
+      credentials === "with credentials" ? request : withoutCredentials,
+    );
+    expect(response.statusCode).toBe(status);
+    expect(response.body).toBe(rejectedBody);
+    expect(failures).toEqual(["authentication"]);
+    expect(events).toEqual([]);
+    expect(dispatched).toBe(false);
+  },
+);
+
+test.each([
+  ["missing", undefined],
+  ["null", null],
+  ["a string", "verified"],
+])(
+  "an authenticated result whose principal is %s rejects with 503 and audits it as unavailable",
+  async (_label, principal) => {
+    const { response, events, failures, dispatched } = await observe({
+      authenticate: async () => ({ kind: "authenticated", principal }) as never,
+    });
+    expect(response.statusCode).toBe(503);
+    expect(response.body).toBe(rejectedBody);
+    expect(events.map(({ type, data }) => [type, data.reason])).toEqual([
+      ["com.forge-ahead.rpc.authentication", "unavailable"],
+    ]);
+    expect(events[0]?.data).not.toHaveProperty("accountId");
+    expect(failures).toEqual([]);
+    expect(dispatched).toBe(false);
+  },
+);
+
+test.each([
+  ["unauthorized", 401],
+  ["forbidden", 403],
+  ["unavailable", 503],
+  ["authenticated", 503],
+] as const)(
+  "a throwing identity callback keeps %s requests at %i and reports the authentication failure",
+  async (kind, status) => {
+    const { response, events, failures, dispatched } = await observe({
+      audit: {
+        ...options.audit,
+        identity: () => {
+          throw new Error("private identity failure");
+        },
+      },
+      authenticate: async () =>
+        (kind === "authenticated"
+          ? { kind, principal: { accountId: "admin-account" } }
+          : { kind }) as never,
+    });
+    expect(response.statusCode).toBe(status);
+    expect(response.body).toBe(rejectedBody);
+    expect(failures).toEqual(["authentication"]);
+    expect(events).toEqual([]);
+    expect(dispatched).toBe(false);
+  },
+);
+
+test("an authenticator result with an unknown kind is audited as unavailable", async () => {
+  const { response, events, dispatched } = await observe({
+    authenticate: async () => ({ kind: "maybe" }) as never,
+  });
+  expect(response.statusCode).toBe(503);
+  expect(events.map(({ data }) => data.reason)).toEqual(["unavailable"]);
+  expect(dispatched).toBe(false);
+});

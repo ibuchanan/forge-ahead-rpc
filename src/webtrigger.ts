@@ -11,18 +11,55 @@ import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
 export type { WebtriggerRequest, WebtriggerResponse };
 
-/** Stable HTTP status and safe audit reason for each authentication outcome. */
+type OutcomeRow = {
+  /** HTTP status; 200 lets the request reach dispatch. */
+  status: number;
+  /** Safe reason for the authentication event; absent when no session can exist. */
+  reason?: AuditReason;
+  /** Whether `onFailure("authentication")` is called directly for this outcome. */
+  reportsFailure?: true;
+};
+
+/**
+ * The one table from each classified authentication outcome to its HTTP status,
+ * authentication audit reason, and direct failure report. No status is decided elsewhere.
+ */
 const authenticationOutcomes = {
+  /** Installation lookup threw or returned nothing, and a credential was sent. */
+  "no-installation": { status: 503, reportsFailure: true },
+  /** Installation lookup failed and no credential was sent: still generic 401. */
+  "no-installation-or-credentials": { status: 401, reportsFailure: true },
   missing: { status: 401, reason: "invalid-credentials" },
   unauthorized: { status: 401, reason: "invalid-credentials" },
   forbidden: { status: 403, reason: "not-admin" },
   unavailable: { status: 503, reason: "unavailable" },
+  /** Authenticator answered "authenticated" without an object principal: an outage. */
+  "invalid-principal": { status: 503, reason: "unavailable" },
   authenticated: { status: 200, reason: "authenticated" },
-} as const;
+  /** Authenticated, but a configured port could not open the request's audit session. */
+  unaudited: { status: 503 },
+} as const satisfies Record<string, OutcomeRow>;
+type Outcome = keyof typeof authenticationOutcomes;
 
 type Authentication<Principal> =
   | { kind: "authenticated"; principal: Principal }
   | { kind: "unauthorized" | "forbidden" | "unavailable" };
+
+/** One request's authentication, classified before any status or audit decision. */
+type Classified<Installation, Principal> =
+  | { outcome: "no-installation" | "no-installation-or-credentials" }
+  | {
+      outcome:
+        | "missing"
+        | "invalid-principal"
+        | Exclude<Authentication<Principal>["kind"], "authenticated">;
+      installation: Installation;
+    }
+  | {
+      outcome: "authenticated";
+      installation: Installation;
+      principal: Principal;
+    };
 
 export type WebtriggerOptions<Context, ForgeContext, Installation, Principal> =
   WebOptions<Context> & {
@@ -72,70 +109,93 @@ export function createWebtrigger<
   )
     throw new Error("critical web methods require an audit publisher");
   if (auditPort) assertAuditPort(auditPort);
+  /** Report an audit failure; the operator callback cannot change the decision. */
+  const reportFailure = () => {
+    try {
+      auditPort?.onFailure("authentication");
+    } catch {
+      /* Preserve the decided status. */
+    }
+  };
   /**
-   * Open the request's one audit session and publish its authentication event
-   * best-effort. Returns `false` when a configured port cannot open a session.
+   * Open the request's one audit session: a session, or none when no port is
+   * configured. Throws when the port's `identity` cannot identify the installation.
    */
-  const auditAuthentication = async (
+  const openAudit = (
     installation: Installation,
     principal: Principal | undefined,
-    reason: AuditReason,
-  ): Promise<DispatchAudit | undefined | false> => {
-    if (!auditPort) return undefined;
-    let audit: DispatchAudit;
+  ): DispatchAudit | undefined =>
+    auditPort && auditSession(auditPort, installation, principal);
+  /** Classify the request's authentication into exactly one outcome. */
+  const classify = async (
+    authorization: string | undefined,
+    forgeContext: ForgeContext,
+  ): Promise<Classified<Installation, Principal>> => {
+    let installation: Installation | undefined;
     try {
-      audit = auditSession(auditPort, installation, principal);
+      installation = options.installation(forgeContext);
     } catch {
-      return false;
+      installation = undefined;
     }
-    await audit.emit("authentication", reason);
-    return audit;
+    if (installation == null)
+      return {
+        outcome: authorization
+          ? "no-installation"
+          : "no-installation-or-credentials",
+      };
+    if (!authorization) return { outcome: "missing", installation };
+    let auth: Authentication<Principal>;
+    try {
+      auth = await options.authenticate(authorization, installation);
+    } catch {
+      return { outcome: "unavailable", installation };
+    }
+    switch (auth?.kind) {
+      case "unauthorized":
+      case "forbidden":
+        return { outcome: auth.kind, installation };
+      case "authenticated":
+        return auth.principal && typeof auth.principal === "object"
+          ? {
+              outcome: "authenticated",
+              installation,
+              principal: auth.principal,
+            }
+          : { outcome: "invalid-principal", installation };
+      default:
+        return { outcome: "unavailable", installation };
+    }
   };
   const authenticate = async (
     authorization: string | undefined,
     forgeContext: ForgeContext,
   ): Promise<Authenticated<Installation, Principal> | Rejected> => {
-    // A missing header remains 401 even when trusted installation lookup fails.
-    let installation: Installation | undefined;
-    try {
-      installation = options.installation(forgeContext);
-    } catch {
-      if (authorization) return rejected(503);
-      try {
-        auditPort?.onFailure("authentication");
-      } catch {
-        /* Preserve 401. */
-      }
-      return rejected(401);
-    }
-    if (installation == null) return rejected(authorization ? 503 : 401);
-    let auth: Authentication<Principal> | { kind: "missing" };
-    if (!authorization) auth = { kind: "missing" };
-    else {
-      try {
-        auth = await options.authenticate(authorization, installation);
-      } catch {
-        auth = { kind: "unavailable" };
-      }
-    }
-    if (
-      auth.kind === "authenticated" &&
-      (!auth.principal || typeof auth.principal !== "object")
-    )
-      return rejected(503);
-    const outcome = authenticationOutcomes[auth.kind];
+    const classified = await classify(authorization, forgeContext);
+    const row: OutcomeRow = authenticationOutcomes[classified.outcome];
+    if (row.reportsFailure) reportFailure();
+    if (!("installation" in classified)) return rejected(row.status);
     const principal =
-      auth.kind === "authenticated" ? auth.principal : undefined;
-    // Authentication audit is best-effort; retain the decided HTTP status.
-    const audit = await auditAuthentication(
-      installation,
-      principal,
-      outcome.reason,
-    );
-    if (auth.kind !== "authenticated") return rejected(outcome.status);
-    // Without a session, a configured publisher could not audit dispatch.
-    if (audit === false) return rejected(503);
-    return { ok: true, installation, principal: auth.principal, audit };
+      classified.outcome === "authenticated" ? classified.principal : undefined;
+    let audit: DispatchAudit | undefined;
+    try {
+      audit = openAudit(classified.installation, principal);
+    } catch {
+      reportFailure();
+      const outcome: Outcome =
+        classified.outcome === "authenticated"
+          ? "unaudited"
+          : classified.outcome;
+      return rejected(authenticationOutcomes[outcome].status);
+    }
+    // Authentication audit is best-effort; the session reports its own failures.
+    if (row.reason) await audit?.emit("authentication", row.reason);
+    if (classified.outcome !== "authenticated") return rejected(row.status);
+    return {
+      ok: true,
+      installation: classified.installation,
+      principal: classified.principal,
+      audit,
+    };
   };
   return async (
     request: WebtriggerRequest,
