@@ -5,7 +5,8 @@ import {
   type Result,
 } from "@forge-ahead/errors";
 import { isJsonValue } from "./error-metadata";
-import { handlerReserved, type PublicError, resolveErrors } from "./errors";
+import { handlerReserved, resolveErrors } from "./errors";
+import { type ErrorMember, isPlainObject } from "./shapes";
 
 /** A public failure name with optional handler-supplied JSON `data`. */
 export type ExecutionFailure = { name: string; data?: unknown };
@@ -32,12 +33,9 @@ export function createExecutor<Context>(options: Options<Context>) {
 /** Accept only a catalog name, optionally with plain JSON data; never copy anything else. */
 function handlerFailure(
   error: unknown,
-  errors: ReadonlyMap<string, PublicError>,
+  errors: ReadonlyMap<string, ErrorMember>,
 ): ExecutionFailure {
-  const explicit =
-    error && typeof error === "object" && !Array.isArray(error)
-      ? (error as Record<string, unknown>)
-      : undefined;
+  const explicit = isPlainObject(error) ? error : undefined;
   const name = explicit ? explicit["name"] : error;
   if (
     typeof name !== "string" ||
@@ -54,7 +52,7 @@ function handlerFailure(
 
 export function executor<Context>(
   options: Options<Context>,
-  errors: ReadonlyMap<string, PublicError>,
+  errors: ReadonlyMap<string, ErrorMember>,
 ) {
   return async (
     method: string,

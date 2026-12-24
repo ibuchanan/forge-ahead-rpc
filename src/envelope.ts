@@ -1,4 +1,5 @@
-import { type PublicError, requiredError } from "./errors";
+import { requiredError } from "./errors";
+import { type ErrorMember, isPlainObject } from "./shapes";
 
 export type Request = {
   jsonrpc: "2.0";
@@ -11,13 +12,13 @@ export type Response =
   | {
       jsonrpc: "2.0";
       id: string | number | null;
-      error: PublicError;
+      error: ErrorMember;
     };
 
 /** Parse and validate the single-call JSON-RPC envelope without executing it. */
 export function validateEnvelope(
   request: unknown,
-  errors: ReadonlyMap<string, PublicError>,
+  errors: ReadonlyMap<string, ErrorMember>,
 ): { request: Request } | { response: Response } {
   let parsed: unknown = request;
   if (typeof request === "string") {
@@ -33,10 +34,7 @@ export function validateEnvelope(
       };
     }
   }
-  const value =
-    parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
+  const value = isPlainObject(parsed) ? parsed : null;
   const id =
     typeof value?.["id"] === "string" ||
     (typeof value?.["id"] === "number" && Number.isFinite(value["id"]))
@@ -51,9 +49,7 @@ export function validateEnvelope(
     typeof value["method"] !== "string" ||
     !value["method"] ||
     id === null ||
-    !value["params"] ||
-    typeof value["params"] !== "object" ||
-    Array.isArray(value["params"])
+    !isPlainObject(value["params"])
   ) {
     return {
       response: {

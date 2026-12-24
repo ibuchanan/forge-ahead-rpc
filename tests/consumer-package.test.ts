@@ -19,6 +19,7 @@ import type {
   RpcTransport,
 } from "forge-ahead-rpc/client";
 import { generateContract } from "forge-ahead-rpc/generator";
+import type { createRpcPeerFake } from "forge-ahead-rpc/testing";
 
 type PublicTypes = [
   DispatchAudit,
@@ -33,6 +34,20 @@ type PublicTypes = [
   RpcTransport,
 ];
 void (0 as unknown as PublicTypes);
+
+// One JSON-RPC error member shape: the peer fake scripts what the client reports,
+// and catalog entries narrow it to JSON-only data.
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+type PeerError = Parameters<ReturnType<typeof createRpcPeerFake>["error"]>[1];
+type CatalogError = NonNullable<
+  OpenRpcDocument["methods"][number]["errors"]
+>[number];
+const sharedErrorMember: [
+  Same<PeerError, RpcError>,
+  CatalogError extends RpcError ? true : false,
+  RpcError extends CatalogError ? false : true,
+] = [true, true, true];
+void sharedErrorMember;
 
 const require = createRequire(import.meta.url);
 

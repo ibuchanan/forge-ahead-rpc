@@ -2,6 +2,7 @@ import {
   type CatalogProblemDefinition,
   createProblemCatalog,
 } from "@forge-ahead/errors";
+import type { ErrorMember } from "./shapes";
 
 const builtinDefinitions = {
   "parse-error": { title: "Parse error", code: -32700 },
@@ -23,13 +24,12 @@ export const handlerReserved = new Set<string>([
 ]);
 const validTitle = (title: unknown): title is string =>
   typeof title === "string" && /^[\x20-\x7e]{1,120}$/.test(title);
-export type PublicError = { code: number; message: string; data?: unknown };
 
 /** Look up a built-in mapping that `resolveErrors` always provides. */
 export function requiredError(
-  errors: ReadonlyMap<string, PublicError>,
+  errors: ReadonlyMap<string, ErrorMember>,
   name: string,
-): PublicError {
+): ErrorMember {
   const definition = errors.get(name);
   if (!definition) throw new Error("missing built-in error mapping");
   return definition;
@@ -37,7 +37,7 @@ export function requiredError(
 
 function validApplicationCode(
   code: unknown,
-  standard: PublicError | undefined,
+  standard: ErrorMember | undefined,
   usedCodes: ReadonlySet<number>,
 ): code is number {
   if (typeof code !== "number" || !Number.isInteger(code)) return false;
@@ -48,7 +48,7 @@ function validApplicationCode(
 export function resolveErrors(
   definitions: Record<string, CatalogProblemDefinition> = {},
 ) {
-  const errors = new Map<string, PublicError>();
+  const errors = new Map<string, ErrorMember>();
   for (const name of Object.keys(builtinDefinitions)) {
     const entry = rpcErrorCatalog.get(name);
     if (!entry || entry.code === undefined)

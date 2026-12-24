@@ -1,4 +1,5 @@
 import type { Request as RpcRequest } from "./envelope";
+import type { ErrorMember } from "./shapes";
 
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
@@ -38,10 +39,7 @@ export function createRpcPeerFake() {
         Response.json({ jsonrpc: "2.0", id: requestId(body), result }),
       );
     },
-    error(
-      endpoint: string | URL,
-      error: { code: number; message: string; data?: unknown },
-    ) {
+    error(endpoint: string | URL, error: ErrorMember) {
       scripts.set(new URL(endpoint).href, ({ body }) =>
         Response.json({ jsonrpc: "2.0", id: requestId(body), error }),
       );

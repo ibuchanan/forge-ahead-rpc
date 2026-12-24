@@ -3,6 +3,7 @@ import {
   type OpenRpcSchema,
   schemaKeywords,
 } from "./openrpc";
+import { isPlainObject } from "./shapes";
 
 export type Mode = "asApp" | "asUser";
 /** Reviewed web exposure per method, as generated and as read from the catalog. */
@@ -34,7 +35,7 @@ function methodMetadata(method: {
       `${String(method.name)}.x-forge-ahead: invalid reviewed metadata`,
     );
   }
-  if (!value || typeof value !== "object" || Array.isArray(value)) invalid();
+  if (!isPlainObject(value)) invalid();
   if (Object.keys(value).some((key) => !Object.hasOwn(metadataFields, key)))
     invalid();
   const metadata = value as Record<keyof Metadata, unknown>;

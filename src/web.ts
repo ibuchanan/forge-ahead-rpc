@@ -2,7 +2,8 @@ import type { DispatchAudit } from "./dispatcher";
 import { type Response, validateEnvelope } from "./envelope";
 import { validateErrorMetadata } from "./error-metadata";
 import { err, ok, type Result } from "@forge-ahead/errors";
-import { type PublicError, requiredError, resolveErrors } from "./errors";
+import { requiredError, resolveErrors } from "./errors";
+import type { ErrorMember } from "./shapes";
 import { executor, type Options } from "./executor";
 import {
   type Mode,
@@ -150,7 +151,7 @@ export function createWebDispatcher<Context>(
     params: unknown,
     context: Context,
     audit?: DispatchAudit,
-  ): Promise<Result<unknown, PublicError>> => {
+  ): Promise<Result<unknown, ErrorMember>> => {
     try {
       if (!selected(context).has(method)) {
         await audit?.emit("authorization", "unknown");
@@ -172,7 +173,7 @@ export function createWebDispatcher<Context>(
     } catch {
       return failure("internal-error");
     }
-    let outcome: Result<unknown, PublicError>;
+    let outcome: Result<unknown, ErrorMember>;
     try {
       if (
         critical(method) &&
@@ -212,7 +213,7 @@ export function createWebDispatcher<Context>(
     const validated = validateEnvelope(request, errors);
     if ("response" in validated) return validated.response;
     const { method, params, id } = validated.request;
-    const frame = (outcome: Result<unknown, PublicError>): Response =>
+    const frame = (outcome: Result<unknown, ErrorMember>): Response =>
       outcome.isOk()
         ? { jsonrpc: "2.0", id, result: outcome.value }
         : { jsonrpc: "2.0", id, error: outcome.error };

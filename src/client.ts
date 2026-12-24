@@ -1,4 +1,5 @@
 import type { Request } from "./envelope";
+import { type ErrorMember, isPlainObject } from "./shapes";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
 /** Carries one serialized JSON-RPC request and returns the raw HTTP reply. */
@@ -29,7 +30,7 @@ export function createRpcClient(transport: RpcTransport) {
 }
 
 /** The JSON-RPC `error` member of a failed response. */
-export type RpcError = { code: number; message: string; data?: unknown };
+export type RpcError = ErrorMember;
 
 /** Why a call failed; error text never quotes the response body. */
 export type RpcClientFailure = Error &
@@ -43,7 +44,7 @@ export type RpcClientFailure = Error &
 function decodeResponse(body: string, id: Request["id"]): unknown {
   const envelope = readJson(body);
   if (
-    !isObject(envelope) ||
+    !isPlainObject(envelope) ||
     envelope["jsonrpc"] !== "2.0" ||
     envelope["id"] !== id
   )
@@ -56,7 +57,7 @@ function decodeResponse(body: string, id: Request["id"]): unknown {
 
 function rpcFailure(error: unknown): RpcClientFailure {
   if (
-    !isObject(error) ||
+    !isPlainObject(error) ||
     !Number.isInteger(error["code"]) ||
     typeof error["message"] !== "string"
   )
@@ -86,10 +87,6 @@ function readJson(body: string): unknown {
     // Parser errors may quote untrusted response text.
     throw invalidResponse();
   }
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 /** Send requests to an in-process webtrigger handler with fixed context. */

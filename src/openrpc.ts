@@ -1,3 +1,5 @@
+import type { ErrorMember } from "./shapes";
+
 /** Keywords supported by the bounded draft-07 schema profile. */
 export const schemaKeywords = [
   "$ref",
@@ -41,11 +43,8 @@ export type OpenRpcSchema = {
 export type JsonValue =
   null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
-export type OpenRpcError = {
-  code: number;
-  message: string;
-  data?: JsonValue;
-};
+/** A catalog error entry: the shared error member, narrowed to JSON-only `data`. */
+export type OpenRpcError = ErrorMember & { data?: JsonValue };
 
 export type OpenRpcMethod = {
   name: string;

@@ -1,3 +1,5 @@
+import { isPlainObject } from "./shapes";
+
 /** Validate author-declared public errors, independently of the executable catalog. */
 export function validateErrorMetadata(method: {
   name?: unknown;
@@ -13,8 +15,7 @@ export function validateErrorMetadata(method: {
     invalid();
   const codes = new Set<number>();
   for (const entry of (method.errors ?? []) as unknown[]) {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) invalid();
-    const error = entry as Record<string, unknown>;
+    const error = isPlainObject(entry) ? entry : invalid();
     if (
       "$ref" in error ||
       !Number.isInteger(error["code"]) ||

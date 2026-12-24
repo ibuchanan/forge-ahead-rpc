@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Mode } from "./exposure";
 import type { OpenRpcDocument } from "./openrpc";
+import { isPlainObject } from "./shapes";
 import { publishedDocument } from "./web";
 
 /** Which parts of the deployed view differ; names only, never response content. */
@@ -50,7 +51,7 @@ function compare(
   actual: unknown,
 ): DiscoveryDifferences {
   const { methods: _expectedMethods, ...expectedRest } = expected;
-  const { methods, ...actualRest } = isObject(actual) ? actual : {};
+  const { methods, ...actualRest } = isPlainObject(actual) ? actual : {};
   const want = byName(expected.methods);
   const got = byName(methods);
   // A missing, malformed, or duplicated method list cannot match by name alone.
@@ -86,7 +87,7 @@ function byName(methods: unknown): Map<string, Record<string, unknown>> {
   const named = Array.isArray(methods) ? methods : [];
   return new Map(
     named
-      .filter(isObject)
+      .filter(isPlainObject)
       .filter((method) => typeof method["name"] === "string")
       .map((method) => [method["name"] as string, method]),
   );
@@ -110,14 +111,10 @@ function describe({
   return `Deployed discovery does not match the catalog: ${parts.join("; ")}`;
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 /** JSON with object keys sorted, so equal documents serialize identically. */
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (isObject(value))
+  if (isPlainObject(value))
     return `{${Object.keys(value)
       .sort()
       .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)

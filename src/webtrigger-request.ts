@@ -1,3 +1,4 @@
+import { isPlainObject } from "./shapes";
 import type { WebtriggerRequest } from "./webtrigger-types";
 
 const containsCredentials = (value: unknown): boolean => {
@@ -12,8 +13,7 @@ const containsCredentials = (value: unknown): boolean => {
 
 function validHeaders(headers: WebtriggerRequest["headers"]): boolean {
   if (headers === undefined) return true;
-  if (!headers || typeof headers !== "object" || Array.isArray(headers))
-    return false;
+  if (!isPlainObject(headers)) return false;
   return Object.values(headers).every(
     (values) =>
       Array.isArray(values) &&

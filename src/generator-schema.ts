@@ -1,5 +1,6 @@
 import type { OpenRpcSchema } from "./openrpc";
 import { schemaKeywords } from "./openrpc";
+import { isPlainObject } from "./shapes";
 
 type Obj = Record<string, unknown>;
 const schemaKeys = new Set<string>(schemaKeywords);
@@ -8,9 +9,7 @@ export function fail(where: string, reason: string): never {
   throw new Error(`${where}: ${reason}`);
 }
 export function object(value: unknown, where: string): Obj {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Obj)
-    : fail(where, "expected object");
+  return isPlainObject(value) ? value : fail(where, "expected object");
 }
 export function list(value: unknown, where: string): unknown[] {
   return Array.isArray(value)
@@ -152,8 +151,7 @@ function validateItems(schema: Obj, kind: string, where: string) {
     fail(where, "array keywords require array type");
   if (kind !== "array") return;
   const items = schema["items"];
-  if (items === null || typeof items !== "object" || Array.isArray(items))
-    fail(where, "array requires one items schema");
+  if (!isPlainObject(items)) fail(where, "array requires one items schema");
   if (!("maxItems" in schema)) fail(where, "array requires maxItems");
   validateCounts(schema, "minItems", "maxItems", where);
 }

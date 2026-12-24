@@ -5,7 +5,8 @@ import {
 } from "json-rpc-2.0";
 import type { AuditPhase, AuditReason } from "./audit";
 import { type Request, type Response, validateEnvelope } from "./envelope";
-import { type PublicError, requiredError, resolveErrors } from "./errors";
+import { requiredError, resolveErrors } from "./errors";
+import type { ErrorMember } from "./shapes";
 import { executor, type Options } from "./executor";
 
 export type DispatchAudit = {
@@ -38,7 +39,7 @@ export function createDispatcher<Context>(
 /** Dispatch an already validated envelope. */
 function validatedDispatcher<Context>(
   options: Options<Context>,
-  errors: ReadonlyMap<string, PublicError>,
+  errors: ReadonlyMap<string, ErrorMember>,
 ): (
   request: Request,
   context: Context,
