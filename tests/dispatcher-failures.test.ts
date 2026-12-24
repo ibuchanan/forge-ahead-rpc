@@ -1,11 +1,14 @@
 import { expect, spyOn, test } from "bun:test";
 import { err, ok } from "@forge-ahead/errors";
-import { JSONRPCErrorException } from "json-rpc-2.0";
 import {
   createDispatcher,
   createExecutor,
   rpcErrorCatalog,
 } from "../src/index";
+
+// A plain error shaped like a JSON-RPC exception: a public-looking code, message, and data.
+const rpcShapedError = (message: string, code: number, data: unknown) =>
+  Object.assign(new Error(message), { code, data });
 
 // Fresh recorder and dispatcher per test: no shared mutable state.
 const fixture = () => {
@@ -123,13 +126,13 @@ test("unexpected dispatch failures use the catalog internal error and emit a fai
   expect(events).toEqual([["outcome", "failed", "read"]]);
 });
 
-test("unexpected library exceptions cannot supply public codes, messages, or data", async () => {
+test("thrown errors shaped like JSON-RPC exceptions cannot supply public codes, messages, or data", async () => {
   const app = createDispatcher({
     handlers: {},
     inputValidators: {},
     outputValidators: {},
     critical: () => {
-      throw new JSONRPCErrorException("private policy exception", -32042, {
+      throw rpcShapedError("private policy exception", -32042, {
         secret: "private data",
       });
     },
@@ -188,23 +191,69 @@ test("dispatch audits critical success, expected failure, thrown failure, and re
   expect(executed).toEqual(["saved", "denied", "throw"]);
 });
 
-test("library error handling is silent and never exposes unexpected error text", async () => {
-  const { dispatch } = fixture();
+test("a throwing outcome audit cannot undo a completed core dispatch", async () => {
+  const executed: string[] = [];
+  const app = createDispatcher({
+    handlers: {
+      write: async () => {
+        executed.push("write");
+        return ok("saved");
+      },
+    },
+    inputValidators: { write: () => true },
+    outputValidators: { write: () => true },
+    critical: () => true,
+  });
+  const events: unknown[] = [];
+  expect(
+    await app(
+      { jsonrpc: "2.0", id: 0, method: "write", params: {} },
+      {},
+      {
+        emit: async (...event) => {
+          events.push(event);
+          if (event[0] === "outcome") throw new Error("lost outcome");
+          return true;
+        },
+      },
+    ),
+  ).toEqual({ jsonrpc: "2.0", id: 0, result: "saved" });
+  expect(executed).toEqual(["write"]);
+  expect(events).toEqual([
+    ["attempt", "started", "write"],
+    ["outcome", "succeeded", "write"],
+  ]);
+});
+
+test("dispatch failures are silent and never expose unexpected error text", async () => {
+  const app = createDispatcher({
+    handlers: {
+      write: async () => ok("saved"),
+      fail: async () => {
+        throw new Error("private handler exception");
+      },
+    },
+    inputValidators: { write: () => true, fail: () => true },
+    outputValidators: { write: () => true, fail: () => true },
+    critical: (method) => method === "write",
+  });
   const warn = spyOn(console, "warn").mockImplementation(() => {});
   const log = spyOn(console, "log").mockImplementation(() => {});
   const error = spyOn(console, "error").mockImplementation(() => {});
+  const audit = {
+    emit: async () => {
+      throw new Error("private audit exception");
+    },
+  };
   try {
-    expect(
-      await dispatch(
-        call("saved", "silent"),
-        {},
-        {
-          emit: async () => {
-            throw new Error("private audit exception");
-          },
-        },
-      ),
-    ).toEqual(failure(-32603, "Internal error", "silent"));
+    for (const method of ["write", "fail"])
+      expect(
+        await app(
+          { jsonrpc: "2.0", id: "silent", method, params: {} },
+          {},
+          audit,
+        ),
+      ).toEqual(failure(-32603, "Internal error", "silent"));
     expect(warn).not.toHaveBeenCalled();
     expect(log).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
@@ -475,6 +524,14 @@ test("a handler failure can carry explicit JSON data", async () => {
   });
 });
 
+test("a handler failure can carry null data", async () => {
+  expect(await dataApp(() => null)(exportCall("export-blocked"), {})).toEqual({
+    jsonrpc: "2.0",
+    id: 3,
+    error: { code: -32003, message: "Export blocked", data: null },
+  });
+});
+
 test.each([
   [
     "a cyclic value",
@@ -510,7 +567,7 @@ test("reserved names, unknown names, and exceptions never produce data", async (
       failure(-32000, "Command failed", 3),
     );
   const thrown = dataApp(() => {
-    throw new JSONRPCErrorException("private", -32003, data);
+    throw rpcShapedError("private", -32003, data);
   });
   expect(await thrown(exportCall("export-blocked"), {})).toEqual(
     failure(-32603, "Internal error", 3),

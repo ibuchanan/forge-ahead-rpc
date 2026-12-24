@@ -107,6 +107,7 @@
     "fallow": "^3.59",
     "fast-check": "^5.0",
     "git-cliff": "^2.14",
+    "json-rpc-2.0": "^1.8",
     "lefthook": "^2.3",
     "markdownlint-cli2": "^0.25",
     "npm-run-all2": "^9.1",
@@ -116,8 +117,7 @@
     "vitest": "^5.1"
   },
   "dependencies": {
-    "@forge-ahead/errors": "github:ibuchanan/forge-ahead-errors",
-    "json-rpc-2.0": "^1.8"
+    "@forge-ahead/errors": "github:ibuchanan/forge-ahead-errors"
   },
   "trustedDependencies": [
     "@forge-ahead/errors"

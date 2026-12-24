@@ -1,5 +1,4 @@
-import type { DispatchAudit } from "./dispatcher";
-import { type Response, validateEnvelope } from "./envelope";
+import { respond, type Response, validateEnvelope } from "./envelope";
 import { validateErrorMetadata } from "./error-metadata";
 import { err, ok, type Result } from "@forge-ahead/errors";
 import { requiredError, resolveErrors } from "./errors";
@@ -12,6 +11,7 @@ import {
   webDocument,
 } from "./exposure";
 import type { OpenRpcDocument } from "./openrpc";
+import { commandRunner, type DispatchAudit } from "./runner";
 
 export type WebOptions<Context> = Options<Context> & {
   /** Generated reviewed maximum; must match the catalog before serving requests. */
@@ -135,8 +135,11 @@ export function createWebDispatcher<Context>(
   );
   const selected = (context: Context) =>
     selectedNames(reviewed, maximum, options.selection?.(context) ?? {});
-  const critical = (name: string) =>
-    requireAudit && reviewed[name]?.audit === "critical";
+  const run = commandRunner(
+    execute,
+    errors,
+    (name) => requireAudit && reviewed[name]?.audit === "critical",
+  );
   const failure = (name: string, message?: string) => {
     const definition = requiredError(errors, name);
     return err(message ? { ...definition, message } : definition);
@@ -169,37 +172,7 @@ export function createWebDispatcher<Context>(
     } catch {
       return failure("internal-error");
     }
-    let outcome: Result<unknown, ErrorMember>;
-    try {
-      if (
-        critical(method) &&
-        !(audit && (await audit.emit("attempt", "started", method)))
-      )
-        outcome = failure("internal-error");
-      else {
-        const executed = await execute(method, params, context);
-        outcome = executed.isOk()
-          ? ok(executed.value)
-          : err({
-              ...requiredError(errors, executed.error.name),
-              ...(Object.hasOwn(executed.error, "data") && {
-                data: executed.error.data,
-              }),
-            });
-      }
-    } catch {
-      outcome = failure("internal-error");
-    }
-    try {
-      await audit?.emit(
-        "outcome",
-        outcome.isOk() ? "succeeded" : "failed",
-        method,
-      );
-    } catch {
-      /* An outcome publication failure cannot change the result. */
-    }
-    return outcome;
+    return run(method, params, context, audit);
   };
   const dispatch = async (
     request: unknown,
@@ -209,10 +182,6 @@ export function createWebDispatcher<Context>(
     const validated = validateEnvelope(request, errors);
     if ("response" in validated) return validated.response;
     const { method, params, id } = validated.request;
-    const frame = (outcome: Result<unknown, ErrorMember>): Response =>
-      outcome.isOk()
-        ? { jsonrpc: "2.0", id, result: outcome.value }
-        : { jsonrpc: "2.0", id, error: outcome.error };
     if (method === "rpc.discover") {
       if (options.authorizeDiscovery === true) {
         const decision = await decide(
@@ -225,18 +194,18 @@ export function createWebDispatcher<Context>(
           /* The decision stands even if its audit cannot be published. */
         }
         if (decision !== "allowed")
-          return frame(failure("forbidden", "Not permitted"));
+          return respond(id, failure("forbidden", "Not permitted"));
       }
       if (Object.keys(params).length !== 0)
-        return frame(failure("invalid-params"));
+        return respond(id, failure("invalid-params"));
       try {
         const exposed = asSelection(selected(context));
-        return frame(ok(publishedDocument(options.catalog, exposed)));
+        return respond(id, ok(publishedDocument(options.catalog, exposed)));
       } catch {
-        return frame(failure("internal-error"));
+        return respond(id, failure("internal-error"));
       }
     }
-    return frame(await invoke(method, params, context, audit));
+    return respond(id, await invoke(method, params, context, audit));
   };
   return { publicDocument, dispatch, invoke };
 }

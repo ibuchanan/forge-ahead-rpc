@@ -123,6 +123,19 @@ test("a method whose handler entry is empty is neither published nor invoked", a
   ).toEqual(notFound);
 });
 
+test("web dispatch always frames a result member, even for an undefined value", async () => {
+  const dispatcher = web({
+    handlers: { "note.read": async () => ok(undefined) },
+    outputValidators: { "note.read": () => true },
+  });
+  expect(
+    await dispatcher.dispatch(
+      { jsonrpc: "2.0", id: 1, method: "note.read", params: {} },
+      {},
+    ),
+  ).toStrictEqual({ jsonrpc: "2.0", id: 1, result: null });
+});
+
 test("denied Commands fail as forbidden before validation", async () => {
   for (const overrides of [
     { authorize: () => false },

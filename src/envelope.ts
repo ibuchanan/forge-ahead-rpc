@@ -1,3 +1,4 @@
+import type { Result } from "@forge-ahead/errors";
 import { requiredError } from "./errors";
 import { type ErrorMember, isPlainObject } from "./shapes";
 
@@ -60,4 +61,14 @@ export function validateEnvelope(
     };
   }
   return { request: value as Request };
+}
+
+/** Frame a Command outcome as the response to a validated call. */
+export function respond(
+  id: string | number,
+  outcome: Result<unknown, ErrorMember>,
+): Response {
+  return outcome.isOk()
+    ? { jsonrpc: "2.0", id, result: outcome.value ?? null }
+    : { jsonrpc: "2.0", id, error: outcome.error };
 }
