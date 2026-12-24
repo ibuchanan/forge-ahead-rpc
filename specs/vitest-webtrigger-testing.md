@@ -144,7 +144,9 @@ another app-owned wrapper.
   rejection, JSON-RPC error, and invalid or uncorrelated response. Expose HTTP
   status or RPC code where applicable; keep default diagnostics concise and omit
   credentials, request params, and untrusted body text. The helper does not
-  retry or invent successful results.
+  retry or invent successful results. `call` runs on the shared RPC client and
+  its in-process webtrigger transport, so its failures carry the client's
+  error text rather than test-specific wording.
 - Provide a lower-level `request` operation that forwards a Forge-shaped
   request and returns the original handler response, including status,
   array-valued headers, and raw body. Allow tests to omit or override request

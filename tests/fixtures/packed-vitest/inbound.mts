@@ -102,7 +102,7 @@ test("reports HTTP rejection without decoding it as an RPC response", async () =
   await expect(unauthenticated.call("greeting.clear")).rejects.toMatchObject({
     kind: "http",
     status: 401,
-    message: "Webtrigger rejected the test request (HTTP 401)",
+    message: "RPC endpoint rejected the request (HTTP 401)",
   });
 });
 
@@ -110,7 +110,7 @@ test("reports an RPC error separately from HTTP rejection", async () => {
   await expect(rpc.call("greeting.hello", { name: 7 })).rejects.toMatchObject({
     kind: "rpc",
     code: -32602,
-    message: "JSON-RPC test call failed (code -32602)",
+    message: "JSON-RPC call failed (code -32602)",
     error: { code: -32602, message: "Invalid params" },
   });
 });
@@ -149,7 +149,7 @@ test.each([
   );
   await expect(invalid.call("greeting.clear")).rejects.toMatchObject({
     kind: "invalid-response",
-    message: "Invalid or uncorrelated JSON-RPC test response",
+    message: "Invalid or uncorrelated JSON-RPC response",
   });
 });
 

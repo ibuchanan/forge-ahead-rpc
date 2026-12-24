@@ -370,14 +370,16 @@ exactly one of `result` or `error`.
 Choose a transport:
 
 - **`webtriggerTransport(handle, context, headers?)`:** posts to an in-process
-  webtrigger handler with fixed trusted context. The handler still performs
-  ingress, authentication, and dispatch.
+  webtrigger handler with fixed trusted context. Header values may be strings
+  or Forge's array-valued form. The handler still performs ingress,
+  authentication, and dispatch.
 - **`fetchTransport({ endpoint, headers?, timeoutMs?, fetch? })`:** posts to a
   deployed endpoint. The endpoint must be an HTTPS URL, or construction throws
   `RPC endpoint must be an HTTPS URL`. Redirects are refused, and each call is
   aborted after `timeoutMs` (default 10000). `fetch` defaults to the global.
 
-Both send `Content-Type: application/json` unless `headers` overrides it. Keep
+Both send `Content-Type: application/json` unless `headers` overrides it
+(`webtriggerTransport` recognizes the override in any letter case). Keep
 credentials out of source; read them from the environment in scripts.
 
 ```ts
@@ -403,6 +405,6 @@ A failed call rejects with an `RpcClientFailure` whose `kind` says what failed:
 
 The error text never quotes the response body. An RPC error's `message` and
 `data` are only available on `error`. The test harness `call` from
-`forge-ahead-rpc/testing` uses this client with ID 1 and keeps its
-test-specific error text. See
+`forge-ahead-rpc/testing` uses this client and `webtriggerTransport` with ID 1,
+so its failures have the same kinds, fields, and text as the client's. See
 [ADR 0002](../adr/0002-ship-the-rpc-client-from-its-own-entry-point.md).

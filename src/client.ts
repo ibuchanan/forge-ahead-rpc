@@ -1,5 +1,6 @@
 import type { Request } from "./envelope";
 import { type ErrorMember, isPlainObject } from "./shapes";
+import { jsonContentType } from "./webtrigger-request";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
 /** Carries one serialized JSON-RPC request and returns the raw HTTP reply. */
@@ -96,11 +97,14 @@ export function webtriggerTransport<Context>(
     context: Context,
   ) => Promise<WebtriggerResponse>,
   context: Context,
-  headers: Record<string, string> = {},
+  headers: Record<string, string | string[]> = {},
 ): RpcTransport {
-  const forgeHeaders = Object.fromEntries(
-    Object.entries({ "Content-Type": "application/json", ...headers }).map(
-      ([name, value]) => [name, [value]],
+  const forgeHeaders = jsonContentType(
+    Object.fromEntries(
+      Object.entries(headers).map(([name, value]) => [
+        name,
+        typeof value === "string" ? [value] : value,
+      ]),
     ),
   );
   return async (body) => {

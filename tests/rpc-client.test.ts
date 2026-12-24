@@ -7,6 +7,7 @@ import {
 } from "../src/client";
 import { createRpcPeerFake } from "../src/testing";
 import { createWebtrigger } from "../src/webtrigger";
+import type { WebtriggerRequest } from "../src/webtrigger-types";
 
 type Context = { installation: string };
 
@@ -223,4 +224,25 @@ test("reports a disconnected peer as a transport failure", async () => {
       "greeting.hello",
     ),
   ).rejects.toMatchObject({ kind: "transport" });
+});
+
+test.each([
+  ["no Content-Type", {}, { "Content-Type": ["application/json"] }],
+  [
+    "a lowercase Content-Type",
+    { "content-type": "application/json; charset=utf-8" },
+    { "content-type": ["application/json; charset=utf-8"] },
+  ],
+])("the webtrigger transport sends %s once", async (_, headers, expected) => {
+  const sent: WebtriggerRequest[] = [];
+  const transport = webtriggerTransport(
+    async (request: WebtriggerRequest) => {
+      sent.push(request);
+      return { statusCode: 200, headers: { "Content-Type": [] }, body: "" };
+    },
+    {},
+    headers,
+  );
+  await transport("{}");
+  expect(sent).toEqual([{ method: "POST", headers: expected, body: "{}" }]);
 });
