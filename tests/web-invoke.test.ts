@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { err, ok } from "@forge-ahead/errors";
-import { createWebDispatcher } from "../src/index";
+import { createWebDispatcher, type WebOptions } from "../src/index";
 
 const document = {
   openrpc: "1.3.2",
@@ -36,39 +36,34 @@ const isText = (value: unknown) =>
   Object.keys(value).length === 1 &&
   typeof (value as { text?: unknown }).text === "string";
 
-const web = (overrides: Record<string, unknown> = {}, requireAudit = false) =>
-  createWebDispatcher(
-    {
-      catalog: document,
-      webPolicy: {
-        "note.write": { execution: "asApp", audit: "critical" },
-        "note.read": { execution: "asUser", audit: "standard" },
-      },
-      handlers: {
-        "note.write": async ({ text }: { text: string }) => ok(`saved ${text}`),
-        "note.read": async () => ok("hello"),
-        "note.purge": async () => ok(true),
-      },
-      inputValidators: {
-        "note.write": isText,
-        "note.read": (value: unknown) =>
-          !!value &&
-          typeof value === "object" &&
-          Object.keys(value).length === 0,
-        "note.purge": () => true,
-      },
-      outputValidators: {
-        "note.write": (value: unknown) => typeof value === "string",
-        "note.read": (value: unknown) => typeof value === "string",
-        "note.purge": () => true,
-      },
-      selection: () => ({ "note.write": "asApp", "note.read": "asUser" }),
-      authorize: () => true,
-      canActAsUser: () => true,
-      ...overrides,
+const web = (overrides: Record<string, unknown> = {}) =>
+  createWebDispatcher({
+    catalog: document,
+    webPolicy: {
+      "note.write": { execution: "asApp", audit: "critical" },
+      "note.read": { execution: "asUser", audit: "standard" },
     },
-    { requireAudit },
-  );
+    handlers: {
+      "note.write": async ({ text }: { text: string }) => ok(`saved ${text}`),
+      "note.read": async () => ok("hello"),
+      "note.purge": async () => ok(true),
+    },
+    inputValidators: {
+      "note.write": isText,
+      "note.read": (value: unknown) =>
+        !!value && typeof value === "object" && Object.keys(value).length === 0,
+      "note.purge": () => true,
+    },
+    outputValidators: {
+      "note.write": (value: unknown) => typeof value === "string",
+      "note.read": (value: unknown) => typeof value === "string",
+      "note.purge": () => true,
+    },
+    selection: () => ({ "note.write": "asApp", "note.read": "asUser" }),
+    authorize: () => true,
+    canActAsUser: () => true,
+    ...overrides,
+  });
 
 test("a selected, authorized Command is invoked without JSON-RPC framing", async () => {
   const outcome = await web().invoke("note.read", {}, {});
@@ -159,10 +154,14 @@ test("Command failures carry only the public code and message", async () => {
     },
   });
   expect(
-    await failure(dispatcher.invoke("note.write", { text: 1 }, {})),
+    await failure(
+      dispatcher.invoke("note.write", { text: 1 }, {}, recorder().audit),
+    ),
   ).toEqual({ code: -32602, message: "Invalid params" });
   expect(
-    await failure(dispatcher.invoke("note.write", { text: "x" }, {})),
+    await failure(
+      dispatcher.invoke("note.write", { text: "x" }, {}, recorder().audit),
+    ),
   ).toEqual({ code: -32603, message: "Internal error" });
   expect(await failure(dispatcher.invoke("note.read", {}, {}))).toEqual({
     code: -32603,
@@ -194,19 +193,16 @@ const recorder = (acknowledge = true) => {
 
 test("invoke audits authorization, the critical attempt, and the outcome", async () => {
   const written: string[] = [];
-  const dispatcher = web(
-    {
-      handlers: {
-        "note.write": async ({ text }: { text: string }) => {
-          written.push(text);
-          return ok(`saved ${text}`);
-        },
-        "note.read": async () => ok("hello"),
-        "note.purge": async () => ok(true),
+  const dispatcher = web({
+    handlers: {
+      "note.write": async ({ text }: { text: string }) => {
+        written.push(text);
+        return ok(`saved ${text}`);
       },
+      "note.read": async () => ok("hello"),
+      "note.purge": async () => ok(true),
     },
-    true,
-  );
+  });
   const allowed = recorder();
   const saved = await dispatcher.invoke(
     "note.write",
@@ -240,7 +236,7 @@ test("invoke audits authorization, the critical attempt, and the outcome", async
   expect(written).toEqual(["a"]);
 });
 
-test("required audit fails a critical Command closed without an acknowledged attempt", async () => {
+test("a refused attempt is audited as failed while standard Commands need no audit", async () => {
   let writes = 0;
   const overrides = {
     handlers: {
@@ -256,12 +252,7 @@ test("required audit fails a critical Command closed without an acknowledged att
   const refused = recorder(false);
   expect(
     await failure(
-      web(overrides, true).invoke(
-        "note.write",
-        { text: "a" },
-        {},
-        refused.audit,
-      ),
+      web(overrides).invoke("note.write", { text: "a" }, {}, refused.audit),
     ),
   ).toEqual(internal);
   expect(refused.events).toEqual([
@@ -270,14 +261,49 @@ test("required audit fails a critical Command closed without an acknowledged att
     ["outcome", "failed", "note.write"],
   ]);
   expect(
-    await failure(web(overrides, true).invoke("note.write", { text: "a" }, {})),
+    await failure(web(overrides).invoke("note.write", { text: "a" }, {})),
   ).toEqual(internal);
   expect(writes).toBe(0);
-  const read = await web(overrides, true).invoke("note.read", {}, {});
+  const read = await web(overrides).invoke("note.read", {}, {});
   expect(read.isOk()).toBe(true);
-  const optional = await web(overrides).invoke("note.write", { text: "a" }, {});
-  expect(optional.isOk()).toBe(true);
-  expect(writes).toBe(1);
+});
+
+test("a reviewed-critical Command always fails closed without an acknowledging audit", async () => {
+  let writes = 0;
+  const dispatcher = web({
+    handlers: {
+      "note.write": async () => {
+        writes++;
+        return ok("saved");
+      },
+      "note.read": async () => ok("hello"),
+      "note.purge": async () => ok(true),
+    },
+  });
+  const internal = { code: -32603, message: "Internal error" };
+  expect(
+    await failure(dispatcher.invoke("note.write", { text: "a" }, {})),
+  ).toEqual(internal);
+  expect(
+    await failure(
+      dispatcher.invoke("note.write", { text: "a" }, {}, recorder(false).audit),
+    ),
+  ).toEqual(internal);
+  const request = {
+    jsonrpc: "2.0",
+    id: 8,
+    method: "note.write",
+    params: { text: "a" },
+  };
+  expect(await dispatcher.dispatch(request, {})).toEqual({
+    jsonrpc: "2.0",
+    id: 8,
+    error: internal,
+  });
+  expect(await dispatcher.dispatch(request, {}, recorder(false).audit)).toEqual(
+    { jsonrpc: "2.0", id: 8, error: internal },
+  );
+  expect(writes).toBe(0);
 });
 
 test("dispatch frames the same outcomes and audit events as invoke", async () => {
@@ -291,14 +317,14 @@ test("dispatch frames the same outcomes and audit events as invoke", async () =>
     for (const [method, params] of cases) {
       const invoked = recorder();
       const dispatched = recorder();
-      const outcome = await web(overrides, true).invoke(
+      const outcome = await web(overrides).invoke(
         method,
         params,
         {},
         invoked.audit,
       );
       expect(
-        await web(overrides, true).dispatch(
+        await web(overrides).dispatch(
           { jsonrpc: "2.0", id: 7, method, params },
           {},
           dispatched.audit,
@@ -332,7 +358,7 @@ test("a throwing audit port fails a critical attempt closed but cannot undo an o
   });
   expect(
     await failure(
-      web(overrides, true).invoke(
+      web(overrides).invoke(
         "note.write",
         { text: "a" },
         {},
@@ -341,7 +367,7 @@ test("a throwing audit port fails a critical attempt closed but cannot undo an o
     ),
   ).toEqual({ code: -32603, message: "Internal error" });
   expect(writes).toBe(0);
-  const saved = await web(overrides, true).invoke(
+  const saved = await web(overrides).invoke(
     "note.write",
     { text: "a" },
     {},
@@ -388,12 +414,28 @@ test("invoke and dispatch carry handler failure data", async () => {
   });
   const expected = { code: -32003, message: "Export blocked", data };
   expect(
-    await failure(dispatcher.invoke("note.write", { text: "x" }, {})),
+    await failure(
+      dispatcher.invoke("note.write", { text: "x" }, {}, recorder().audit),
+    ),
   ).toEqual(expected);
   expect(
     await dispatcher.dispatch(
       { jsonrpc: "2.0", id: 4, method: "note.write", params: { text: "x" } },
       {},
+      recorder().audit,
     ),
   ).toEqual({ jsonrpc: "2.0", id: 4, error: expected });
+});
+
+test("web criticality comes only from the reviewed policy, not a critical option", () => {
+  const options: WebOptions<object> = {
+    catalog: document,
+    webPolicy: { "note.read": { execution: "asUser", audit: "standard" } },
+    handlers: {},
+    inputValidators: {},
+    outputValidators: {},
+    // @ts-expect-error web dispatch reads criticality only from the reviewed policy
+    critical: () => false,
+  };
+  void options;
 });

@@ -62,7 +62,7 @@ export function createWebtrigger<
   Installation,
   Principal,
 >(options: WebtriggerOptions<Context, ForgeContext, Installation, Principal>) {
-  const web = createWebDispatcher(options, { requireAudit: true });
+  const web = createWebDispatcher(options);
   const auditPort = options.audit && { ...options.audit };
   if (
     Object.values(options.webPolicy).some(

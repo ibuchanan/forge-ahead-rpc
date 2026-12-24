@@ -301,7 +301,8 @@ test("selected, authorized method executes through the existing validators", asy
       return true;
     },
   });
-  expect(await web.dispatch(request("public.one"), {})).toEqual({
+  const acknowledged = { emit: async () => true };
+  expect(await web.dispatch(request("public.one"), {}, acknowledged)).toEqual({
     jsonrpc: "2.0",
     id: 1,
     result: "done",

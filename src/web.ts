@@ -13,7 +13,8 @@ import {
 import type { OpenRpcDocument } from "./openrpc";
 import { commandRunner, type DispatchAudit } from "./runner";
 
-export type WebOptions<Context> = Options<Context> & {
+/** Criticality comes only from the reviewed policy, so the core `critical` callback is not accepted. */
+export type WebOptions<Context> = Omit<Options<Context>, "critical"> & {
   /** Generated reviewed maximum; must match the catalog before serving requests. */
   webPolicy: Policy;
   catalog: OpenRpcDocument;
@@ -107,10 +108,7 @@ export function publishedDocument(
 }
 
 /** Create views and a web-scoped in-memory dispatcher; caller authenticates before invoking dispatch. */
-export function createWebDispatcher<Context>(
-  options: WebOptions<Context>,
-  { requireAudit = false }: { requireAudit?: boolean } = {},
-) {
+export function createWebDispatcher<Context>(options: WebOptions<Context>) {
   const reviewed = reviewedMethods(options.catalog);
   if (
     Object.keys(reviewed).length !== Object.keys(options.webPolicy).length ||
@@ -138,7 +136,7 @@ export function createWebDispatcher<Context>(
   const run = commandRunner(
     execute,
     errors,
-    (name) => requireAudit && reviewed[name]?.audit === "critical",
+    (name) => reviewed[name]?.audit === "critical",
   );
   const failure = (name: string, message?: string) => {
     const definition = requiredError(errors, name);
