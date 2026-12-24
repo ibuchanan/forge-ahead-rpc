@@ -27,7 +27,7 @@ export type Options<Context> = {
 
 /** Execute one catalog command without JSON-RPC framing. */
 export function createExecutor<Context>(options: Options<Context>) {
-  return executor(options, resolveErrors(options.errorCatalog));
+  return executor(options, resolveErrors(options.errorCatalog)).execute;
 }
 
 /** Accept only a catalog name, optionally with plain JSON data; never copy anything else. */
@@ -50,26 +50,47 @@ function handlerFailure(
     : { name: "internal-error" };
 }
 
+type Command<Context> = {
+  handler: Handler<Context>;
+  input: Validator;
+  output: Validator;
+};
+
+/** Routable Commands: own handler, input validator, and output validator entries. */
+function routableCommands<Context>({
+  handlers,
+  inputValidators,
+  outputValidators,
+}: Options<Context>): ReadonlyMap<string, Command<Context>> {
+  const own = <T>(table: Record<string, T>, method: string) =>
+    Object.hasOwn(table, method) ? table[method] : undefined;
+  const commands = new Map<string, Command<Context>>();
+  for (const method of Object.getOwnPropertyNames(handlers)) {
+    const handler = own(handlers, method);
+    const input = own(inputValidators, method);
+    const output = own(outputValidators, method);
+    if (handler && input && output)
+      commands.set(method, { handler, input, output });
+  }
+  return commands;
+}
+
+/** Build the routable Command table once; run Commands and answer routability from it. */
 export function executor<Context>(
   options: Options<Context>,
   errors: ReadonlyMap<string, ErrorMember>,
 ) {
-  return async (
+  const commands = routableCommands(options);
+  const routable = (method: string) => commands.has(method);
+  const execute = async (
     method: string,
     params: unknown,
     context: Context,
   ): Promise<Result<unknown, ExecutionFailure>> => {
     const failure = (name: string) => err({ name });
-    const handler = Object.hasOwn(options.handlers, method)
-      ? options.handlers[method]
-      : undefined;
-    const input = Object.hasOwn(options.inputValidators, method)
-      ? options.inputValidators[method]
-      : undefined;
-    const output = Object.hasOwn(options.outputValidators, method)
-      ? options.outputValidators[method]
-      : undefined;
-    if (!handler || !input || !output) return failure("method-not-found");
+    const command = commands.get(method);
+    if (!command) return failure("method-not-found");
+    const { handler, input, output } = command;
     try {
       if (!input(params)) return failure("invalid-params");
       const result = await handler(params as never, context);
@@ -81,4 +102,5 @@ export function executor<Context>(
       return failure("internal-error");
     }
   };
+  return { execute, routable };
 }

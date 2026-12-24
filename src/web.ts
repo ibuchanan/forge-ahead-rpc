@@ -122,10 +122,8 @@ export function createWebDispatcher<Context>(
     )
   )
     throw new Error("reviewed web policy drift; regenerate contract");
-  const routable = (name: string) =>
-    Object.hasOwn(options.handlers, name) &&
-    Object.hasOwn(options.inputValidators, name) &&
-    Object.hasOwn(options.outputValidators, name);
+  const errors = resolveErrors(options.errorCatalog);
+  const { execute, routable } = executor(options, errors);
   const maximum = new Set(Object.keys(reviewed).filter(routable));
   const asSelection = (names: Iterable<string>) =>
     Object.fromEntries(
@@ -137,10 +135,8 @@ export function createWebDispatcher<Context>(
   );
   const selected = (context: Context) =>
     selectedNames(reviewed, maximum, options.selection?.(context) ?? {});
-  const errors = resolveErrors(options.errorCatalog);
   const critical = (name: string) =>
     requireAudit && reviewed[name]?.audit === "critical";
-  const execute = executor(options, errors);
   const failure = (name: string, message?: string) => {
     const definition = requiredError(errors, name);
     return err(message ? { ...definition, message } : definition);

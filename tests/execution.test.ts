@@ -38,3 +38,29 @@ test("executor returns semantic outcomes with trusted context separate from inpu
     await execute("account.rename", { name: 3 }, { prefix: "Hello " }),
   ).toEqual(err({ name: "invalid-params" }));
 });
+
+test("executor routes the commands configured at construction", async () => {
+  type Handler = (typeof options.handlers)["account.rename"];
+  const handlers: Record<string, Handler> = { ...options.handlers };
+  const inputValidators: Record<string, (value: unknown) => boolean> = {
+    ...options.inputValidators,
+  };
+  const outputValidators: Record<string, (value: unknown) => boolean> = {
+    ...options.outputValidators,
+  };
+  const execute = createExecutor({
+    handlers,
+    inputValidators,
+    outputValidators,
+  });
+  handlers["account.rename"] = async () => ok("replaced");
+  handlers["account.added"] = async () => ok("added");
+  inputValidators["account.added"] = () => true;
+  outputValidators["account.added"] = () => true;
+  expect(
+    await execute("account.rename", { name: "Ada" }, { prefix: "Hello " }),
+  ).toEqual(ok("Hello Ada"));
+  expect(await execute("account.added", {}, { prefix: "" })).toEqual(
+    err({ name: "method-not-found" }),
+  );
+});

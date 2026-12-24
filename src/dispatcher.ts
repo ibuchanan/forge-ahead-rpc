@@ -45,7 +45,7 @@ function validatedDispatcher<Context>(
   context: Context,
   audit?: DispatchAudit,
 ) => Promise<Response> {
-  const execute = executor(options, errors);
+  const { execute } = executor(options, errors);
   const server = new JSONRPCServer<{
     context: Context;
     audit: DispatchAudit | undefined;
