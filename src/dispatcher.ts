@@ -21,7 +21,7 @@ export function createDispatcher<Context>(
   );
   return async (request, context, audit) => {
     // No batches, notifications, positional params, or unknown envelope fields.
-    const validated = validateEnvelope(request, errors);
+    const validated = validateEnvelope(request, errors.builtin);
     if ("response" in validated) return validated.response;
     const { method, params, id } = validated.request;
     return respond(id, await run(method, params, context, auditEmitter(audit)));

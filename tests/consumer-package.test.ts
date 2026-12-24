@@ -49,6 +49,17 @@ const sharedErrorMember: [
 ] = [true, true, true];
 void sharedErrorMember;
 
+// Failure names: built-in names are a literal union in the public type, and
+// application names stay plain strings, so consumers can still assert on them.
+type FailureName = ExecutionFailure["name"];
+const typedFailureNames: [
+  FailureName extends string ? true : false,
+  string extends FailureName ? true : false,
+  Extract<FailureName, "forbidden">,
+  Extract<FailureName, "invalid-params">,
+] = [true, true, "forbidden", "invalid-params"];
+void typedFailureNames;
+
 const require = createRequire(import.meta.url);
 
 test("consumer build-time entry generates the reviewed contract", () => {

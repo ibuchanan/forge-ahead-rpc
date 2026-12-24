@@ -5,11 +5,24 @@ import {
   type Result,
 } from "@forge-ahead/errors";
 import { isJsonValue } from "./error-metadata";
-import { handlerReserved, resolveErrors } from "./errors";
-import { type ErrorMember, isPlainObject } from "./shapes";
+import {
+  type BuiltinErrorName,
+  type ErrorName,
+  type ResolvedErrors,
+  resolveErrors,
+} from "./errors";
+import { isPlainObject } from "./shapes";
 
-/** A public failure name with optional handler-supplied JSON `data`. */
-export type ExecutionFailure = { name: string; data?: unknown };
+/**
+ * A public failure name with optional handler-supplied JSON `data`.
+ * The name is a built-in error name or an application name from the error catalog.
+ */
+export type ExecutionFailure = {
+  name: BuiltinErrorName | (string & {});
+  data?: unknown;
+};
+/** The executor's failure: a built-in name or an application name validated by the catalog. */
+export type ValidatedFailure = { name: ErrorName; data?: unknown };
 
 type Validator = (value: unknown) => boolean;
 type Handler<Context> = (
@@ -26,23 +39,26 @@ export type Options<Context> = {
 };
 
 /** Execute one catalog command without JSON-RPC framing. */
-export function createExecutor<Context>(options: Options<Context>) {
+export function createExecutor<Context>(
+  options: Options<Context>,
+): (
+  method: string,
+  params: unknown,
+  context: Context,
+) => Promise<Result<unknown, ExecutionFailure>> {
   return executor(options, resolveErrors(options.errorCatalog)).execute;
 }
 
 /** Accept only a catalog name, optionally with plain JSON data; never copy anything else. */
 function handlerFailure(
   error: unknown,
-  errors: ReadonlyMap<string, ErrorMember>,
-): ExecutionFailure {
+  errors: ResolvedErrors,
+): ValidatedFailure {
   const explicit = isPlainObject(error) ? error : undefined;
-  const name = explicit ? explicit["name"] : error;
-  if (
-    typeof name !== "string" ||
-    handlerReserved.has(name) ||
-    !errors.has(name)
-  )
-    return { name: "command-failed" };
+  const reported = explicit ? explicit["name"] : error;
+  const name =
+    typeof reported === "string" ? errors.reportable(reported) : undefined;
+  if (!name) return { name: "command-failed" };
   if (!explicit || !Object.hasOwn(explicit, "data")) return { name };
   const data = explicit["data"];
   return isJsonValue(data, new Set())
@@ -78,7 +94,7 @@ function routableCommands<Context>({
 /** Build the routable Command table once; run Commands and answer routability from it. */
 export function executor<Context>(
   options: Options<Context>,
-  errors: ReadonlyMap<string, ErrorMember>,
+  errors: ResolvedErrors,
 ) {
   const commands = routableCommands(options);
   const routable = (method: string) => commands.has(method);
@@ -86,8 +102,8 @@ export function executor<Context>(
     method: string,
     params: unknown,
     context: Context,
-  ): Promise<Result<unknown, ExecutionFailure>> => {
-    const failure = (name: string) => err({ name });
+  ): Promise<Result<unknown, ValidatedFailure>> => {
+    const failure = (name: ErrorName) => err({ name });
     const command = commands.get(method);
     if (!command) return failure("method-not-found");
     const { handler, input, output } = command;

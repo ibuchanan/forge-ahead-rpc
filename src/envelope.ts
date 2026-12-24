@@ -1,5 +1,4 @@
 import type { Result } from "@forge-ahead/errors";
-import { requiredError } from "./errors";
 import { type ErrorMember, isPlainObject } from "./shapes";
 
 export type Request = {
@@ -19,7 +18,7 @@ export type Response =
 /** Parse and validate the single-call JSON-RPC envelope without executing it. */
 export function validateEnvelope(
   request: unknown,
-  errors: ReadonlyMap<string, ErrorMember>,
+  errors: Readonly<Record<"parse-error" | "invalid-request", ErrorMember>>,
 ): { request: Request } | { response: Response } {
   let parsed: unknown = request;
   if (typeof request === "string") {
@@ -30,7 +29,7 @@ export function validateEnvelope(
         response: {
           jsonrpc: "2.0",
           id: null,
-          error: requiredError(errors, "parse-error"),
+          error: errors["parse-error"],
         },
       };
     }
@@ -56,7 +55,7 @@ export function validateEnvelope(
       response: {
         jsonrpc: "2.0",
         id,
-        error: requiredError(errors, "invalid-request"),
+        error: errors["invalid-request"],
       },
     };
   }

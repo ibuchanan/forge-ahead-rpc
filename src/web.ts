@@ -2,7 +2,7 @@ import { err, ok, type Result } from "@forge-ahead/errors";
 import { auditEmitter, type DispatchAudit } from "./audit";
 import { type Response, respond, validateEnvelope } from "./envelope";
 import { parseCatalog, type Reviewed } from "./catalog";
-import { requiredError, resolveErrors } from "./errors";
+import { type BuiltinErrorName, resolveErrors } from "./errors";
 import { executor, type Options } from "./executor";
 import { type Mode, type Policy, webDocument } from "./exposure";
 import type { OpenRpcDocument } from "./openrpc";
@@ -102,8 +102,8 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     errors,
     (name) => maximum.get(name)?.audit === "critical",
   );
-  const failure = (name: string, message?: string) => {
-    const definition = requiredError(errors, name);
+  const failure = (name: BuiltinErrorName, message?: string) => {
+    const definition = errors.builtin[name];
     return err(message ? { ...definition, message } : definition);
   };
   /**
@@ -159,7 +159,7 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     context: Context,
     audit?: DispatchAudit,
   ): Promise<Response> => {
-    const validated = validateEnvelope(request, errors);
+    const validated = validateEnvelope(request, errors.builtin);
     if ("response" in validated) return validated.response;
     const { method, params, id } = validated.request;
     const emit = auditEmitter(audit);

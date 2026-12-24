@@ -2,10 +2,10 @@ import { expect, test } from "bun:test";
 import * as fc from "fast-check";
 import { validateEnvelope } from "../src/envelope";
 
-const errors = new Map([
-  ["parse-error", { code: -32700, message: "Parse error" }],
-  ["invalid-request", { code: -32600, message: "Invalid request" }],
-]);
+const errors = {
+  "parse-error": { code: -32700, message: "Parse error" },
+  "invalid-request": { code: -32600, message: "Invalid request" },
+};
 const invalidRequest = {
   code: -32600,
   message: "Invalid request",
