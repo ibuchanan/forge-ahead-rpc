@@ -35,10 +35,10 @@ test("a bounded integer emits a number type and validators enforce its bounds", 
     catalog({ type: "integer", minimum: 1, maximum: 10 }, { type: "boolean" }),
     "fixture.json",
   );
-  expect(artifacts.contract).toContain(
+  expect(artifacts["contract.ts"]).toContain(
     '"sample.run": { params: { "value": number }; result: boolean };',
   );
-  const input = load(artifacts.validators).inputValidators["sample.run"];
+  const input = load(artifacts["validators.js"]).inputValidators["sample.run"];
   expect([1, 10, 5].map((value) => input?.({ value }))).toEqual([
     true,
     true,
@@ -57,8 +57,10 @@ test("a nullable number keeps fractional values within its bounds", () => {
     catalog({ type: "boolean" }, { type: ["number", "null"], maximum: 0.5 }),
     "fixture.json",
   );
-  expect(artifacts.contract).toContain("result: number | null };");
-  const output = load(artifacts.validators).outputValidators["sample.run"];
+  expect(artifacts["contract.ts"]).toContain("result: number | null };");
+  const output = load(artifacts["validators.js"]).outputValidators[
+    "sample.run"
+  ];
   expect([0.25, -3, null, 0.75].map((value) => output?.(value))).toEqual([
     true,
     true,
@@ -110,9 +112,9 @@ test("a bounded string pattern is enforced by the generated validators", () => {
     ),
     "fixture.json",
   );
-  expect(artifacts.contract).toContain('params: { "value": string }');
-  expect(artifacts.validators).not.toContain("require(");
-  const input = load(artifacts.validators).inputValidators["sample.run"];
+  expect(artifacts["contract.ts"]).toContain('params: { "value": string }');
+  expect(artifacts["validators.js"]).not.toContain("require(");
+  const input = load(artifacts["validators.js"]).inputValidators["sample.run"];
   expect(
     ["WD-12", "wd-12", "WD-", "ABCDEFGHIJKLMN-12"].map((value) =>
       input?.({ value }),
@@ -163,7 +165,7 @@ test("out-of-bounds input fails as invalid-params and out-of-bounds output as in
         { type: "integer", minimum: 0, maximum: 99 },
       ),
       "fixture.json",
-    ).validators,
+    )["validators.js"],
   );
   const dispatch = createDispatcher({
     handlers: {

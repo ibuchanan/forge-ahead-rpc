@@ -48,10 +48,10 @@ test("a bounded string array emits an array type and validators enforce its limi
     ),
     "fixture.json",
   );
-  expect(artifacts.contract).toContain(
+  expect(artifacts["contract.ts"]).toContain(
     '"sample.run": { params: { "value": Array<string> }; result: boolean };',
   );
-  const input = load(artifacts.validators).inputValidators["sample.run"];
+  const input = load(artifacts["validators.js"]).inputValidators["sample.run"];
   expect(
     [["a"], ["a", "b"], [], ["a", "b", "c"], ["abcd"], [1], "a"].map((value) =>
       input?.({ value }),
@@ -170,10 +170,12 @@ test("nested arrays of referenced objects emit nested types and validate each le
     "fixture.json",
   );
   const element = '{ "key": string; "state"?: "open" | "done" }';
-  expect(artifacts.contract).toContain(
+  expect(artifacts["contract.ts"]).toContain(
     `params: { "value": Array<Array<${element}>> }; result: Array<${element}> | null };`,
   );
-  const { inputValidators, outputValidators } = load(artifacts.validators);
+  const { inputValidators, outputValidators } = load(
+    artifacts["validators.js"],
+  );
   const input = inputValidators["sample.run"];
   expect(
     [
@@ -202,7 +204,7 @@ test("too many items fail as invalid-params in input and internal-error in outpu
         { type: "array", items: { type: "integer" }, maxItems: 2 },
       ),
       "fixture.json",
-    ).validators,
+    )["validators.js"],
   );
   const dispatch = createDispatcher({
     handlers: {

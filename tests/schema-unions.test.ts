@@ -53,10 +53,12 @@ test("a const-discriminated union emits a TypeScript union and validators pick o
     catalog({ type: "boolean" }, status),
     "fixture.json",
   );
-  expect(artifacts.contract).toContain(
+  expect(artifacts["contract.ts"]).toContain(
     'result: { "status": "done"; "key": string } | { "status": "failed"; "reason": string } };',
   );
-  const output = load(artifacts.validators).outputValidators["sample.run"];
+  const output = load(artifacts["validators.js"]).outputValidators[
+    "sample.run"
+  ];
   expect(
     [
       { status: "done", key: "A-1" },
@@ -86,10 +88,10 @@ test("a value matching more than one member is rejected", () => {
     ),
     "fixture.json",
   );
-  expect(artifacts.contract).toContain(
+  expect(artifacts["contract.ts"]).toContain(
     'params: { "value": Array<string | string> };',
   );
-  const input = load(artifacts.validators).inputValidators["sample.run"];
+  const input = load(artifacts["validators.js"]).inputValidators["sample.run"];
   expect(
     [["bcd"], ["abcdefg"], ["abc"], ["bcdefgh"], ["bcd", "abc"]].map((value) =>
       input?.({ value }),
@@ -155,10 +157,12 @@ test("a union of referenced members validates through the references", () => {
     catalog({ type: "boolean" }, refUnion, components),
     "fixture.json",
   );
-  expect(artifacts.contract).toContain(
+  expect(artifacts["contract.ts"]).toContain(
     'result: { "status": "done"; "key": string } | { "status": "failed"; "reason": "timeout" | "denied" } };',
   );
-  const output = load(artifacts.validators).outputValidators["sample.run"];
+  const output = load(artifacts["validators.js"]).outputValidators[
+    "sample.run"
+  ];
   expect(
     [
       { status: "done", key: "A-1" },

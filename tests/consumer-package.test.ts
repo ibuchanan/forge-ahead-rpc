@@ -53,7 +53,7 @@ const require = createRequire(import.meta.url);
 
 test("consumer build-time entry generates the reviewed contract", () => {
   const spec = JSON.parse(readFileSync("examples/tracer/openrpc.json", "utf8"));
-  expect(generateContract(spec, "openrpc.json").contract).toContain(
+  expect(generateContract(spec, "openrpc.json")["contract.ts"]).toContain(
     '"greeting.hello"',
   );
 });
@@ -81,7 +81,7 @@ test("Node 22-targeted package resolves ESM and CommonJS entries", async () => {
       "rpcErrorCatalog",
     ],
     "forge-ahead-rpc/webtrigger": ["createWebtrigger"],
-    "forge-ahead-rpc/generator": ["generateContract"],
+    "forge-ahead-rpc/generator": ["generateContract", "generateContractFiles"],
     "forge-ahead-rpc/client": [
       "createRpcClient",
       "fetchTransport",
@@ -95,3 +95,23 @@ test("Node 22-targeted package resolves ESM and CommonJS entries", async () => {
   }
   expect(typeof generateContract).toBe("function");
 });
+
+for (const format of ["esm", "cjs"] as const) {
+  test(`${format} consumers can check generated files from the generator entry`, () => {
+    const load =
+      format === "esm"
+        ? 'import { generateContractFiles } from "forge-ahead-rpc/generator";'
+        : 'const { generateContractFiles } = require("forge-ahead-rpc/generator");';
+    const result = spawnSync(
+      "node",
+      [
+        ...(format === "esm" ? ["--input-type=module"] : []),
+        "-e",
+        `${load}\ngenerateContractFiles({ mode: "check", spec: "examples/tracer/openrpc.json", out: "examples/tracer/generated" });`,
+      ],
+      { encoding: "utf8" },
+    );
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  });
+}

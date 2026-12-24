@@ -70,7 +70,7 @@ const request = (method: string) => ({
 });
 
 test("reviewed metadata changes the checked-in generated policy", () => {
-  const before = generateContract(document, "fixture.json").policy;
+  const before = generateContract(document, "fixture.json")["web-policy.ts"];
   const changed = {
     ...document,
     methods: [
@@ -81,7 +81,9 @@ test("reviewed metadata changes the checked-in generated policy", () => {
       ...document.methods.slice(1),
     ],
   };
-  expect(generateContract(changed, "fixture.json").policy).not.toEqual(before);
+  expect(
+    generateContract(changed, "fixture.json")["web-policy.ts"],
+  ).not.toEqual(before);
   expect(before).toContain('"public.one"');
   expect(before).not.toContain('"private.one"');
 });

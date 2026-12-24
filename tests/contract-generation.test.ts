@@ -278,16 +278,16 @@ test("rejects unsupported schemas, references, positional params and collisions"
 
 test("multiple named methods generate typed contracts and non-mutating validators", async () => {
   const artifacts = generateContract(doc, "fixture.json");
-  expect(artifacts.contract).toContain('"profile.create"');
-  expect(artifacts.contract).toContain('"profile.ping"');
-  expect(artifacts.contract).toContain('"label": string');
-  expect(artifacts.contract).toContain('"enabled"?: boolean | null');
-  expect(artifacts.contract).toContain('"state": "created"');
-  expect(artifacts.validators).not.toContain("require(");
+  expect(artifacts["contract.ts"]).toContain('"profile.create"');
+  expect(artifacts["contract.ts"]).toContain('"profile.ping"');
+  expect(artifacts["contract.ts"]).toContain('"label": string');
+  expect(artifacts["contract.ts"]).toContain('"enabled"?: boolean | null');
+  expect(artifacts["contract.ts"]).toContain('"state": "created"');
+  expect(artifacts["validators.js"]).not.toContain("require(");
   const require = createRequire(import.meta.url);
   const { inputValidators, outputValidators } = new Function(
     "require",
-    `${artifacts.validators.replaceAll("export const", "const")}\nreturn { inputValidators, outputValidators };`,
+    `${artifacts["validators.js"].replaceAll("export const", "const")}\nreturn { inputValidators, outputValidators };`,
   )(require);
   const good = { label: "  A  ", enabled: null };
   expect(inputValidators["profile.create"](good)).toBe(true);

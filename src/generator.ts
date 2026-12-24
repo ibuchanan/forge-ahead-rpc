@@ -1,3 +1,5 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import Ajv from "ajv";
 import standaloneCode from "ajv/dist/standalone/index.js";
 import { parseCatalog } from "./catalog";
@@ -16,6 +18,7 @@ import {
 } from "./generator-templates";
 
 type Obj = Record<string, unknown>;
+const contractFile = "contract.ts";
 const identifier = /^[A-Za-z_$][\w$]*$/;
 
 function compileValidators(ajv: Ajv, exports: Record<string, string>): string {
@@ -128,13 +131,47 @@ export function generateContract(document: unknown, source: string) {
   });
   const code = compileValidators(ajv, exports);
   return {
-    contract: contractTemplate(source, entries),
-    validators: validatorsTemplate(
+    [contractFile]: contractTemplate(source, entries),
+    "validators.js": validatorsTemplate(
       source,
       code,
       methods.map(({ name }) => name),
     ),
-    declarations: declarationsTemplate(source),
-    policy: policyTemplate(source, Object.fromEntries(reviewed)),
+    "validators.d.ts": declarationsTemplate(
+      source,
+      `./${contractFile.replace(/\.ts$/, "")}`,
+    ),
+    "web-policy.ts": policyTemplate(source, Object.fromEntries(reviewed)),
   };
+}
+
+/**
+ * Generate the artifacts for the catalog at `spec` into `out`, or, in `check`
+ * mode, fail without writing when any artifact is missing or differs.
+ */
+export function generateContractFiles(options: {
+  mode: string | undefined;
+  spec: string;
+  out: string;
+}) {
+  const { mode, spec, out } = options;
+  if (mode !== "generate" && mode !== "check")
+    throw new Error(`Expected mode "generate" or "check", got ${mode}`);
+  const files = generateContract(
+    JSON.parse(readFileSync(spec, "utf8")),
+    basename(spec),
+  );
+  if (mode === "generate") mkdirSync(out, { recursive: true });
+  const drift: string[] = [];
+  for (const [file, content] of Object.entries(files)) {
+    const path = join(out, file);
+    if (mode === "generate") writeFileSync(path, content);
+    else if (!existsSync(path)) drift.push(`${path} is missing`);
+    else if (readFileSync(path, "utf8") !== content)
+      drift.push(`${path} differs`);
+  }
+  if (drift.length)
+    throw new Error(
+      `Generated artifact drift: ${drift.join(", ")}; run generate`,
+    );
 }

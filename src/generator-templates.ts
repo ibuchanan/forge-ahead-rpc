@@ -16,8 +16,8 @@ export function validatorsTemplate(
   return `${heading(source)}${code}\nexport const inputValidators = { ${names.map((key, i) => `${JSON.stringify(key)}: input${i}`).join(", ")} };\nexport const outputValidators = { ${names.map((key, i) => `${JSON.stringify(key)}: output${i}`).join(", ")} };\n`;
 }
 
-export function declarationsTemplate(source: string) {
-  return `${heading(source)}import type { Commands } from "./contract";\ntype Validate<T> = (value: unknown) => value is T;\nexport const inputValidators: { [M in keyof Commands]: Validate<Commands[M]["params"]> };\nexport const outputValidators: { [M in keyof Commands]: Validate<Commands[M]["result"]> };\n`;
+export function declarationsTemplate(source: string, contract: string) {
+  return `${heading(source)}import type { Commands } from ${JSON.stringify(contract)};\ntype Validate<T> = (value: unknown) => value is T;\nexport const inputValidators: { [M in keyof Commands]: Validate<Commands[M]["params"]> };\nexport const outputValidators: { [M in keyof Commands]: Validate<Commands[M]["result"]> };\n`;
 }
 
 export function policyTemplate(source: string, policy: Policy) {

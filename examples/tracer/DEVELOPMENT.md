@@ -8,7 +8,7 @@ This example is a local consumer fixture, **not** a deployed Forge app or a prod
 ## Edit, review, and verify
 
 1. Edit `openrpc.json` using the [supported profile](../../docs/reference/openrpc-profile.md): OpenRPC 1.3.2, by-name params, a bounded JSON Schema draft-07 subset, and optional reviewed `x-forge-ahead` web policy.
-2. Run `bun run examples/tracer/generate.ts generate` from the repository root. Review the diff to `generated/contract.ts`, `validators.js`, `validators.d.ts`, and `web-policy.ts`; commit all four alongside the spec. Keep business handlers handwritten.
+2. Run `bun run examples/tracer/generate.ts generate` from the repository root. The script is a single `generateContractFiles({ mode, spec, out })` call; the generator owns the artifact file names, so change only the paths. Review the diff to `generated/contract.ts`, `validators.js`, `validators.d.ts`, and `web-policy.ts`; commit all four alongside the spec. Keep business handlers handwritten.
 3. Run `bun run examples/tracer/generate.ts check` in CI. This is read-only and fails on drift or missing artifacts. Run `bun run typecheck` for positive and `@ts-expect-error` negative type fixtures in `examples/tracer/contract-types.ts`; run `bun test examples/tracer/dispatcher.test.ts` for valid and invalid dispatch. For a separate consumer, adapt the typecheck fixture and its TS config to include it.
 4. Build the package and run `bun run pack:check` to verify ESM, CommonJS, and declarations. Use a Node.js 22 Forge consumer runtime; local tests are not a substitute for installed Forge verification.
 

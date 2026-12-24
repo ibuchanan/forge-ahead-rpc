@@ -9,10 +9,27 @@
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `forge-ahead-rpc`            | `checkDiscovery`, `createAuditSession`, `createDispatcher`, `createExecutor`, `createWebDispatcher`, `createTestProfileSelection`, `publishedDocument`, `rpcErrorCatalog` | `AuditEvent`, `AuditPhase`, `AuditPort`, `AuditReason`, `DiscoveryDifferences`, `DiscoveryMismatch`, `DispatchAudit`, `ExecutionFailure`, `OpenRpcDocument`, `WebOptions` |
 | `forge-ahead-rpc/webtrigger` | `createWebtrigger`                                                                                                                                                        | `WebtriggerOptions`, `WebtriggerRequest`, `WebtriggerResponse`                                                                                                            |
-| `forge-ahead-rpc/generator`  | `generateContract` (build-time only)                                                                                                                                      | None                                                                                                                                                                      |
+| `forge-ahead-rpc/generator`  | `generateContract`, `generateContractFiles` (build-time only)                                                                                                             | None                                                                                                                                                                      |
 | `forge-ahead-rpc/client`     | `createRpcClient`, `fetchTransport`, `webtriggerTransport`                                                                                                                | `RpcClientFailure`, `RpcError`, `RpcTransport`                                                                                                                            |
 
 Only these entry-point exports are supported; other source modules and generated fixture helpers are internal. The Jira-admin authenticator lives in the consumer fixture, not the package.
+
+## Contract generation
+
+`generateContract(document, source)` validates an OpenRPC document against the
+[supported profile](openrpc-profile.md) and returns its artifacts keyed by file
+name: `contract.ts`, `validators.js`, `validators.d.ts`, and `web-policy.ts`.
+The names match the imports inside the generated files (`validators.d.ts`
+imports `./contract`), so write each entry under its key in one directory.
+`source` names the catalog in each file's "do not edit" heading.
+
+`generateContractFiles({ mode, spec, out })` reads the catalog at `spec`,
+generates it with `basename(spec)` as the source, and either writes every
+artifact into `out` (`mode: "generate"`, creating the directory) or checks them
+without writing (`mode: "check"`). A check fails if any artifact is missing or
+differs, with a message that names each file and ends `run generate`. Any other
+`mode` throws before reading or writing. It uses only Node.js 22 `node:fs` and
+`node:path` APIs and works from ESM and CommonJS consumers.
 
 `createExecutor(options)` returns `execute(method, params, trustedContext)`,
 a promise of `@forge-ahead/errors` `Result` whose failure is an
