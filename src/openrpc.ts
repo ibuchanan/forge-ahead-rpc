@@ -9,6 +9,9 @@ export const schemaKeywords = [
   "enum",
   "minLength",
   "maxLength",
+  "pattern",
+  "minimum",
+  "maximum",
 ] as const;
 
 export type OpenRpcSchema = {
@@ -21,6 +24,9 @@ export type OpenRpcSchema = {
   enum?: readonly (string | boolean)[];
   minLength?: number;
   maxLength?: number;
+  pattern?: string;
+  minimum?: number;
+  maximum?: number;
 };
 
 /** Static JSON metadata; not a JSON Schema or executable error definition. */

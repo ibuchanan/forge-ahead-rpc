@@ -13,6 +13,22 @@ const limits = fc.tuple(fc.nat(12), fc.nat(12), fc.boolean(), fc.boolean()).map(
     ...(withMax ? { maxLength: Math.max(a, b) } : {}),
   }),
 );
+const bounds = fc
+  .tuple(
+    fc.integer({ min: -50, max: 50 }),
+    fc.integer({ min: -50, max: 50 }),
+    fc.boolean(),
+    fc.boolean(),
+  )
+  .map(
+    ([a, b, withMin, withMax]): Json => ({
+      ...(withMin ? { minimum: Math.min(a, b) } : {}),
+      ...(withMax ? { maximum: Math.max(a, b) } : {}),
+    }),
+  );
+/** A pattern whose instances are generated from its own alphabet. */
+const patternAlphabet = ["a", "b"];
+const bracketPattern = `^[${patternAlphabet.join("")}]*$`;
 const literals = fc.uniqueArray(fc.string(), { minLength: 1, maxLength: 3 });
 
 /** Author-written schemas in the supported subset, before normalization (type may be implied). */
@@ -23,6 +39,15 @@ const leaf: fc.Arbitrary<Json> = fc.oneof(
   fc.string().map((value) => ({ const: value })),
   fc.boolean().map((value) => ({ const: value })),
   fc.constant({ const: null }),
+  limits
+    .map((l) => ({ maxLength: 12, ...l }))
+    .map((l) => ({ type: "string", pattern: bracketPattern, ...l })),
+  fc
+    .tuple(fc.constantFrom("integer", "number"), fc.boolean(), bounds)
+    .map(([kind, nullable, b]) => ({
+      type: nullable ? [kind, "null"] : kind,
+      ...b,
+    })),
   fc.constant({ type: "null" }),
   fc.constant({ type: "boolean" }),
   fc.subarray([true, false], { minLength: 1 }).map((enumeration) => ({
@@ -79,14 +104,32 @@ function baseValueOf(
   if ("const" in normalized) return fc.constant(normalized.const);
   if (normalized.enum) return fc.constantFrom(...normalized.enum);
   if (kind === "string") return stringOf(normalized);
+  if (kind === "integer" || kind === "number")
+    return numberOf(normalized, kind);
   if (kind === "boolean") return fc.boolean();
   if (kind === "object") return objectOf(normalized);
   return fc.constant(null);
 }
 
+function numberOf(
+  normalized: OpenRpcSchema,
+  kind: "integer" | "number",
+): fc.Arbitrary<number> {
+  const range = {
+    ...(normalized.minimum === undefined ? {} : { min: normalized.minimum }),
+    ...(normalized.maximum === undefined ? {} : { max: normalized.maximum }),
+  };
+  return kind === "integer"
+    ? fc.integer(range)
+    : fc.double({ noNaN: true, noDefaultInfinity: true, ...range });
+}
+
 function stringOf(normalized: OpenRpcSchema): fc.Arbitrary<string> {
-  const { minLength, maxLength } = normalized;
+  const { minLength, maxLength, pattern } = normalized;
   return fc.string({
+    ...(pattern === undefined
+      ? {}
+      : { unit: fc.constantFrom(...patternAlphabet) }),
     ...(minLength === undefined ? {} : { minLength }),
     ...(maxLength === undefined ? {} : { maxLength }),
   });
@@ -148,7 +191,7 @@ test("emitted TypeScript is always a syntactically valid type", () => {
 
 test("an unsupported keyword anywhere is rejected with the location of the offending schema", () => {
   const keyword = fc.constantFrom(
-    "pattern",
+    "exclusiveMinimum",
     "format",
     "oneOf",
     "default",
@@ -197,5 +240,31 @@ test("an object that allows additional properties is rejected", () => {
         expect(() => normalize(input)).toThrow("schema: object requires");
       },
     ),
+  );
+});
+
+test("numeric bounds out of order are rejected", () => {
+  fc.assert(
+    fc.property(
+      fc.constantFrom("integer", "number"),
+      fc.integer(),
+      fc.integer({ min: 1 }),
+      (kind, maximum, gap) => {
+        expect(() =>
+          normalize({ type: kind, minimum: maximum + gap, maximum }),
+        ).toThrow("schema: minimum exceeds maximum");
+      },
+    ),
+  );
+});
+
+test("a pattern without maxLength is rejected whatever its other limits", () => {
+  fc.assert(
+    fc.property(limits, (l) => {
+      const { maxLength: _removed, ...rest } = l;
+      expect(() =>
+        normalize({ type: "string", pattern: bracketPattern, ...rest }),
+      ).toThrow("schema: pattern requires maxLength");
+    }),
   );
 });

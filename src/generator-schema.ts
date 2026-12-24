@@ -32,7 +32,9 @@ function schemaKind(schema: Obj, where: string) {
     new Set(types).size !== types.length ||
     types.some(
       (type) =>
-        !["object", "string", "boolean", "null"].includes(type as string),
+        !["object", "string", "integer", "number", "boolean", "null"].includes(
+          type as string,
+        ),
     )
   )
     fail(where, "unsupported type");
@@ -78,8 +80,23 @@ function validateLiterals(
     fail(where, "const and enum cannot be combined");
 }
 
+/** Ajv compiles patterns with the Unicode flag; maxLength bounds the matched input. */
+function validatePattern(schema: Obj, where: string) {
+  const pattern = schema["pattern"];
+  try {
+    if (typeof pattern !== "string") throw new TypeError();
+    new RegExp(pattern, "u");
+  } catch {
+    fail(where, "pattern must be a valid Unicode regular expression");
+  }
+  if (!("maxLength" in schema)) fail(where, "pattern requires maxLength");
+}
+
 function validateLimits(schema: Obj, kind: string, where: string) {
-  if (kind !== "string" && ("minLength" in schema || "maxLength" in schema))
+  if (
+    kind !== "string" &&
+    ["minLength", "maxLength", "pattern"].some((key) => key in schema)
+  )
     fail(where, "string limits require string type");
   for (const key of ["minLength", "maxLength"])
     if (
@@ -95,6 +112,24 @@ function validateLimits(schema: Obj, kind: string, where: string) {
     schema["minLength"] > schema["maxLength"]
   )
     fail(where, "minLength exceeds maxLength");
+  if ("pattern" in schema) validatePattern(schema, where);
+}
+
+function validateBounds(schema: Obj, kind: string, where: string) {
+  if (
+    !["integer", "number"].includes(kind) &&
+    ("minimum" in schema || "maximum" in schema)
+  )
+    fail(where, "numeric bounds require integer or number type");
+  for (const key of ["minimum", "maximum"])
+    if (key in schema && !Number.isFinite(schema[key]))
+      fail(where, `${key} must be a finite number`);
+  if (
+    typeof schema["minimum"] === "number" &&
+    typeof schema["maximum"] === "number" &&
+    schema["minimum"] > schema["maximum"]
+  )
+    fail(where, "minimum exceeds maximum");
 }
 
 function validateObject(
@@ -155,6 +190,7 @@ export function validateSchema(
   const { kind, types } = schemaKind(schema, where);
   validateLiterals(schema, kind, types, where);
   validateLimits(schema, kind, where);
+  validateBounds(schema, kind, where);
   if (
     kind !== "object" &&
     ["properties", "required", "additionalProperties"].some(
@@ -190,7 +226,9 @@ export function emitSchemaType(schema: OpenRpcSchema): string {
       ? JSON.stringify(schema.const)
       : Array.isArray(schema.enum)
         ? schema.enum.map((item) => JSON.stringify(item)).join(" | ")
-        : (kind as string);
+        : kind === "integer"
+          ? "number"
+          : (kind as string);
   if (Array.isArray(schema.type) && schema.type.length === 2) ts += " | null";
   return ts;
 }

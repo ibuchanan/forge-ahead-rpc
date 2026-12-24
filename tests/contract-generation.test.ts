@@ -75,6 +75,9 @@ test("every generated schema keyword survives public discovery", () => {
     enum: { type: "string", enum: ["ready", "done"] },
     minLength: { type: "string", minLength: 1 },
     maxLength: { type: "string", maxLength: 8 },
+    pattern: { type: "string", pattern: "^[a-z]+$", maxLength: 8 },
+    minimum: { type: "integer", minimum: 1 },
+    maximum: { type: ["number", "null"], maximum: 2.5 },
   };
   expect(Object.keys(cases).sort()).toEqual([...schemaKeywords].sort());
   for (const schema of Object.values(cases)) {
@@ -220,7 +223,7 @@ test("rejects unsupported schemas, references, positional params and collisions"
       /unresolved or external reference/,
     ],
     [
-      { ...doc, components: { schemas: { Label: { type: "number" } } } },
+      { ...doc, components: { schemas: { Label: { type: "date" } } } },
       /unsupported type/,
     ],
     [
