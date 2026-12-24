@@ -78,6 +78,22 @@ test("every generated schema keyword survives public discovery", () => {
     pattern: { type: "string", pattern: "^[a-z]+$", maxLength: 8 },
     minimum: { type: "integer", minimum: 1 },
     maximum: { type: ["number", "null"], maximum: 2.5 },
+    items: {
+      type: "array",
+      items: { $ref: "#/components/schemas/Label" },
+      maxItems: 4,
+    },
+    minItems: {
+      type: "array",
+      items: { type: "string" },
+      minItems: 1,
+      maxItems: 2,
+    },
+    maxItems: {
+      type: ["array", "null"],
+      items: { type: "boolean" },
+      maxItems: 0,
+    },
   };
   expect(Object.keys(cases).sort()).toEqual([...schemaKeywords].sort());
   for (const schema of Object.values(cases)) {

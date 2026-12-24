@@ -78,7 +78,7 @@ export function webDocument(
     }
     const result: OpenRpcSchema = {};
     for (const key of schemaKeywords) {
-      if (key === "$ref" || key === "properties") continue;
+      if (key === "$ref" || key === "properties" || key === "items") continue;
       if (key in schema) Object.assign(result, { [key]: schema[key] });
     }
     if (schema.properties)
@@ -88,6 +88,7 @@ export function webDocument(
           copySchema(value),
         ]),
       );
+    if (schema.items) result.items = copySchema(schema.items);
     return result;
   };
   const methods = document.methods

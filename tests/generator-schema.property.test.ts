@@ -65,8 +65,28 @@ const leaf: fc.Arbitrary<Json> = fc.oneof(
 const schema = fc.memo<Json>((depth) =>
   depth <= 1
     ? leaf
-    : fc.oneof({ depthSize: "small" }, leaf, objectSchema(depth)),
+    : fc.oneof(
+        { depthSize: "small" },
+        leaf,
+        objectSchema(depth),
+        arraySchema(depth),
+      ),
 );
+const itemLimits = fc.tuple(fc.nat(3), fc.nat(3), fc.boolean()).map(
+  ([a, b, withMin]): Json => ({
+    ...(withMin ? { minItems: Math.min(a, b) } : {}),
+    maxItems: Math.max(a, b),
+  }),
+);
+function arraySchema(depth: number): fc.Arbitrary<Json> {
+  return fc
+    .tuple(schema(depth - 1), itemLimits, fc.boolean())
+    .map(([items, l, nullable]) => ({
+      type: nullable ? ["array", "null"] : "array",
+      items,
+      ...l,
+    }));
+}
 function objectSchema(depth: number): fc.Arbitrary<Json> {
   return fc
     .uniqueArray(
@@ -103,13 +123,24 @@ function baseValueOf(
 ): fc.Arbitrary<unknown> {
   if ("const" in normalized) return fc.constant(normalized.const);
   if (normalized.enum) return fc.constantFrom(...normalized.enum);
-  if (kind === "string") return stringOf(normalized);
-  if (kind === "integer" || kind === "number")
-    return numberOf(normalized, kind);
-  if (kind === "boolean") return fc.boolean();
-  if (kind === "object") return objectOf(normalized);
-  return fc.constant(null);
+  return (valuesByKind[kind] ?? (() => fc.constant(null)))(normalized);
 }
+
+const valuesByKind: Record<
+  string,
+  (normalized: OpenRpcSchema) => fc.Arbitrary<unknown>
+> = {
+  string: (normalized) => stringOf(normalized),
+  integer: (normalized) => numberOf(normalized, "integer"),
+  number: (normalized) => numberOf(normalized, "number"),
+  boolean: () => fc.boolean(),
+  object: (normalized) => objectOf(normalized),
+  array: (normalized) =>
+    fc.array(instanceOf(normalized.items ?? {}), {
+      minLength: normalized.minItems ?? 0,
+      maxLength: normalized.maxItems ?? 0,
+    }),
+};
 
 function numberOf(
   normalized: OpenRpcSchema,
@@ -266,5 +297,28 @@ test("a pattern without maxLength is rejected whatever its other limits", () => 
         normalize({ type: "string", pattern: bracketPattern, ...rest }),
       ).toThrow("schema: pattern requires maxLength");
     }),
+  );
+});
+
+test("item limits out of order or without maxItems are rejected", () => {
+  fc.assert(
+    fc.property(
+      fc.nat(100),
+      fc.integer({ min: 1, max: 100 }),
+      (maxItems, gap) => {
+        const items = { type: "string" };
+        expect(() =>
+          normalize({
+            type: "array",
+            items,
+            minItems: maxItems + gap,
+            maxItems,
+          }),
+        ).toThrow("schema: minItems exceeds maxItems");
+        expect(() =>
+          normalize({ type: "array", items, minItems: maxItems }),
+        ).toThrow("schema: array requires maxItems");
+      },
+    ),
   );
 });

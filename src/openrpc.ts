@@ -12,6 +12,9 @@ export const schemaKeywords = [
   "pattern",
   "minimum",
   "maximum",
+  "items",
+  "minItems",
+  "maxItems",
 ] as const;
 
 export type OpenRpcSchema = {
@@ -27,6 +30,9 @@ export type OpenRpcSchema = {
   pattern?: string;
   minimum?: number;
   maximum?: number;
+  items?: OpenRpcSchema;
+  minItems?: number;
+  maxItems?: number;
 };
 
 /** Static JSON metadata; not a JSON Schema or executable error definition. */

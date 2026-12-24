@@ -32,9 +32,15 @@ function schemaKind(schema: Obj, where: string) {
     new Set(types).size !== types.length ||
     types.some(
       (type) =>
-        !["object", "string", "integer", "number", "boolean", "null"].includes(
-          type as string,
-        ),
+        ![
+          "object",
+          "array",
+          "string",
+          "integer",
+          "number",
+          "boolean",
+          "null",
+        ].includes(type as string),
     )
   )
     fail(where, "unsupported type");
@@ -92,13 +98,9 @@ function validatePattern(schema: Obj, where: string) {
   if (!("maxLength" in schema)) fail(where, "pattern requires maxLength");
 }
 
-function validateLimits(schema: Obj, kind: string, where: string) {
-  if (
-    kind !== "string" &&
-    ["minLength", "maxLength", "pattern"].some((key) => key in schema)
-  )
-    fail(where, "string limits require string type");
-  for (const key of ["minLength", "maxLength"])
+/** Optional nonnegative integer limits where the lower must not exceed the upper. */
+function validateCounts(schema: Obj, min: string, max: string, where: string) {
+  for (const key of [min, max])
     if (
       key in schema &&
       (typeof schema[key] !== "number" ||
@@ -107,11 +109,20 @@ function validateLimits(schema: Obj, kind: string, where: string) {
     )
       fail(where, `${key} must be nonnegative integer`);
   if (
-    typeof schema["minLength"] === "number" &&
-    typeof schema["maxLength"] === "number" &&
-    schema["minLength"] > schema["maxLength"]
+    typeof schema[min] === "number" &&
+    typeof schema[max] === "number" &&
+    schema[min] > schema[max]
   )
-    fail(where, "minLength exceeds maxLength");
+    fail(where, `${min} exceeds ${max}`);
+}
+
+function validateLimits(schema: Obj, kind: string, where: string) {
+  if (
+    kind !== "string" &&
+    ["minLength", "maxLength", "pattern"].some((key) => key in schema)
+  )
+    fail(where, "string limits require string type");
+  validateCounts(schema, "minLength", "maxLength", where);
   if ("pattern" in schema) validatePattern(schema, where);
 }
 
@@ -130,6 +141,21 @@ function validateBounds(schema: Obj, kind: string, where: string) {
     schema["minimum"] > schema["maximum"]
   )
     fail(where, "minimum exceeds maximum");
+}
+
+/** maxItems is required so every array, like the request body, has a declared bound. */
+function validateItems(schema: Obj, kind: string, where: string) {
+  if (
+    kind !== "array" &&
+    ["items", "minItems", "maxItems"].some((key) => key in schema)
+  )
+    fail(where, "array keywords require array type");
+  if (kind !== "array") return;
+  const items = schema["items"];
+  if (items === null || typeof items !== "object" || Array.isArray(items))
+    fail(where, "array requires one items schema");
+  if (!("maxItems" in schema)) fail(where, "array requires maxItems");
+  validateCounts(schema, "minItems", "maxItems", where);
 }
 
 function validateObject(
@@ -191,6 +217,7 @@ export function validateSchema(
   validateLiterals(schema, kind, types, where);
   validateLimits(schema, kind, where);
   validateBounds(schema, kind, where);
+  validateItems(schema, kind, where);
   if (
     kind !== "object" &&
     ["properties", "required", "additionalProperties"].some(
@@ -200,6 +227,11 @@ export function validateSchema(
     fail(where, "object keywords require object type");
   if (kind === "object")
     return validateObject(schema, types, where, refs, stack);
+  if (kind === "array")
+    return {
+      ...schema,
+      items: validateSchema(schema["items"], `${where}.items`, refs, stack),
+    } as OpenRpcSchema;
   return (
     schema["type"] === undefined ? { ...schema, type: kind } : { ...schema }
   ) as OpenRpcSchema;
@@ -222,13 +254,15 @@ export function emitSchemaType(schema: OpenRpcSchema): string {
     ? (schema.type.find((type) => type !== "null") ?? "null")
     : schema.type;
   let ts =
-    "const" in schema
-      ? JSON.stringify(schema.const)
-      : Array.isArray(schema.enum)
-        ? schema.enum.map((item) => JSON.stringify(item)).join(" | ")
-        : kind === "integer"
-          ? "number"
-          : (kind as string);
+    kind === "array" && schema.items
+      ? `Array<${emitSchemaType(schema.items)}>`
+      : "const" in schema
+        ? JSON.stringify(schema.const)
+        : Array.isArray(schema.enum)
+          ? schema.enum.map((item) => JSON.stringify(item)).join(" | ")
+          : kind === "integer"
+            ? "number"
+            : (kind as string);
   if (Array.isArray(schema.type) && schema.type.length === 2) ts += " | null";
   return ts;
 }
