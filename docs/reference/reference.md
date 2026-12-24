@@ -182,7 +182,11 @@ retention. This library does not implement persistence, retries, or sampling.
 Events use CloudEvents 1.0 fields `specversion`, generated UUID `id`,
 `source`, `type`, `time`, and `data`. The stable types are
 `com.forge-ahead.rpc.authentication`, `.authorization`, `.attempt`, and
-`.outcome`. Each request has a generated `data.correlationId`; data includes
+`.outcome`. The webtrigger creates one audit session per request, so every
+event from that request, from authentication through authorization, attempt,
+and outcome, shares one generated `data.correlationId`, and separate requests
+get separate IDs. A rejected request (401, 403, or 503) emits only its
+authentication event. Data includes
 trusted installation/environment, verified account ID when configured, a
 reviewed method name where applicable, and a safe `reason` category:
 `authenticated`, `invalid-credentials`, `not-admin`, `unavailable`,
@@ -213,7 +217,9 @@ directly. The `port` is the same `AuditPort` that `createWebtrigger` accepts.
 - **Capture:** the session copies the port, so later changes to it do not
   affect that session.
 - **Correlation:** every event from one session shares a generated
-  `data.correlationId`. Create one session per dispatch or invoke.
+  `data.correlationId`. Create one `createAuditSession` per call to get the
+  webtrigger's per-request guarantee; reusing a session across calls joins
+  their events under one ID.
 - **Events:** the session emits the same CloudEvent shape, acknowledgement
   timeout, and `onFailure` behavior as the webtrigger. It does not emit the
   authentication event, because the caller owns authentication.

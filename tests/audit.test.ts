@@ -361,3 +361,33 @@ test("critical writes await an acknowledged attempt and publish their outcome wi
     ),
   );
 });
+
+test("every audit event of one webtrigger request shares one correlation ID", async () => {
+  events.length = 0;
+  const webtrigger = createWebtrigger(options);
+  await webtrigger(request, trusted);
+  const first = events.splice(0);
+  await webtrigger(request, trusted);
+  const second = events.splice(0);
+  const phasesAndIds = (recorded: unknown[]) =>
+    recorded.map((event) => {
+      const { type, data } = event as AuditEventShape;
+      return [type.replace("com.forge-ahead.rpc.", ""), data.correlationId];
+    });
+  const [[, firstId]] = phasesAndIds(first) as [[string, string]];
+  const [[, secondId]] = phasesAndIds(second) as [[string, string]];
+  expect(phasesAndIds(first)).toEqual([
+    ["authentication", firstId],
+    ["authorization", firstId],
+    ["attempt", firstId],
+    ["outcome", firstId],
+  ]);
+  expect(phasesAndIds(second)).toEqual([
+    ["authentication", secondId],
+    ["authorization", secondId],
+    ["attempt", secondId],
+    ["outcome", secondId],
+  ]);
+  expect(firstId).not.toBe(secondId);
+});
+type AuditEventShape = { type: string; data: { correlationId: string } };

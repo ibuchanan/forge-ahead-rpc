@@ -1,4 +1,9 @@
-import { type AuditPort, assertAuditPort, auditSession } from "./audit";
+import {
+  type AuditPort,
+  type AuditReason,
+  assertAuditPort,
+  auditSession,
+} from "./audit";
 import { createWebDispatcher, type WebOptions } from "./web";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 import { validateWebtriggerRequest } from "./webtrigger-request";
@@ -31,10 +36,13 @@ export type WebtriggerOptions<Context, ForgeContext, Installation, Principal> =
     audit?: AuditPort<Installation, Principal>;
   };
 
+type AuditSession = ReturnType<typeof auditSession>;
 type Authenticated<Installation, Principal> = {
   ok: true;
   installation: Installation;
   principal: Principal;
+  /** The request's single session, shared by authentication and dispatch. */
+  audit: AuditSession | undefined;
 };
 type Rejected = { ok: false; status: number };
 const rejected = (status: number): Rejected => ({ ok: false, status });
@@ -64,6 +72,25 @@ export function createWebtrigger<
   )
     throw new Error("critical web methods require an audit publisher");
   if (auditPort) assertAuditPort(auditPort);
+  /**
+   * Open the request's one audit session and publish its authentication event
+   * best-effort. Returns `false` when a configured port cannot open a session.
+   */
+  const auditAuthentication = async (
+    installation: Installation,
+    principal: Principal | undefined,
+    reason: AuditReason,
+  ): Promise<AuditSession | undefined | false> => {
+    if (!auditPort) return undefined;
+    let audit: AuditSession;
+    try {
+      audit = auditSession(auditPort, installation, principal);
+    } catch {
+      return false;
+    }
+    await audit.emit("authentication", reason);
+    return audit;
+  };
   const authenticate = async (
     authorization: string | undefined,
     forgeContext: ForgeContext,
@@ -99,18 +126,16 @@ export function createWebtrigger<
     const outcome = authenticationOutcomes[auth.kind];
     const principal =
       auth.kind === "authenticated" ? auth.principal : undefined;
-    try {
-      if (auditPort)
-        await auditSession(auditPort, installation, principal).emit(
-          "authentication",
-          outcome.reason,
-        );
-    } catch {
-      // Authentication audit is best-effort; retain the decided HTTP status.
-    }
-    return auth.kind === "authenticated"
-      ? { ok: true, installation, principal: auth.principal }
-      : rejected(outcome.status);
+    // Authentication audit is best-effort; retain the decided HTTP status.
+    const audit = await auditAuthentication(
+      installation,
+      principal,
+      outcome.reason,
+    );
+    if (auth.kind !== "authenticated") return rejected(outcome.status);
+    // Without a session, a configured publisher could not audit dispatch.
+    if (audit === false) return rejected(503);
+    return { ok: true, installation, principal: auth.principal, audit };
   };
   return async (
     request: WebtriggerRequest,
@@ -126,11 +151,9 @@ export function createWebtrigger<
         forgeContext,
       );
       if (!authenticated.ok) return failure(authenticated.status);
-      const { installation, principal } = authenticated;
+      const { installation, principal, audit } = authenticated;
       const context = options.context(installation, principal);
       if (context == null) return failure(503);
-      const audit =
-        auditPort && auditSession(auditPort, installation, principal);
       return json(200, await web.dispatch(validated.body, context, audit));
     } catch {
       return failure(503);
