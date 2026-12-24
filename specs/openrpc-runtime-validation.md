@@ -1,5 +1,8 @@
 # **Architectural Blueprint: OpenRPC Runtime Validation for Atlassian Forge**
 
+<!-- markdownlint-disable MD013 MD060 -->
+<!-- cspell:words sandboxed transpiling apidevtools codegen prebuild predeploy -->
+
 **Technical Evaluation:** Spec-First JSON-RPC Validation Strategy Comparing Ajv Standalone and Zod in Sandboxed Forge Environments
 
 ## **1\. Executive Summary & Problem Context**
