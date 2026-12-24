@@ -18,6 +18,7 @@ import type {
   RpcError,
   RpcTransport,
 } from "forge-ahead-rpc/client";
+import type { createExecutor } from "forge-ahead-rpc";
 import { generateContract } from "forge-ahead-rpc/generator";
 import type { createRpcPeerFake } from "forge-ahead-rpc/testing";
 
@@ -49,15 +50,29 @@ const sharedErrorMember: [
 ] = [true, true, true];
 void sharedErrorMember;
 
-// Failure names: built-in names are a literal union in the public type, and
-// application names stay plain strings, so consumers can still assert on them.
-type FailureName = ExecutionFailure["name"];
+// Failure names: built-in names are a literal union, and application names
+// are exactly the error catalog's keys, inferred by createExecutor.
+type FailureName<
+  Catalog extends Record<string, { title: string; code: number }> = Record<
+    never,
+    never
+  >,
+> = Extract<
+  Awaited<ReturnType<ReturnType<typeof createExecutor<object, Catalog>>>>,
+  { error: unknown }
+>["error"]["name"];
+type AppCatalog = { "not-configured": { title: string; code: number } };
 const typedFailureNames: [
-  FailureName extends string ? true : false,
-  string extends FailureName ? true : false,
-  Extract<FailureName, "forbidden">,
-  Extract<FailureName, "invalid-params">,
-] = [true, true, "forbidden", "invalid-params"];
+  ExecutionFailure["name"] extends string ? true : false,
+  string extends ExecutionFailure["name"] ? false : true,
+  Extract<ExecutionFailure["name"], "forbidden">,
+  "not-configured" extends ExecutionFailure<"not-configured">["name"]
+    ? true
+    : false,
+  "not-configured" extends FailureName ? false : true,
+  "not-configured" extends FailureName<AppCatalog> ? true : false,
+  "unknown" extends FailureName<AppCatalog> ? false : true,
+] = [true, true, "forbidden", true, true, true, true];
 void typedFailureNames;
 
 const require = createRequire(import.meta.url);

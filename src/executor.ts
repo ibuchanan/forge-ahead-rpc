@@ -15,10 +15,10 @@ import { isPlainObject } from "./shapes";
 
 /**
  * A public failure name with optional handler-supplied JSON `data`.
- * The name is a built-in error name or an application name from the error catalog.
+ * The name is a built-in error name or one of the error catalog's application names.
  */
-export type ExecutionFailure = {
-  name: BuiltinErrorName | (string & {});
+export type ExecutionFailure<ApplicationName extends string = never> = {
+  name: BuiltinErrorName | ApplicationName;
   data?: unknown;
 };
 /** The executor's failure: a built-in name or an application name validated by the catalog. */
@@ -38,15 +38,25 @@ export type Options<Context> = {
   critical?: (method: string) => boolean;
 };
 
-/** Execute one catalog command without JSON-RPC framing. */
-export function createExecutor<Context>(
-  options: Options<Context>,
+/** Execute one catalog command without JSON-RPC framing; failure names are typed by the catalog's keys. */
+export function createExecutor<
+  Context,
+  Catalog extends Record<string, CatalogProblemDefinition> = Record<
+    never,
+    never
+  >,
+>(
+  options: Options<Context> & { errorCatalog?: Catalog },
 ): (
   method: string,
   params: unknown,
   context: Context,
-) => Promise<Result<unknown, ExecutionFailure>> {
-  return executor(options, resolveErrors(options.errorCatalog)).execute;
+) => Promise<
+  Result<unknown, ExecutionFailure<Extract<keyof Catalog, string>>>
+> {
+  // Validated names come only from `reportable`: built-in names or this catalog's keys.
+  return executor(options, resolveErrors(options.errorCatalog))
+    .execute as unknown as ReturnType<typeof createExecutor<Context, Catalog>>;
 }
 
 /** Accept only a catalog name, optionally with plain JSON data; never copy anything else. */

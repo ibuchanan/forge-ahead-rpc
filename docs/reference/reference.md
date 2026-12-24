@@ -33,11 +33,12 @@ differs, with a message that names each file and ends `run generate`. Any other
 
 `createExecutor(options)` returns `execute(method, params, trustedContext)`,
 a promise of `@forge-ahead/errors` `Result` whose failure is an
-`ExecutionFailure`, `{ name, data? }`. Its `name` type lists the built-in
-error names (`parse-error`, `invalid-request`, `method-not-found`,
-`invalid-params`, `internal-error`, `command-failed`, `forbidden`) as literals
-and accepts any application name from the error catalog as a string.
-The caller supplies trusted
+`ExecutionFailure<Name>`, `{ name, data? }`. Its `name` is one of the
+built-in error names (`parse-error`, `invalid-request`, `method-not-found`,
+`invalid-params`, `internal-error`, `command-failed`, `forbidden`) or one of
+the `errorCatalog` keys, which `createExecutor` infers as `Name`. Without a
+catalog, `ExecutionFailure` has only the built-in names; a catalog typed as
+`Record<string, …>` admits any string. The caller supplies trusted
 context separately from untrusted params; request fields never become context.
 `options` holds `handlers`, `inputValidators`, and `outputValidators`, all
 keyed by wire method name. A method requires all three entries to be routable.

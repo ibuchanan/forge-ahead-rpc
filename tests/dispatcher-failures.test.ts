@@ -470,16 +470,14 @@ test("catalog-only mapping rejects reserved handler names and unknown failures",
   };
   const execute = createExecutor(options);
   const app = createDispatcher(options);
-  for (const [name, expected] of [
-    ["not-configured", failure(-32002, "Not configured", 1)],
-    ["invalid-params", failure(-32602, "Bad arguments", 1)],
-    ["parse-error", failure(-32000, "Command failed", 1)],
-    ["unknown", failure(-32000, "Command failed", 1)],
+  for (const [name, reported, expected] of [
+    ["not-configured", "not-configured", failure(-32002, "Not configured", 1)],
+    ["invalid-params", "invalid-params", failure(-32602, "Bad arguments", 1)],
+    ["parse-error", "command-failed", failure(-32000, "Command failed", 1)],
+    ["unknown", "command-failed", failure(-32000, "Command failed", 1)],
   ] as const) {
     const outcome = await execute("preview", { reason: name }, {});
-    expect(outcome._unsafeUnwrapErr()).toEqual({
-      name: expected.error.code === -32000 ? "command-failed" : name,
-    });
+    expect(outcome._unsafeUnwrapErr()).toEqual({ name: reported });
     expect(
       await app(
         { jsonrpc: "2.0", id: 1, method: "preview", params: { reason: name } },
