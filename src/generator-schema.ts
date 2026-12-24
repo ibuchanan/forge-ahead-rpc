@@ -194,6 +194,24 @@ function validateObject(
   return { ...schema, properties: props } as OpenRpcSchema;
 }
 
+/** oneOf stands alone so its type is exactly the union of its members. */
+function validateUnion(
+  schema: Obj,
+  where: string,
+  refs: Map<string, Obj>,
+  stack: string[],
+): OpenRpcSchema {
+  if (Object.keys(schema).length !== 1)
+    fail(where, "oneOf cannot have siblings");
+  const members = list(schema["oneOf"], where);
+  if (members.length < 2) fail(where, "oneOf requires at least two members");
+  return {
+    oneOf: members.map((member, index) =>
+      validateSchema(member, `${where}.oneOf[${index}]`, refs, stack),
+    ),
+  };
+}
+
 /** Validate and normalize a schema without emitting TypeScript. */
 export function validateSchema(
   value: unknown,
@@ -213,6 +231,7 @@ export function validateSchema(
     if (stack.includes(ref)) fail(where, `circular reference ${ref}`);
     return validateSchema(refs.get(ref), ref, refs, [...stack, ref]);
   }
+  if ("oneOf" in schema) return validateUnion(schema, where, refs, stack);
   const { kind, types } = schemaKind(schema, where);
   validateLiterals(schema, kind, types, where);
   validateLimits(schema, kind, where);
@@ -239,6 +258,7 @@ export function validateSchema(
 
 /** Emit TypeScript from a previously validated, normalized schema. */
 export function emitSchemaType(schema: OpenRpcSchema): string {
+  if (schema.oneOf) return schema.oneOf.map(emitSchemaType).join(" | ");
   if (schema.type === "object") {
     const properties = schema.properties ?? {};
     return Object.keys(properties).length === 0

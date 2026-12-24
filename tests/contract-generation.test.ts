@@ -94,6 +94,9 @@ test("every generated schema keyword survives public discovery", () => {
       items: { type: "boolean" },
       maxItems: 0,
     },
+    oneOf: {
+      oneOf: [{ $ref: "#/components/schemas/Label" }, { type: "null" }],
+    },
   };
   expect(Object.keys(cases).sort()).toEqual([...schemaKeywords].sort());
   for (const schema of Object.values(cases)) {

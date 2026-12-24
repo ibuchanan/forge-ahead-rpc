@@ -70,8 +70,26 @@ const schema = fc.memo<Json>((depth) =>
         leaf,
         objectSchema(depth),
         arraySchema(depth),
+        unionSchema(depth),
       ),
 );
+/** Members discriminated by a unique const tag, so a value matches exactly one. */
+function unionSchema(depth: number): fc.Arbitrary<Json> {
+  return fc
+    .uniqueArray(fc.string({ maxLength: 3 }), { minLength: 2, maxLength: 3 })
+    .chain((tags) =>
+      fc.tuple(...tags.map(() => objectSchema(depth))).map((members) => ({
+        oneOf: members.map((member, index) => ({
+          ...member,
+          properties: {
+            ...(member["properties"] as Json),
+            "#kind": { const: tags[index] },
+          },
+          required: [...((member["required"] as string[]) ?? []), "#kind"],
+        })),
+      })),
+    );
+}
 const itemLimits = fc.tuple(fc.nat(3), fc.nat(3), fc.boolean()).map(
   ([a, b, withMin]): Json => ({
     ...(withMin ? { minItems: Math.min(a, b) } : {}),
@@ -107,6 +125,7 @@ const authored = schema(3);
 
 /** A JSON value that satisfies a normalized (reference-free) schema. */
 function instanceOf(normalized: OpenRpcSchema): fc.Arbitrary<unknown> {
+  if (normalized.oneOf) return fc.oneof(...normalized.oneOf.map(instanceOf));
   const types = Array.isArray(normalized.type)
     ? normalized.type
     : [normalized.type];
@@ -224,7 +243,7 @@ test("an unsupported keyword anywhere is rejected with the location of the offen
   const keyword = fc.constantFrom(
     "exclusiveMinimum",
     "format",
-    "oneOf",
+    "anyOf",
     "default",
     "title",
   );

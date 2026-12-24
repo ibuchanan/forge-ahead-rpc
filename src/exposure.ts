@@ -54,6 +54,14 @@ export function reviewedPolicy(method: {
   return web === true && execution && audit ? { execution, audit } : undefined;
 }
 
+/** Keywords whose values contain schemas, copied recursively to follow $refs. */
+const nestedKeywords = new Set<string>([
+  "$ref",
+  "properties",
+  "items",
+  "oneOf",
+]);
+
 /** Project selected methods and transitively referenced schemas; strip private metadata. */
 export function webDocument(
   document: OpenRpcDocument,
@@ -78,7 +86,7 @@ export function webDocument(
     }
     const result: OpenRpcSchema = {};
     for (const key of schemaKeywords) {
-      if (key === "$ref" || key === "properties" || key === "items") continue;
+      if (nestedKeywords.has(key)) continue;
       if (key in schema) Object.assign(result, { [key]: schema[key] });
     }
     if (schema.properties)
@@ -89,6 +97,7 @@ export function webDocument(
         ]),
       );
     if (schema.items) result.items = copySchema(schema.items);
+    if (schema.oneOf) result.oneOf = schema.oneOf.map(copySchema);
     return result;
   };
   const methods = document.methods
