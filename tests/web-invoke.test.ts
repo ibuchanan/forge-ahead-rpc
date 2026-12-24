@@ -377,6 +377,32 @@ test("a throwing audit port fails a critical attempt closed but cannot undo an o
   expect(writes).toBe(1);
 });
 
+const unpublishable = {
+  throws: () => {
+    throw new Error("private audit failure");
+  },
+  rejects: async () => Promise.reject(new Error("private audit failure")),
+  "is not acknowledged": async () => false,
+} as const;
+const failingAt = (phase: string, fail: () => Promise<boolean>) => ({
+  emit: (event: string) => (event === phase ? fail() : Promise.resolve(true)),
+});
+
+for (const [how, fail] of Object.entries(unpublishable))
+  test(`an authorization audit that ${how} lets the invoke decision stand`, async () => {
+    const audit = failingAt("authorization", fail);
+    const read = await web().invoke("note.read", {}, {}, audit);
+    expect(read.isOk() && read.value).toBe("hello");
+    expect(
+      await failure(
+        web({ authorize: () => false }).invoke("note.read", {}, {}, audit),
+      ),
+    ).toEqual(forbidden);
+    expect(await failure(web().invoke("note.purge", {}, {}, audit))).toEqual(
+      notFound,
+    );
+  });
+
 test("discovery stays a dispatch concern and fails safely when selection throws", async () => {
   const discover = {
     jsonrpc: "2.0",

@@ -274,6 +274,28 @@ test("opted-in discovery denials are forbidden and audited, even before params c
     }
 });
 
+for (const [how, fail] of Object.entries({
+  throws: () => {
+    throw new Error("private audit failure");
+  },
+  rejects: async () => Promise.reject(new Error("private audit failure")),
+  "is not acknowledged": async () => false,
+}))
+  test(`an authorization audit that ${how} lets the discovery decision stand`, async () => {
+    const audit = { emit: fail };
+    const allowed = await web({ authorizeDiscovery: true }).dispatch(
+      discover(),
+      {},
+      audit,
+    );
+    expect(methodsOf(allowed)).toEqual(["note.write", "note.read"]);
+    const denied = await web({
+      authorizeDiscovery: true,
+      authorize: async () => false,
+    }).dispatch(discover(), {}, audit);
+    expect(denied).toEqual({ jsonrpc: "2.0", id: 1, error: forbidden });
+  });
+
 test("opted-in, authorized discovery still rejects params", async () => {
   const response = await web({ authorizeDiscovery: true }).dispatch(
     discover({ unexpected: 1 }),

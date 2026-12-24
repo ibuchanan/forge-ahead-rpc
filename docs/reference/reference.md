@@ -93,6 +93,12 @@ only; they do not provide idempotency or replay protection.
   call fails with `-32001 Not permitted` and is audited as `unavailable`, so
   operators can tell a failed lookup from a policy decision. The exception
   content is never returned or audited.
+- **Unpublished authorization audit:** if the `authorization` event cannot be
+  published (`emit` throws, rejects, or resolves anything but `true`), the
+  decision stands. An allowed call continues and a denied call still fails
+  with `-32001 Not permitted`. The same rule applies to `invoke`, `dispatch`,
+  and authorized discovery. Only a reviewed-critical method's attempt event
+  gates execution.
 
 #### Authorizing discovery
 
@@ -103,7 +109,9 @@ Discovery makes no product call as the user, so `"asApp"` is passed and
 `canActAsUser` is not consulted.
 
 - **Audit:** one `authorization` event for `rpc.discover` with `allowed`,
-  `denied`, or `unavailable`. Discovery emits no `attempt` or `outcome` event.
+  `denied`, or `unavailable`, through the same authorization step as
+  `invoke`. Discovery emits no `attempt` or `outcome` event. An unpublished
+  event does not change the decision.
 - **Denials and failures:** fail with `-32001 Not permitted`, including when
   no `authorize` is supplied. Authorization runs before the params check, so a
   denied caller never sees `-32602 Invalid params`.
@@ -138,7 +146,9 @@ builds the trusted handler context from those values only. For an audit
 session outside the webtrigger, use `createAuditSession` (see
 [Audit sessions outside the webtrigger](#audit-sessions-outside-the-webtrigger))
 or any `DispatchAudit` whose `emit` resolves `true` only on acknowledged
-delivery.
+delivery. Dispatch treats a missing `audit`, a throw, a rejection, and any
+result other than `true` as unpublished. Only the critical attempt fails
+closed on that; authorization and outcome events are best-effort.
 
 ### Published discovery view
 

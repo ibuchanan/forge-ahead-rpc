@@ -41,6 +41,30 @@ export type AuditPort<Installation, Principal> = {
   timeoutMs: number;
 };
 
+/** The per-call audit session that dispatch emits through; `true` only on acknowledged publication. */
+export type DispatchAudit = {
+  emit: (
+    phase: AuditPhase,
+    reason: AuditReason,
+    method?: string,
+  ) => Promise<boolean>;
+};
+
+/**
+ * Normalize one call's audit once: an absent session, a throw, a rejection, or any
+ * non-`true` value becomes `false`, so each emission point applies its own rule to a boolean.
+ */
+export function auditEmitter(audit?: DispatchAudit): DispatchAudit["emit"] {
+  return async (phase, reason, method) => {
+    if (!audit) return false;
+    try {
+      return (await audit.emit(phase, reason, method)) === true;
+    } catch {
+      return false;
+    }
+  };
+}
+
 /** Reject an operator-supplied port that could not publish or report failures. */
 export function assertAuditPort<Installation, Principal>(
   port: AuditPort<Installation, Principal>,
@@ -80,13 +104,7 @@ export function createAuditSession<Installation, Principal>(
   port: AuditPort<Installation, Principal>,
   installation: Installation,
   principal?: Principal,
-): {
-  emit: (
-    phase: AuditPhase,
-    reason: AuditReason,
-    method?: string,
-  ) => Promise<boolean>;
-} {
+): DispatchAudit {
   assertAuditPort(port);
   return auditSession({ ...port }, installation, principal);
 }
@@ -95,7 +113,7 @@ export function auditSession<Installation, Principal>(
   port: AuditPort<Installation, Principal>,
   installation: Installation,
   principal?: Principal,
-) {
+): DispatchAudit {
   const identity = port.identity(installation);
   const correlationId = randomUUID();
   return {

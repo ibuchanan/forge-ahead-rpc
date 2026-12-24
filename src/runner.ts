@@ -1,19 +1,11 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
-import type { AuditPhase, AuditReason } from "./audit";
+import type { DispatchAudit } from "./audit";
 import { requiredError } from "./errors";
 import type { ExecutionFailure } from "./executor";
 import type { ErrorMember } from "./shapes";
 
-export type DispatchAudit = {
-  emit: (
-    phase: AuditPhase,
-    reason: AuditReason,
-    method?: string,
-  ) => Promise<boolean>;
-};
-
 /**
- * Run one Command: critical attempt-audit gate, execution, then best-effort outcome audit.
+ * Run one Command through a normalized emitter (see `auditEmitter`): critical attempt-audit gate, execution, then best-effort outcome audit.
  * Any thrown error becomes the catalog internal error; nothing from it is copied.
  */
 export function commandRunner<Context>(
@@ -29,14 +21,11 @@ export function commandRunner<Context>(
     method: string,
     params: unknown,
     context: Context,
-    audit?: DispatchAudit,
+    emit: DispatchAudit["emit"],
   ): Promise<Result<unknown, ErrorMember>> => {
     let outcome: Result<unknown, ErrorMember>;
     try {
-      if (
-        critical(method) &&
-        !(audit && (await audit.emit("attempt", "started", method)))
-      )
+      if (critical(method) && !(await emit("attempt", "started", method)))
         outcome = err(requiredError(errors, "internal-error"));
       else {
         const executed = await execute(method, params, context);
@@ -52,15 +41,8 @@ export function commandRunner<Context>(
     } catch {
       outcome = err(requiredError(errors, "internal-error"));
     }
-    try {
-      await audit?.emit(
-        "outcome",
-        outcome.isOk() ? "succeeded" : "failed",
-        method,
-      );
-    } catch {
-      /* An outcome publication failure cannot change the result. */
-    }
+    // Best-effort: an unpublished outcome cannot change the result.
+    await emit("outcome", outcome.isOk() ? "succeeded" : "failed", method);
     return outcome;
   };
 }

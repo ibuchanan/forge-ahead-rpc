@@ -3,10 +3,11 @@ import {
   type AuditReason,
   assertAuditPort,
   auditSession,
+  type DispatchAudit,
 } from "./audit";
 import { createWebDispatcher, type WebOptions } from "./web";
-import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 import { validateWebtriggerRequest } from "./webtrigger-request";
+import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
 export type { WebtriggerRequest, WebtriggerResponse };
 
@@ -36,13 +37,12 @@ export type WebtriggerOptions<Context, ForgeContext, Installation, Principal> =
     audit?: AuditPort<Installation, Principal>;
   };
 
-type AuditSession = ReturnType<typeof auditSession>;
 type Authenticated<Installation, Principal> = {
   ok: true;
   installation: Installation;
   principal: Principal;
   /** The request's single session, shared by authentication and dispatch. */
-  audit: AuditSession | undefined;
+  audit: DispatchAudit | undefined;
 };
 type Rejected = { ok: false; status: number };
 const rejected = (status: number): Rejected => ({ ok: false, status });
@@ -80,9 +80,9 @@ export function createWebtrigger<
     installation: Installation,
     principal: Principal | undefined,
     reason: AuditReason,
-  ): Promise<AuditSession | undefined | false> => {
+  ): Promise<DispatchAudit | undefined | false> => {
     if (!auditPort) return undefined;
-    let audit: AuditSession;
+    let audit: DispatchAudit;
     try {
       audit = auditSession(auditPort, installation, principal);
     } catch {

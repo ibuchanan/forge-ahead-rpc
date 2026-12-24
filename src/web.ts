@@ -1,8 +1,8 @@
-import { respond, type Response, validateEnvelope } from "./envelope";
-import { validateErrorMetadata } from "./error-metadata";
 import { err, ok, type Result } from "@forge-ahead/errors";
+import { auditEmitter, type DispatchAudit } from "./audit";
+import { type Response, respond, validateEnvelope } from "./envelope";
+import { validateErrorMetadata } from "./error-metadata";
 import { requiredError, resolveErrors } from "./errors";
-import type { ErrorMember } from "./shapes";
 import { executor, type Options } from "./executor";
 import {
   type Mode,
@@ -11,7 +11,8 @@ import {
   webDocument,
 } from "./exposure";
 import type { OpenRpcDocument } from "./openrpc";
-import { commandRunner, type DispatchAudit } from "./runner";
+import { commandRunner } from "./runner";
+import type { ErrorMember } from "./shapes";
 
 /** Criticality comes only from the reviewed policy, so the core `critical` callback is not accepted. */
 export type WebOptions<Context> = Omit<Options<Context>, "critical"> & {
@@ -142,36 +143,58 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     const definition = requiredError(errors, name);
     return err(message ? { ...definition, message } : definition);
   };
+  /**
+   * Authorize one call and publish its authorization event.
+   * The event is best-effort: an unpublished audit never changes the decision.
+   */
+  const authorized = async (
+    method: string,
+    mode: Mode | undefined,
+    context: Context,
+    emit: DispatchAudit["emit"],
+  ): Promise<boolean> => {
+    const decision = !mode
+      ? "denied"
+      : await decide(async () => {
+          if ((await options.authorize?.(method, mode, context)) !== true)
+            return false;
+          return (
+            mode !== "asUser" ||
+            (await options.canActAsUser?.(context)) === true
+          );
+        });
+    await emit("authorization", decision, method);
+    return decision === "allowed";
+  };
   /** Run one web Command through selection, authorization, validation, and audit. */
-  const invoke = async (
+  const invokeWith = async (
+    method: string,
+    params: unknown,
+    context: Context,
+    emit: DispatchAudit["emit"],
+  ): Promise<Result<unknown, ErrorMember>> => {
+    try {
+      if (!selected(context).has(method)) {
+        await emit("authorization", "unknown");
+        return failure("method-not-found");
+      }
+      if (
+        !(await authorized(method, reviewed[method]?.execution, context, emit))
+      )
+        return failure("forbidden", "Not permitted");
+    } catch {
+      // A throwing selection callback fails closed without leaking content.
+      return failure("internal-error");
+    }
+    return run(method, params, context, emit);
+  };
+  const invoke = (
     method: string,
     params: unknown,
     context: Context,
     audit?: DispatchAudit,
-  ): Promise<Result<unknown, ErrorMember>> => {
-    try {
-      if (!selected(context).has(method)) {
-        await audit?.emit("authorization", "unknown");
-        return failure("method-not-found");
-      }
-      const mode = reviewed[method]?.execution;
-      const decision = !mode
-        ? "denied"
-        : await decide(async () => {
-            if ((await options.authorize?.(method, mode, context)) !== true)
-              return false;
-            return (
-              mode !== "asUser" ||
-              (await options.canActAsUser?.(context)) === true
-            );
-          });
-      await audit?.emit("authorization", decision, method);
-      if (decision !== "allowed") return failure("forbidden", "Not permitted");
-    } catch {
-      return failure("internal-error");
-    }
-    return run(method, params, context, audit);
-  };
+  ): Promise<Result<unknown, ErrorMember>> =>
+    invokeWith(method, params, context, auditEmitter(audit));
   const dispatch = async (
     request: unknown,
     context: Context,
@@ -180,20 +203,14 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     const validated = validateEnvelope(request, errors);
     if ("response" in validated) return validated.response;
     const { method, params, id } = validated.request;
+    const emit = auditEmitter(audit);
     if (method === "rpc.discover") {
-      if (options.authorizeDiscovery === true) {
-        const decision = await decide(
-          async () =>
-            (await options.authorize?.(method, "asApp", context)) === true,
-        );
-        try {
-          await audit?.emit("authorization", decision, method);
-        } catch {
-          /* The decision stands even if its audit cannot be published. */
-        }
-        if (decision !== "allowed")
-          return respond(id, failure("forbidden", "Not permitted"));
-      }
+      // Discovery makes no product call as the user, so it is authorized asApp.
+      if (
+        options.authorizeDiscovery === true &&
+        !(await authorized(method, "asApp", context, emit))
+      )
+        return respond(id, failure("forbidden", "Not permitted"));
       if (Object.keys(params).length !== 0)
         return respond(id, failure("invalid-params"));
       try {
@@ -203,7 +220,7 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
         return respond(id, failure("internal-error"));
       }
     }
-    return respond(id, await invoke(method, params, context, audit));
+    return respond(id, await invokeWith(method, params, context, emit));
   };
   return { publicDocument, dispatch, invoke };
 }

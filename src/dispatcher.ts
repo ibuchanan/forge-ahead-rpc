@@ -1,9 +1,8 @@
-import { respond, type Response, validateEnvelope } from "./envelope";
+import { auditEmitter, type DispatchAudit } from "./audit";
+import { type Response, respond, validateEnvelope } from "./envelope";
 import { resolveErrors } from "./errors";
 import { executor, type Options } from "./executor";
-import { commandRunner, type DispatchAudit } from "./runner";
-
-export type { DispatchAudit } from "./runner";
+import { commandRunner } from "./runner";
 
 /** In-memory single-call JSON-RPC 2.0 subset. Context is supplied by the caller, never the request. */
 export function createDispatcher<Context>(
@@ -25,6 +24,6 @@ export function createDispatcher<Context>(
     const validated = validateEnvelope(request, errors);
     if ("response" in validated) return validated.response;
     const { method, params, id } = validated.request;
-    return respond(id, await run(method, params, context, audit));
+    return respond(id, await run(method, params, context, auditEmitter(audit)));
   };
 }
