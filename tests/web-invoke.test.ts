@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { ok } from "@forge-ahead/errors";
+import { err, ok } from "@forge-ahead/errors";
 import { createWebDispatcher } from "../src/index";
 
 const document = {
@@ -344,4 +344,28 @@ test("discovery stays a dispatch concern and fails safely when selection throws"
   expect(await web().dispatch(discover, {})).toMatchObject({
     result: { methods: [{ name: "note.write" }, { name: "note.read" }] },
   });
+});
+
+test("invoke and dispatch carry handler failure data", async () => {
+  const data = { remediation: "Reconnect the export target" };
+  const dispatcher = web({
+    errorCatalog: {
+      "export-blocked": { title: "Export blocked", code: -32003 },
+    },
+    handlers: {
+      "note.write": async () => err({ name: "export-blocked", data }),
+      "note.read": async () => ok("hello"),
+      "note.purge": async () => ok(true),
+    },
+  });
+  const expected = { code: -32003, message: "Export blocked", data };
+  expect(
+    await failure(dispatcher.invoke("note.write", { text: "x" }, {})),
+  ).toEqual(expected);
+  expect(
+    await dispatcher.dispatch(
+      { jsonrpc: "2.0", id: 4, method: "note.write", params: { text: "x" } },
+      {},
+    ),
+  ).toEqual({ jsonrpc: "2.0", id: 4, error: expected });
 });

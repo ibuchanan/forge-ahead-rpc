@@ -33,6 +33,16 @@ Unmapped failures never expose handler details. Handler exceptions and invalid
 successful output become `internal-error`; rejected input becomes
 `invalid-params`.
 
+A handler fails with `err(name)` or `err({ name, data })`. The second form adds
+explicit public JSON `data` to the JSON-RPC error (and to `invoke` failures),
+for example remediation guidance. `data` must be a plain JSON value, checked
+like declared error metadata: null, booleans, strings, finite numbers, arrays,
+and plain objects, with no cycles, functions, class instances, or `undefined`.
+Invalid `data` fails the call as `internal-error` without `data`. Reserved
+names, unregistered names, and thrown exceptions never produce `data`; the
+library never copies exception or request content. `createExecutor` reports
+only the failure name, so `data` appears only on framed and `invoke` failures.
+
 `createDispatcher(options)` returns `dispatch(request, trustedContext)`, a
 promise of one JSON-RPC response. `request` may be a parsed value or a JSON
 string. It supports a **single-call subset of JSON-RPC 2.0**, not full
@@ -73,7 +83,7 @@ only; they do not provide idempotency or replay protection.
 Forge resolver, Rovo action, or Automation action. It returns a
 `Result` instead of a JSON-RPC envelope: success holds the validated result,
 and failure holds only the public `{ code, message }` that `dispatch` would
-frame. `dispatch` validates the envelope, answers `rpc.discover`, and frames
+frame, plus any valid handler `data`. `dispatch` validates the envelope, answers `rpc.discover`, and frames
 the `invoke` outcome, so both apply the same selection, `authorize`,
 `canActAsUser` check for `asUser`, validation, and audit events.
 

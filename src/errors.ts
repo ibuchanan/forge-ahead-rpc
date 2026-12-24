@@ -23,7 +23,7 @@ export const handlerReserved = new Set<string>([
 ]);
 const validTitle = (title: unknown): title is string =>
   typeof title === "string" && /^[\x20-\x7e]{1,120}$/.test(title);
-export type PublicError = { code: number; message: string };
+export type PublicError = { code: number; message: string; data?: unknown };
 
 /** Look up a built-in mapping that `resolveErrors` always provides. */
 export function requiredError(

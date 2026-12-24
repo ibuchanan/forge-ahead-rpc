@@ -447,3 +447,86 @@ test("invalid output after a write reports internal failure without repeating th
   );
   expect(writes).toEqual(["invalid-output"]);
 });
+
+const dataApp = (data: () => unknown) =>
+  createDispatcher({
+    handlers: {
+      export: async ({ name }: { name: string }) => err({ name, data: data() }),
+    },
+    inputValidators: { export: () => true },
+    outputValidators: { export: () => true },
+    errorCatalog: {
+      "export-blocked": { title: "Export blocked", code: -32003 },
+    },
+  });
+const exportCall = (name: string) => ({
+  jsonrpc: "2.0",
+  id: 3,
+  method: "export",
+  params: { name },
+});
+
+test("a handler failure can carry explicit JSON data", async () => {
+  const data = { remediation: "Reconnect", steps: [1, 2.5, true, null] };
+  expect(await dataApp(() => data)(exportCall("export-blocked"), {})).toEqual({
+    jsonrpc: "2.0",
+    id: 3,
+    error: { code: -32003, message: "Export blocked", data },
+  });
+});
+
+test.each([
+  [
+    "a cyclic value",
+    () => {
+      const cycle: Record<string, unknown> = {};
+      cycle["self"] = cycle;
+      return cycle;
+    },
+  ],
+  ["a function", () => ({ retry: () => "secret" })],
+  ["NaN", () => Number.NaN],
+  ["an infinite number", () => [Number.POSITIVE_INFINITY]],
+  ["a class instance", () => new Date(0)],
+  ["undefined", () => undefined],
+])(
+  "handler data that is %s fails as an internal error without data",
+  async (_label, data) => {
+    expect(await dataApp(data)(exportCall("export-blocked"), {})).toEqual(
+      failure(-32603, "Internal error", 3),
+    );
+  },
+);
+
+test("reserved names, unknown names, and exceptions never produce data", async () => {
+  const data = { remediation: "private" };
+  for (const name of [
+    "parse-error",
+    "invalid-request",
+    "method-not-found",
+    "unknown",
+  ])
+    expect(await dataApp(() => data)(exportCall(name), {})).toEqual(
+      failure(-32000, "Command failed", 3),
+    );
+  const thrown = dataApp(() => {
+    throw new JSONRPCErrorException("private", -32003, data);
+  });
+  expect(await thrown(exportCall("export-blocked"), {})).toEqual(
+    failure(-32603, "Internal error", 3),
+  );
+});
+
+test("createExecutor reports only the public name of a failure with data", async () => {
+  const execute = createExecutor({
+    handlers: { export: async () => err({ name: "export-blocked", data: 1 }) },
+    inputValidators: { export: () => true },
+    outputValidators: { export: () => true },
+    errorCatalog: {
+      "export-blocked": { title: "Export blocked", code: -32003 },
+    },
+  });
+  expect((await execute("export", {}, {}))._unsafeUnwrapErr()).toBe(
+    "export-blocked",
+  );
+});

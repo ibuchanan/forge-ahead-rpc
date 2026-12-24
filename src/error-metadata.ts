@@ -40,7 +40,8 @@ export function validateErrorMetadata(method: {
   }
 }
 
-function isJsonValue(value: unknown, ancestors: Set<object>): boolean {
+/** Plain JSON only: no cycles, functions, class instances, or non-finite numbers. */
+export function isJsonValue(value: unknown, ancestors: Set<object>): boolean {
   if (value === null || typeof value === "string" || typeof value === "boolean")
     return true;
   if (typeof value === "number") return Number.isFinite(value);

@@ -169,7 +169,12 @@ export function createWebDispatcher<Context>(
         const executed = await execute(method, params, context);
         outcome = executed.isOk()
           ? ok(executed.value)
-          : err(requiredError(errors, executed.error));
+          : err({
+              ...requiredError(errors, executed.error.name),
+              ...(Object.hasOwn(executed.error, "data") && {
+                data: executed.error.data,
+              }),
+            });
       }
     } catch {
       outcome = failure("internal-error");

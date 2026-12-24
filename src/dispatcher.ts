@@ -50,12 +50,13 @@ function validatedDispatcher<Context>(
     audit: DispatchAudit | undefined;
   }>({ errorListener: () => {} });
   const catalogErrors = new WeakSet<JSONRPCErrorException>();
-  const error = (name: string) => {
+  const error = (name: string, data?: unknown) => {
     const definition =
       errors.get(name) ?? requiredError(errors, "command-failed");
     const exception = new JSONRPCErrorException(
       definition.message,
       definition.code,
+      data,
     );
     catalogErrors.add(exception);
     return exception;
@@ -71,7 +72,7 @@ function validatedDispatcher<Context>(
   for (const method of Object.keys(options.handlers)) {
     server.addMethod(method, async (params, { context }) => {
       const outcome = await execute(method, params, context);
-      if (outcome.isErr()) throw error(outcome.error);
+      if (outcome.isErr()) throw error(outcome.error.name, outcome.error.data);
       return outcome.value;
     });
   }
