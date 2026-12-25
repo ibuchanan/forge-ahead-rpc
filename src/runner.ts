@@ -1,7 +1,7 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
 import type { DispatchAudit } from "./audit";
 import type { ResolvedErrors } from "./errors";
-import type { ValidatedFailure } from "./executor";
+import type { ExecutionFailure } from "./executor";
 import type { ErrorMember } from "./shapes";
 
 /**
@@ -13,7 +13,7 @@ export function commandRunner<Context>(
     method: string,
     params: unknown,
     context: Context,
-  ) => Promise<Result<unknown, ValidatedFailure>>,
+  ) => Promise<Result<unknown, ExecutionFailure<string>>>,
   errors: ResolvedErrors,
   critical: (method: string) => boolean,
 ) {

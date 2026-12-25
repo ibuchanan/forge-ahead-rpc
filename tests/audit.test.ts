@@ -316,7 +316,7 @@ test("webtrigger preserves safe responses and one audit outcome for handler succ
               id: 7,
               error:
                 scenario === "failure"
-                  ? { code: -32001, message: "Forbidden" }
+                  ? { code: -32001, message: "Not permitted" }
                   : { code: -32603, message: "Internal error" },
             },
       ),

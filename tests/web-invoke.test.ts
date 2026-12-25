@@ -143,6 +143,23 @@ test("denied Commands fail as forbidden before validation", async () => {
     ).toEqual(forbidden);
 });
 
+test("an app catalog's forbidden title reaches web denials", async () => {
+  const dispatcher = web({
+    authorize: () => false,
+    errorCatalog: { forbidden: { title: "Admins only", code: -32001 } },
+  });
+  const overridden = { code: -32001, message: "Admins only" };
+  expect(await failure(dispatcher.invoke("note.read", {}, {}))).toEqual(
+    overridden,
+  );
+  expect(
+    await dispatcher.dispatch(
+      { jsonrpc: "2.0", id: 5, method: "note.read", params: {} },
+      {},
+    ),
+  ).toEqual({ jsonrpc: "2.0", id: 5, error: overridden });
+});
+
 test("Command failures carry only the public code and message", async () => {
   const dispatcher = web({
     handlers: {

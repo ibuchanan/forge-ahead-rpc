@@ -91,10 +91,7 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     errors,
     (name) => maximum.get(name)?.audit === "critical",
   );
-  const failure = (name: BuiltinErrorName, message?: string) => {
-    const definition = errors.builtin[name];
-    return err(message ? { ...definition, message } : definition);
-  };
+  const failure = (name: BuiltinErrorName) => err(errors.builtin[name]);
   /**
    * Authorize one call and publish its authorization event.
    * The event is best-effort: an unpublished audit never changes the decision.
@@ -133,7 +130,7 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
         return failure("method-not-found");
       }
       if (!(await authorized(method, policy.execution, context, emit)))
-        return failure("forbidden", "Not permitted");
+        return failure("forbidden");
     } catch {
       // A throwing selection callback fails closed without leaking content.
       return failure("internal-error");
@@ -162,7 +159,7 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
         options.authorizeDiscovery === true &&
         !(await authorized(method, "asApp", context, emit))
       )
-        return respond(id, failure("forbidden", "Not permitted"));
+        return respond(id, failure("forbidden"));
       if (Object.keys(params).length !== 0)
         return respond(id, failure("invalid-params"));
       try {

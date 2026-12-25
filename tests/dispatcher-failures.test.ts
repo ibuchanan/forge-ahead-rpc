@@ -160,7 +160,7 @@ test("dispatch audits critical success, expected failure, thrown failure, and re
   });
   for (const [value, expected] of [
     ["saved", { jsonrpc: "2.0", id: 0, result: "saved" }],
-    ["denied", failure(-32001, "Forbidden", 0)],
+    ["denied", failure(-32001, "Not permitted", 0)],
     ["throw", failure(-32603, "Internal error", 0)],
     ["blocked", failure(-32603, "Internal error", 0)],
   ] as const) {
@@ -332,7 +332,7 @@ test("explicit handler denial and validation failures retain sanitized built-in 
     params: { reason },
   });
   expect(await app(request("denied"), {})).toEqual(
-    failure(-32001, "Forbidden", 6),
+    failure(-32001, "Not permitted", 6),
   );
   expect(await app(request("bad"), {})).toEqual(
     failure(-32602, "Invalid params", 6),
@@ -374,6 +374,7 @@ test("rejects invalid catalog definitions at construction", () => {
 
 test("default catalog and app-owned catalog project safe JSON-RPC errors", async () => {
   expect(rpcErrorCatalog.get("invalid-params")?.code).toBe(-32602);
+  expect(rpcErrorCatalog.get("forbidden")?.title).toBe("Not permitted");
   const catalog = {
     "invalid-params": { title: "Bad arguments", code: -32602 },
     "not-configured": { title: "Not configured", code: -32002 },

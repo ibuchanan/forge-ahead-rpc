@@ -7,7 +7,6 @@ import {
 import { isJsonValue } from "./error-metadata";
 import {
   type BuiltinErrorName,
-  type ErrorName,
   type ResolvedErrors,
   resolveErrors,
 } from "./errors";
@@ -21,8 +20,6 @@ export type ExecutionFailure<ApplicationName extends string = never> = {
   name: BuiltinErrorName | ApplicationName;
   data?: unknown;
 };
-/** The executor's failure: a built-in name or an application name validated by the catalog. */
-export type ValidatedFailure = { name: ErrorName; data?: unknown };
 
 type Validator = (value: unknown) => boolean;
 type Handler<Context> = (
@@ -56,14 +53,14 @@ export function createExecutor<
 > {
   // Validated names come only from `reportable`: built-in names or this catalog's keys.
   return executor(options, resolveErrors(options.errorCatalog))
-    .execute as unknown as ReturnType<typeof createExecutor<Context, Catalog>>;
+    .execute as ReturnType<typeof createExecutor<Context, Catalog>>;
 }
 
 /** Accept only a catalog name, optionally with plain JSON data; never copy anything else. */
 function handlerFailure(
   error: unknown,
   errors: ResolvedErrors,
-): ValidatedFailure {
+): ExecutionFailure<string> {
   const explicit = isPlainObject(error) ? error : undefined;
   const reported = explicit ? explicit["name"] : error;
   const name =
@@ -112,8 +109,8 @@ export function executor<Context>(
     method: string,
     params: unknown,
     context: Context,
-  ): Promise<Result<unknown, ValidatedFailure>> => {
-    const failure = (name: ErrorName) => err({ name });
+  ): Promise<Result<unknown, ExecutionFailure<string>>> => {
+    const failure = (name: BuiltinErrorName) => err({ name });
     const command = commands.get(method);
     if (!command) return failure("method-not-found");
     const { handler, input, output } = command;

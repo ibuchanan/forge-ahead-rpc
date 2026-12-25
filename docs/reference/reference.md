@@ -83,7 +83,7 @@ context is provided by this in-memory API.
 | Unknown or incompletely configured method |           -32601 | Method not found | Supplied ID                         |
 | Invalid named params                      |           -32602 | Invalid params   | Supplied ID                         |
 | Unmapped handler failure                  |           -32000 | Command failed   | Supplied ID                         |
-| Explicit handler denial                   |           -32001 | Forbidden        | Supplied ID                         |
+| Explicit handler denial                   |           -32001 | Not permitted    | Supplied ID                         |
 | Mapped application failure                | -32099 to -32002 | App-defined      | Supplied ID                         |
 | Exception or invalid successful output    |           -32603 | Internal error   | Supplied ID                         |
 
@@ -110,7 +110,8 @@ only; they do not provide idempotency or replay protection.
   then the authorization audit event, then params validation and the handler.
   Unselected methods never reach `authorize`.
 - **Denials:** a result other than `true` fails with `-32001 Not permitted`
-  and is audited as `denied`.
+  and is audited as `denied`. The message is the resolved `forbidden` title,
+  so an app `errorCatalog` that overrides it changes every denial.
 - **Hook failures:** if `authorize` or `canActAsUser` throws or rejects, the
   call fails with `-32001 Not permitted` and is audited as `unavailable`, so
   operators can tell a failed lookup from a policy decision. The exception
