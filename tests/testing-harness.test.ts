@@ -73,7 +73,7 @@ test.each([
   },
 );
 
-test("call posts the shared headers, ID 1, and bound context, and returns the result", async () => {
+test("call posts the shared headers, counted IDs, and bound context, and returns the result", async () => {
   const { handle, seen } = recorder(200, echoResult);
   const rpc = createRpcTestHarness(
     handle,
@@ -84,6 +84,7 @@ test("call posts the shared headers, ID 1, and bound context, and returns the re
   expect(
     await rpc.call("greeting.hello", { name: "Ada" }, { id: "x" }),
   ).toBeNull();
+  expect(await rpc.call("greeting.clear")).toBeNull();
   expect(seen).toEqual([
     {
       request: {
@@ -99,6 +100,11 @@ test("call posts the shared headers, ID 1, and bound context, and returns the re
     expect.objectContaining({
       request: expect.objectContaining({
         body: '{"jsonrpc":"2.0","method":"greeting.hello","params":{"name":"Ada"},"id":"x"}',
+      }),
+    }),
+    expect.objectContaining({
+      request: expect.objectContaining({
+        body: '{"jsonrpc":"2.0","method":"greeting.clear","params":{},"id":2}',
       }),
     }),
   ]);

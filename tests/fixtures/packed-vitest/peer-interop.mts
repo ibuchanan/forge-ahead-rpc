@@ -47,7 +47,7 @@ test("distinguishes a peer HTTP failure from decode and transport failures", asy
 
 test("returns no RPC response object for a peer notification", async () => {
   const peer = createRpcPeerFake();
-  peer.empty(endpoint);
+  peer.raw(endpoint, { status: 204 });
   const response = await post(peer, {
     jsonrpc: "2.0",
     method: "document.changed",

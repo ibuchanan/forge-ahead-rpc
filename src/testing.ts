@@ -1,5 +1,4 @@
 import { createRpcClient, webtriggerTransport } from "./client";
-import type { Request } from "./envelope";
 import { jsonContentType } from "./webtrigger-request";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
@@ -34,13 +33,7 @@ export function createRpcTestHarness<ForgeContext>(
         invocation.context,
       );
     },
-    call(
-      method: string,
-      params: Request["params"] = {},
-      { id = 1 }: { id?: Request["id"] } = {},
-    ) {
-      return client.call(method, params, { id });
-    },
+    call: client.call,
   };
 }
 

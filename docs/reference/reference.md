@@ -405,6 +405,7 @@ A failed call rejects with an `RpcClientFailure` whose `kind` says what failed:
 
 The error text never quotes the response body. An RPC error's `message` and
 `data` are only available on `error`. The test harness `call` from
-`forge-ahead-rpc/testing` uses this client and `webtriggerTransport` with ID 1,
-so its failures have the same kinds, fields, and text as the client's. See
+`forge-ahead-rpc/testing` is this client's `call` over `webtriggerTransport`,
+so its IDs count up from 1 per harness unless the caller supplies one, and its
+failures have the same kinds, fields, and text as the client's. See
 [ADR 0002](../adr/0002-ship-the-rpc-client-from-its-own-entry-point.md).

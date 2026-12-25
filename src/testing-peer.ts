@@ -15,19 +15,28 @@ type ObservedRequest = Pick<Request, "url" | "method" | "headers"> & {
 export function createRpcPeerFake() {
   const scripts = new Map<string, PeerScript>();
   const requests: ObservedRequest[] = [];
+  const script = (endpoint: string | URL, reply: PeerScript) => {
+    scripts.set(new URL(endpoint).href, reply);
+  };
+  const reply =
+    (member: { result: unknown } | { error: ErrorMember }): PeerScript =>
+    ({ body }) =>
+      Response.json({ jsonrpc: "2.0", id: requestId(body), ...member });
   const fetch = async (
     input: string | URL | Request,
     init?: RequestInit,
   ): Promise<Response> => {
-    const request = normalizeRequest(input, init);
-    const script = scripts.get(request.url);
-    if (!script) throw new TypeError("No RPC peer scripted for this endpoint");
+    // Fetch accepts any RequestInfo or URL; Bun's typings split the overloads.
+    const request = new Request(input as string, init);
+    const scripted = scripts.get(request.url);
+    if (!scripted)
+      throw new TypeError("No RPC peer scripted for this endpoint");
     request.signal.throwIfAborted();
     const body = await request.text();
     const { url, method, headers } = request;
     const observed = { url, method, headers, body };
     requests.push(observed);
-    return script(observed, request);
+    return scripted(observed, request);
   };
   return {
     fetch,
@@ -35,14 +44,10 @@ export function createRpcPeerFake() {
       return requests.slice();
     },
     result(endpoint: string | URL, result: unknown) {
-      scripts.set(new URL(endpoint).href, ({ body }) =>
-        Response.json({ jsonrpc: "2.0", id: requestId(body), result }),
-      );
+      script(endpoint, reply({ result }));
     },
     error(endpoint: string | URL, error: ErrorMember) {
-      scripts.set(new URL(endpoint).href, ({ body }) =>
-        Response.json({ jsonrpc: "2.0", id: requestId(body), error }),
-      );
+      script(endpoint, reply({ error }));
     },
     /** Route this peer to a local handler with independently supplied context. */
     webtrigger<Context>(
@@ -53,7 +58,7 @@ export function createRpcPeerFake() {
       ) => Promise<WebtriggerResponse>,
       context: Context,
     ) {
-      scripts.set(new URL(endpoint).href, async (observed, request) =>
+      script(endpoint, async (observed, request) =>
         fetchResponse(
           await handle(forgeRequest(observed, request.body !== null), context),
         ),
@@ -64,79 +69,62 @@ export function createRpcPeerFake() {
       endpoint: string | URL,
       { body = null, ...init }: ResponseInit & { body?: string | null },
     ) {
-      scripts.set(new URL(endpoint).href, () => new Response(body, init));
-    },
-    empty(endpoint: string | URL) {
-      scripts.set(
-        new URL(endpoint).href,
-        () => new Response(null, { status: 204 }),
-      );
+      script(endpoint, () => new Response(body, init));
     },
     pendingUntilAbort(endpoint: string | URL) {
-      scripts.set(new URL(endpoint).href, (_, request) =>
-        untilAbort(request.signal),
-      );
+      script(endpoint, (_, request) => untilAbort(request.signal));
     },
     disconnect(endpoint: string | URL) {
-      scripts.set(new URL(endpoint).href, () => {
+      script(endpoint, () => {
         throw new TypeError("RPC peer disconnected");
       });
     },
   };
 }
 
+/** Read a single request's string or finite-number ID for a scripted reply. */
 function requestId(body: string): RpcRequest["id"] {
-  const request = parseRequest(body);
-  const id = request?.id;
-  if (typeof id === "string" || isNumericId(id)) return id;
-  throw new TypeError(
-    "Scripted RPC reply requires a single request with an ID",
-  );
-}
-
-function parseRequest(body: string): Partial<RpcRequest> | null {
+  let id: unknown;
   try {
-    return JSON.parse(body);
+    id = JSON.parse(body)?.id;
   } catch {
     throw new TypeError("Scripted RPC reply requires a JSON request body");
   }
-}
-
-function isNumericId(id: unknown): id is number {
-  return typeof id === "number" && Number.isFinite(id);
-}
-
-function normalizeRequest(input: string | URL | Request, init?: RequestInit) {
-  if (input instanceof Request) return new Request(input, init);
-  return new Request(String(input), init);
+  if (typeof id === "string" || (typeof id === "number" && Number.isFinite(id)))
+    return id;
+  throw new TypeError(
+    "Scripted RPC reply requires a single request with an ID",
+  );
 }
 
 function forgeRequest(
   { url, method, headers, body }: ObservedRequest,
   hasBody: boolean,
 ): WebtriggerRequest {
-  const query = new Map<string, string[]>();
-  for (const [name, value] of new URL(url).searchParams) {
-    const values = query.get(name) ?? [];
-    values.push(value);
-    query.set(name, values);
-  }
+  const query = new URL(url).searchParams;
   return {
     method,
     headers: Object.fromEntries(
       [...headers].map(([name, value]) => [name, [value]]),
     ),
     ...(hasBody && { body }),
-    queryParameters: Object.fromEntries(query),
+    queryParameters: Object.fromEntries(
+      [...new Set(query.keys())].map((name) => [name, query.getAll(name)]),
+    ),
   };
 }
 
-function fetchResponse(response: WebtriggerResponse): Response {
-  const headers = new Headers();
-  for (const [name, values] of Object.entries(response.headers)) {
-    for (const value of values) headers.append(name, value);
-  }
-  return new Response(response.body, { status: response.statusCode, headers });
+function fetchResponse({
+  statusCode: status,
+  headers,
+  body,
+}: WebtriggerResponse): Response {
+  return new Response(body, {
+    status,
+    headers: Object.entries(headers).flatMap(([name, values]) =>
+      values.map((value): [string, string] => [name, value]),
+    ),
+  });
 }
 
 function untilAbort(signal: AbortSignal): Promise<never> {

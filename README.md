@@ -41,7 +41,7 @@ test("greets the caller", async () => {
 });
 ```
 
-Use your handler's actual authentication setup with test dependencies; the helper does not bypass ingress. Omitted params become `{}`. `call` returns the decoded result (including `null`) and rejects with `kind: "http"`, `"rpc"`, or `"invalid-response"` when the response fails. HTTP errors also expose `status`. RPC errors expose `code` and `error: { code, message, data? }`. Vitest is only needed by the test suite, not by the helper.
+Use your handler's actual authentication setup with test dependencies; the helper does not bypass ingress. Omitted params become `{}`. Request IDs count up from 1 per harness unless you pass `{ id }`. `call` returns the decoded result (including `null`) and rejects with `kind: "http"`, `"rpc"`, or `"invalid-response"` when the response fails. HTTP errors also expose `status`. RPC errors expose `code` and `error: { code, message, data? }`. Vitest is only needed by the test suite, not by the helper.
 
 For wire-level tests, use `rpc.request({ body })` to send a raw body and get the handler's original status, headers, and body. The helper defaults to POST and the shared headers. Supplying `headers` replaces that entire set; use `headers: undefined` to send none. Pass `{ context: undefined }` as the second argument to test missing invocation context. The same raw body can be passed directly to `createDispatcher` when HTTP and authentication are not part of the test.
 
@@ -82,7 +82,7 @@ expect(await client.greet("Ada")).toBe("Hello Ada");
 
 Use `peer.error(endpoint, { code, message })` for a JSON-RPC error or `peer.disconnect(endpoint)` for a rejected fetch. RPC replies copy the outgoing request ID. When the request itself matters, `peer.requests` exposes the URL, method, headers, and raw body of calls to scripted endpoints. Keep credentials synthetic.
 
-For timeout tests, use `peer.pendingUntilAbort(endpoint)` and pass the caller's `AbortSignal` to fetch. The fake rejects with the abort reason; the client owns the deadline and retry policy. Use `peer.empty(endpoint)` for an HTTP 204 with no body, or `peer.raw(endpoint, { status, headers, body })` to script exact HTTP fields, such as a non-JSON body, an explicit batch reply, or a mismatched request ID. `peer.error` accepts optional JSON-RPC `data`. These fixtures represent external peers; they do not enable notifications or batches on the inbound webtrigger.
+For timeout tests, use `peer.pendingUntilAbort(endpoint)` and pass the caller's `AbortSignal` to fetch. The fake rejects with the abort reason; the client owns the deadline and retry policy. Use `peer.raw(endpoint, { status, headers, body })` to script exact HTTP fields, such as an HTTP 204 with no body (`{ status: 204 }`), a non-JSON body, an explicit batch reply, or a mismatched request ID. `peer.error` accepts optional JSON-RPC `data`. These fixtures represent external peers; they do not enable notifications or batches on the inbound webtrigger.
 
 ### Route a peer to a local webtrigger
 
