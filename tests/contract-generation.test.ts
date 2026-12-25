@@ -54,8 +54,12 @@ const doc = {
   ],
 };
 
-test("every generated schema keyword survives public discovery", () => {
-  const cases: Record<keyof OpenRpcSchema, OpenRpcSchema> = {
+test("every published schema keyword survives public discovery", () => {
+  // Schema examples are deliberately unpublished; see tests/schema-examples.test.ts.
+  const cases: Record<
+    Exclude<keyof OpenRpcSchema, "examples">,
+    OpenRpcSchema
+  > = {
     $ref: { $ref: "#/components/schemas/Label" },
     type: { type: "boolean" },
     properties: {

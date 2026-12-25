@@ -1,3 +1,4 @@
+import { isJsonValue } from "./error-metadata";
 import { keywordRule, mapSchema, type OpenRpcSchema } from "./openrpc";
 import { isPlainObject } from "./shapes";
 
@@ -196,18 +197,41 @@ function validateObject(schema: Obj, types: unknown[], where: string) {
 /** oneOf stands alone, apart from annotations, so its type is exactly the union of its members. */
 function validateUnion(schema: Obj, where: string) {
   if (
-    Object.keys(schema).some(
-      (key) => key !== "oneOf" && keywordRule(key)?.annotation === undefined,
-    )
+    Object.keys(schema).some((key) => {
+      const rule = keywordRule(key);
+      return key !== "oneOf" && !rule?.annotation && !rule?.examples;
+    })
   )
     fail(where, "oneOf cannot have siblings");
   const members = list(schema["oneOf"], where);
   if (members.length < 2) fail(where, "oneOf requires at least two members");
 }
 
+/** Examples are a bounded list of static JSON values, checked like public error `data`. */
+function validateExamples(
+  value: unknown,
+  limits: { count: number; serialized: number },
+  where: string,
+) {
+  if (!Array.isArray(value)) fail(where, "examples must be an array");
+  if (value.length > limits.count)
+    fail(where, `examples exceeds ${limits.count} values`);
+  Array.from(value).forEach((item, index) => {
+    if (!isJsonValue(item))
+      fail(where, `examples[${index}] must be static JSON`);
+    if (Array.from(JSON.stringify(item)).length > limits.serialized)
+      fail(
+        where,
+        `examples[${index}] exceeds ${limits.serialized} characters as JSON`,
+      );
+  });
+}
+
 /** Annotations are strings bounded in code points, as `maxLength` counts them. */
 function validateAnnotations(schema: Obj, where: string) {
   for (const [key, value] of Object.entries(schema)) {
+    const examples = keywordRule(key)?.examples;
+    if (examples) validateExamples(value, examples, where);
     const limit = keywordRule(key)?.annotation;
     if (limit === undefined) continue;
     if (typeof value !== "string") fail(where, `${key} must be a string`);
@@ -218,7 +242,12 @@ function validateAnnotations(schema: Obj, where: string) {
 
 /** Normalized schemas feed Ajv, which embeds them, so annotations are dropped there. */
 function withoutAnnotations(schema: OpenRpcSchema): OpenRpcSchema {
-  const { title: _title, description: _description, ...rest } = schema;
+  const {
+    title: _title,
+    description: _description,
+    examples: _examples,
+    ...rest
+  } = schema;
   return rest;
 }
 

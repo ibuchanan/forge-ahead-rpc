@@ -5,10 +5,15 @@ type KeywordRule = {
   nesting?: "schema" | "map" | "list";
   /** Documentation that never affects validation, with its maximum length in code points. */
   annotation?: number;
+  /** Worked values that never affect validation and are omitted from published discovery. */
+  examples?: { count: number; serialized: number };
 };
 
 /** Shared documentation limits, in Unicode code points as `maxLength` counts them. */
 const annotationLimits = { title: 200, description: 2000 } as const;
+
+/** Schema `examples`: at most `count` values, each at most `serialized` code points as JSON. */
+const exampleLimits = { count: 10, serialized: 2000 } as const;
 
 /**
  * Every keyword in the bounded draft-07 schema profile: the type it applies to
@@ -35,6 +40,7 @@ const schemaKeywordTable = {
   oneOf: { nesting: "list" },
   title: { annotation: annotationLimits.title },
   description: { annotation: annotationLimits.description },
+  examples: { examples: exampleLimits },
 } as const satisfies Record<keyof OpenRpcSchema, KeywordRule>;
 
 /** The table entry for a supported keyword, or undefined for any other key. */
@@ -97,6 +103,7 @@ export type OpenRpcSchema = {
   oneOf?: readonly OpenRpcSchema[];
   title?: string;
   description?: string;
+  examples?: readonly JsonValue[];
 };
 
 /** Static JSON metadata; not a JSON Schema or executable error definition. */

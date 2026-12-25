@@ -56,7 +56,11 @@ export function webDocument(
   const components = new Map<string, OpenRpcSchema>();
   const copySchema = (value: unknown): OpenRpcSchema => {
     const schema = isPlainObject(value) ? value : {};
-    if (schema["$ref"] === undefined) return mapSchema(schema, copySchema);
+    if (schema["$ref"] === undefined) {
+      // Schema examples stay in the catalog; method examples carry published worked values.
+      const { examples: _examples, ...copy } = mapSchema(schema, copySchema);
+      return copy;
+    }
     const ref = String(schema["$ref"]);
     const key = ref.slice("#/components/schemas/".length);
     if (!components.has(key)) {

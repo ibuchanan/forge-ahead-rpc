@@ -8,7 +8,7 @@ The generator supports OpenRPC `1.3.2` and JSON Schema draft-07 semantics (Ajv 8
 - `methods`: a nonempty array with unique simple or dotted JavaScript-identifier segments (`name`), `paramStructure: "by-name"`, `params` array (empty is valid), and `result.schema`. `rpc.discover` is reserved. Each param has a unique identifier `name`, optional boolean `required`, and a `schema`. Named params form a closed object; extra fields fail validation.
 - Optional reviewed method extension `x-forge-ahead`: `{ "web": true, "execution": "asApp" | "asUser", "audit": "standard" | "critical" }`. Web eligibility defaults to false when omitted; web-eligible methods require both execution mode and minimum audit criticality. Invalid values and unknown extension keys fail generation. This metadata sets a maximum, not installation exposure or permission. The in-memory web dispatcher does not authenticate or publish audit events, but it fails a critical method closed unless the caller passes an audit that acknowledges the attempt; the webtrigger adapter requires app-provided authentication, selection, authorization, and an acknowledged audit publisher for critical methods.
 - `components.schemas`: optional local named schemas. `$ref` alone may refer to `#/components/schemas/Name`. Missing, external, circular, or combined references fail generation. Unused components are also checked.
-- Schema keywords: `type`, `properties`, `required`, `additionalProperties`, `const`, `enum`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `items`, `minItems`, `maxItems`, `oneOf`, `$ref`, and the annotations `title` and `description` (see [Annotations](#annotations)). Types: `object`, `array`, `string`, `integer`, `number`, `boolean`, `null`, or an array of one supported non-null type plus `null`. `const` accepts a matching string, boolean, or null literal; `enum` accepts nonempty matching string or boolean literals. Nullable literals are unsupported; use nullable primitive types. String limits are nonnegative integer lengths. `pattern` applies to strings only, must compile as a JavaScript regular expression with the Unicode (`u`) flag (as Ajv compiles it), and requires `maxLength`; it is unanchored unless the pattern uses `^`/`$`. Numeric bounds `minimum` and `maximum` apply to `integer` and `number` only, are inclusive finite numbers, and `minimum` must not exceed `maximum`; both types emit TypeScript `number`, and numeric `const`/`enum` literals are unsupported. Arrays require one `items` schema (tuple arrays are unsupported) and `maxItems`; `minItems` is optional. Item limits are nonnegative integers, and `minItems` must not exceed `maxItems`. `items` may be any supported schema, including a `$ref` or another array, and arrays emit TypeScript `Array<T>`. Out-of-bounds or non-matching params fail as `invalid-params`; handler results that violate them fail as `internal-error`. Objects require `additionalProperties: false`, optional `properties`, and optional `required` listing declared properties. All other keywords fail generation. Object property names are quoted in generated TypeScript.
+- Schema keywords: `type`, `properties`, `required`, `additionalProperties`, `const`, `enum`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `items`, `minItems`, `maxItems`, `oneOf`, `$ref`, and the annotations `title`, `description`, and `examples` (see [Annotations](#annotations)). Types: `object`, `array`, `string`, `integer`, `number`, `boolean`, `null`, or an array of one supported non-null type plus `null`. `const` accepts a matching string, boolean, or null literal; `enum` accepts nonempty matching string or boolean literals. Nullable literals are unsupported; use nullable primitive types. String limits are nonnegative integer lengths. `pattern` applies to strings only, must compile as a JavaScript regular expression with the Unicode (`u`) flag (as Ajv compiles it), and requires `maxLength`; it is unanchored unless the pattern uses `^`/`$`. Numeric bounds `minimum` and `maximum` apply to `integer` and `number` only, are inclusive finite numbers, and `minimum` must not exceed `maximum`; both types emit TypeScript `number`, and numeric `const`/`enum` literals are unsupported. Arrays require one `items` schema (tuple arrays are unsupported) and `maxItems`; `minItems` is optional. Item limits are nonnegative integers, and `minItems` must not exceed `maxItems`. `items` may be any supported schema, including a `$ref` or another array, and arrays emit TypeScript `Array<T>`. Out-of-bounds or non-matching params fail as `invalid-params`; handler results that violate them fail as `internal-error`. Objects require `additionalProperties: false`, optional `properties`, and optional `required` listing declared properties. All other keywords fail generation. Object property names are quoted in generated TypeScript.
 - Input and output standalone Ajv validators compile without coercion, defaults, removal of additional properties, or normalization. Validation does not mutate input. Handwritten handlers are never regenerated.
 
 The tracer CLI reads `examples/tracer/openrpc.json` and writes `examples/tracer/generated`. `bun run examples/tracer/generate.ts generate` writes `contract.ts`, `validators.js`, `validators.d.ts`, and `web-policy.ts` (the reviewed web maximum). `bun run examples/tracer/generate.ts check` detects drift, including missing artifacts, without writing. Both delegate to `generateContractFiles({ mode, spec, out })`; call it directly for other catalog paths. `bun run typecheck` checks handler-map and typed-caller mismatches. The in-memory JSON-RPC dispatcher does not provide authentication or transport security.
@@ -71,6 +71,29 @@ context-selected `rpc.discover` keep them on inline schemas and on every
 transitively referenced component, and `checkDiscovery` compares them like any
 other member of the published view.
 
+### Schema examples
+
+Any schema node except a `$ref`, including a `oneOf` node, may also keep worked
+values in the JSON Schema annotation `examples`.
+
+| Rule  | Limit                                                                                                    |
+| ----- | -------------------------------------------------------------------------------------------------------- |
+| Value | an array of static JSON values, checked like public error `data`                                         |
+| Count | at most 10 values                                                                                        |
+| Size  | each value at most 2000 characters when serialized with `JSON.stringify`, counted as Unicode code points |
+
+Static JSON means null, booleans, finite numbers, strings, arrays, and plain
+objects, recursively. A violation fails generation with the schema location,
+for example `#/components/schemas/Label: examples[0] must be static JSON` or
+`#/components/schemas/Label: examples exceeds 10 values`.
+
+Values are not validated against the schema they annotate, and like the other
+annotations they don't change the generated contract, validators, or web
+policy. Unlike `title` and `description`, `examples` is not published:
+`publicDocument` and `rpc.discover` omit it from every schema. Method-level
+OpenRPC `examples` already carry published worked values, and omitting schema
+examples keeps discovery smaller.
+
 ## Pattern cost
 
 The profile bounds pattern cost by requiring `maxLength` on every schema that
@@ -93,7 +116,7 @@ unchanged and includes component schemas reached through `items`.
 
 `oneOf` lists two or more supported member schemas and stands alone: like
 `$ref`, it cannot be combined with sibling keywords such as `type`. Unlike
-`$ref`, it may carry the annotations `title` and `description`. Members may
+`$ref`, it may carry the annotations `title`, `description`, and `examples`. Members may
 be any supported schema, including a `$ref`, an array, or `{ "type": "null" }`.
 The generator emits the TypeScript union of the members, and validators accept
 a value only when it matches exactly one member. A value that matches two
