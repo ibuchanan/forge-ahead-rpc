@@ -5,7 +5,7 @@
 
 The generator supports OpenRPC `1.3.2` and JSON Schema draft-07 semantics (Ajv 8 default). It is a bounded subset, not general OpenRPC or JSON Schema support.
 
-- `methods`: a nonempty array with unique simple or dotted JavaScript-identifier segments (`name`), `paramStructure: "by-name"`, `params` array (empty is valid), and `result.schema`. `rpc.discover` is reserved. Each param has a unique identifier `name`, optional boolean `required`, and a `schema`. Named params form a closed object; extra fields fail validation.
+- `methods`: a nonempty array with unique simple or dotted JavaScript-identifier segments (`name`), `paramStructure: "by-name"`, `params` array (empty is valid), and `result.schema`. `rpc.discover` is reserved. Each param has a unique identifier `name`, optional boolean `required`, optional `description` (see [Param descriptions](#param-descriptions)), and a `schema`. Named params form a closed object; extra fields fail validation.
 - Optional reviewed method extension `x-forge-ahead`: `{ "web": true, "execution": "asApp" | "asUser", "audit": "standard" | "critical" }`. Web eligibility defaults to false when omitted; web-eligible methods require both execution mode and minimum audit criticality. Invalid values and unknown extension keys fail generation. This metadata sets a maximum, not installation exposure or permission. The in-memory web dispatcher does not authenticate or publish audit events, but it fails a critical method closed unless the caller passes an audit that acknowledges the attempt; the webtrigger adapter requires app-provided authentication, selection, authorization, and an acknowledged audit publisher for critical methods.
 - `components.schemas`: optional local named schemas. `$ref` alone may refer to `#/components/schemas/Name`. Missing, external, circular, or combined references fail generation. Unused components are also checked.
 - Schema keywords: `type`, `properties`, `required`, `additionalProperties`, `const`, `enum`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `items`, `minItems`, `maxItems`, `oneOf`, `$ref`, and the annotations `title`, `description`, and `examples` (see [Annotations](#annotations)). Types: `object`, `array`, `string`, `integer`, `number`, `boolean`, `null`, or an array of one supported non-null type plus `null`. `const` accepts a matching string, boolean, or null literal; `enum` accepts nonempty matching string or boolean literals. Nullable literals are unsupported; use nullable primitive types. String limits are nonnegative integer lengths. `pattern` applies to strings only, must compile as a JavaScript regular expression with the Unicode (`u`) flag (as Ajv compiles it), and requires `maxLength`; it is unanchored unless the pattern uses `^`/`$`. Numeric bounds `minimum` and `maximum` apply to `integer` and `number` only, are inclusive finite numbers, and `minimum` must not exceed `maximum`; both types emit TypeScript `number`, and numeric `const`/`enum` literals are unsupported. Arrays require one `items` schema (tuple arrays are unsupported) and `maxItems`; `minItems` is optional. Item limits are nonnegative integers, and `minItems` must not exceed `maxItems`. `items` may be any supported schema, including a `$ref` or another array, and arrays emit TypeScript `Array<T>`. Out-of-bounds or non-matching params fail as `invalid-params`; handler results that violate them fail as `internal-error`. Objects require `additionalProperties: false`, optional `properties`, and optional `required` listing declared properties. All other keywords fail generation. Object property names are quoted in generated TypeScript.
@@ -93,6 +93,20 @@ policy. Unlike `title` and `description`, `examples` is not published:
 `publicDocument` and `rpc.discover` omit it from every schema. Method-level
 OpenRPC `examples` already carry published worked values, and omitting schema
 examples keeps discovery smaller.
+
+### Param descriptions
+
+A method param may carry a `description` next to its `name`, `required`, and
+`schema`. It is a string of at most 2000 characters, counted as Unicode code
+points, the same limit as a schema `description`. Generation and web dispatcher
+construction apply the same check, with method/param diagnostics, for example
+`issue.read.params.key: description exceeds 2000 characters`.
+
+A param `description` doesn't change the generated contract, validators, or web
+policy. It is published: `publicDocument` and context-selected `rpc.discover`
+keep it on params of exposed methods and omit it where it is absent, and
+`checkDiscovery` reports a dropped or changed param description as a change to
+the method's `params`.
 
 ## Pattern cost
 

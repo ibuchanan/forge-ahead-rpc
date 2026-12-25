@@ -1,7 +1,8 @@
 import { validateErrorMetadata } from "./error-metadata";
 import { type Policy, reviewedPolicy } from "./exposure";
 import { fail, list, object } from "./generator-schema";
-import type { OpenRpcDocument } from "./openrpc";
+import { annotationLimits, type OpenRpcDocument } from "./openrpc";
+import { isPlainObject } from "./shapes";
 
 /** One method's reviewed web exposure. */
 export type Reviewed = Policy[string];
@@ -18,9 +19,31 @@ export type Catalog = {
 const methodName = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/;
 
 /**
+ * Param descriptions are published documentation: strings bounded in code
+ * points like schema descriptions. Other param shape errors are the
+ * generator's to report.
+ */
+function validateParamDescriptions(name: string, params: unknown) {
+  if (!Array.isArray(params)) return;
+  for (const param of params) {
+    if (!isPlainObject(param) || !Object.hasOwn(param, "description")) continue;
+    const where = `${name}.params.${String(param["name"])}`;
+    const description = param["description"];
+    if (typeof description !== "string")
+      fail(where, "description must be a string");
+    if (Array.from(description).length > annotationLimits.description)
+      fail(
+        where,
+        `description exceeds ${annotationLimits.description} characters`,
+      );
+  }
+}
+
+/**
  * Turn an untrusted OpenRPC document into a catalog: reject malformed inline
- * error metadata, invalid, duplicate, or reserved method names, and malformed
- * reviewed metadata. Schemas are not checked here.
+ * error metadata, invalid, duplicate, or reserved method names, malformed
+ * reviewed metadata, and invalid param descriptions. Schemas are not checked
+ * here.
  */
 export function parseCatalog(document: unknown): Catalog {
   const doc = object(document, "OpenRPC document");
@@ -36,6 +59,7 @@ export function parseCatalog(document: unknown): Catalog {
     if (name === "rpc.discover")
       fail(where, "reserved method name rpc.discover");
     names.add(name);
+    validateParamDescriptions(name, method["params"]);
     const policy = reviewedPolicy(method);
     if (policy) reviewed.set(name, policy);
     return { name, method };

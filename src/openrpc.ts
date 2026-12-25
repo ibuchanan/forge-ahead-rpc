@@ -10,7 +10,7 @@ type KeywordRule = {
 };
 
 /** Shared documentation limits, in Unicode code points as `maxLength` counts them. */
-const annotationLimits = { title: 200, description: 2000 } as const;
+export const annotationLimits = { title: 200, description: 2000 } as const;
 
 /** Schema `examples`: at most `count` values, each at most `serialized` code points as JSON. */
 const exampleLimits = { count: 10, serialized: 2000 } as const;
@@ -118,7 +118,12 @@ export type OpenRpcMethod = {
   summary?: string;
   description?: string;
   paramStructure?: string;
-  params: { name: string; required?: boolean; schema: OpenRpcSchema }[];
+  params: {
+    name: string;
+    required?: boolean;
+    description?: string;
+    schema: OpenRpcSchema;
+  }[];
   result: { name: string; schema: OpenRpcSchema };
   errors?: OpenRpcError[];
   "x-retryable-errors"?: number[];

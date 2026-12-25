@@ -100,6 +100,9 @@ export function webDocument(
       params: method.params.map((param) => ({
         name: param.name,
         ...(param.required === true ? { required: true } : {}),
+        ...(typeof param.description === "string"
+          ? { description: param.description }
+          : {}),
         schema: copySchema(param.schema),
       })),
       result: {

@@ -257,3 +257,35 @@ test("a deployment that drops or changes a schema annotation fails, naming the p
     }),
   ).toEqual({ added: [], removed: [], changed: [], document: ["components"] });
 });
+
+test("a deployment that drops or changes a param description fails, naming the method's params", async () => {
+  const describedRead = (description?: string) =>
+    ({
+      ...issueRead,
+      params: issueRead.params.map((param) => ({
+        ...param,
+        ...(description === undefined ? {} : { description }),
+      })),
+    }) as Method;
+  const described = document([describedRead("Jira issue key"), issueCount]);
+  const failure = (deployedCatalog: OpenRpcDocument) =>
+    checkDiscovery(deployed(deployedCatalog), described).then(
+      () => expect.unreachable("deployment should not match the catalog"),
+      (error: unknown) => (error as DiscoveryMismatch).differences,
+    );
+  await expect(
+    checkDiscovery(deployed(described), described),
+  ).resolves.toHaveProperty("digest");
+  const paramsChanged = {
+    added: [],
+    removed: [],
+    changed: [{ method: "issue.read", parts: ["params"] }],
+    document: [],
+  };
+  expect(await failure(document([describedRead(), issueCount]))).toEqual(
+    paramsChanged,
+  );
+  expect(
+    await failure(document([describedRead("Any key"), issueCount])),
+  ).toEqual(paramsChanged);
+});
