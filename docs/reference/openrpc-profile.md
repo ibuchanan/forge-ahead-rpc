@@ -108,6 +108,18 @@ keep it on params of exposed methods and omit it where it is absent, and
 `checkDiscovery` reports a dropped or changed param description as a change to
 the method's `params`.
 
+### Method summaries and descriptions
+
+A method may carry a `summary` of at most 200 characters (the schema `title`
+limit) and a `description` of at most 2000 characters (the schema `description`
+limit). Both are optional strings, counted as Unicode code points. Generation
+and web dispatcher construction reject invalid values with a diagnostic that
+names the method and field, for example `issue.read: summary exceeds 200 characters`.
+
+These fields don't change the generated contract, validators, or web policy.
+`publicDocument` and context-selected `rpc.discover` keep them unchanged on
+exposed methods and omit them where absent.
+
 ## Pattern cost
 
 The profile bounds pattern cost by requiring `maxLength` on every schema that

@@ -17,6 +17,21 @@ export type Catalog = {
 };
 
 const methodName = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/;
+const methodAnnotationLimits = {
+  summary: annotationLimits.title,
+  description: annotationLimits.description,
+};
+
+function validateAnnotation(
+  where: string,
+  field: string,
+  value: unknown,
+  limit: number,
+) {
+  if (typeof value !== "string") fail(where, `${field} must be a string`);
+  if (Array.from(value).length > limit)
+    fail(where, `${field} exceeds ${limit} characters`);
+}
 
 /**
  * Param descriptions are published documentation: strings bounded in code
@@ -28,22 +43,20 @@ function validateParamDescriptions(name: string, params: unknown) {
   for (const param of params) {
     if (!isPlainObject(param) || !Object.hasOwn(param, "description")) continue;
     const where = `${name}.params.${String(param["name"])}`;
-    const description = param["description"];
-    if (typeof description !== "string")
-      fail(where, "description must be a string");
-    if (Array.from(description).length > annotationLimits.description)
-      fail(
-        where,
-        `description exceeds ${annotationLimits.description} characters`,
-      );
+    validateAnnotation(
+      where,
+      "description",
+      param["description"],
+      annotationLimits.description,
+    );
   }
 }
 
 /**
  * Turn an untrusted OpenRPC document into a catalog: reject malformed inline
  * error metadata, invalid, duplicate, or reserved method names, malformed
- * reviewed metadata, and invalid param descriptions. Schemas are not checked
- * here.
+ * reviewed metadata, and invalid method or param annotations. Schemas are
+ * not checked here.
  */
 export function parseCatalog(document: unknown): Catalog {
   const doc = object(document, "OpenRPC document");
@@ -59,6 +72,10 @@ export function parseCatalog(document: unknown): Catalog {
     if (name === "rpc.discover")
       fail(where, "reserved method name rpc.discover");
     names.add(name);
+    for (const [field, limit] of Object.entries(methodAnnotationLimits)) {
+      if (Object.hasOwn(method, field))
+        validateAnnotation(name, field, method[field], limit);
+    }
     validateParamDescriptions(name, method["params"]);
     const policy = reviewedPolicy(method);
     if (policy) reviewed.set(name, policy);
