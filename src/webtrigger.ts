@@ -29,12 +29,11 @@ const authenticationOutcomes = {
   "no-installation": { status: 503, reportsFailure: true },
   /** Installation lookup failed and no credential was sent: still generic 401. */
   "no-installation-or-credentials": { status: 401, reportsFailure: true },
-  missing: { status: 401, reason: "invalid-credentials" },
+  /** No credential sent, or the authenticator rejected it. */
   unauthorized: { status: 401, reason: "invalid-credentials" },
   forbidden: { status: 403, reason: "not-admin" },
+  /** Authenticator threw, answered nonsense, or answered without an object principal. */
   unavailable: { status: 503, reason: "unavailable" },
-  /** Authenticator answered "authenticated" without an object principal: an outage. */
-  "invalid-principal": { status: 503, reason: "unavailable" },
   authenticated: { status: 200, reason: "authenticated" },
   /** Authenticated, but a configured port could not open the request's audit session. */
   unaudited: { status: 503 },
@@ -49,10 +48,7 @@ type Authentication<Principal> =
 type Classified<Installation, Principal> =
   | { outcome: "no-installation" | "no-installation-or-credentials" }
   | {
-      outcome:
-        | "missing"
-        | "invalid-principal"
-        | Exclude<Authentication<Principal>["kind"], "authenticated">;
+      outcome: Exclude<Authentication<Principal>["kind"], "authenticated">;
       installation: Installation;
     }
   | {
@@ -75,14 +71,11 @@ export type WebtriggerOptions<Context, ForgeContext, Installation, Principal> =
   };
 
 type Authenticated<Installation, Principal> = {
-  ok: true;
   installation: Installation;
   principal: Principal;
   /** The request's single session, shared by authentication and dispatch. */
   audit: DispatchAudit | undefined;
 };
-type Rejected = { ok: false; status: number };
-const rejected = (status: number): Rejected => ({ ok: false, status });
 
 const json = (statusCode: number, value: unknown): WebtriggerResponse => ({
   statusCode,
@@ -117,15 +110,6 @@ export function createWebtrigger<
       /* Preserve the decided status. */
     }
   };
-  /**
-   * Open the request's one audit session: a session, or none when no port is
-   * configured. Throws when the port's `identity` cannot identify the installation.
-   */
-  const openAudit = (
-    installation: Installation,
-    principal: Principal | undefined,
-  ): DispatchAudit | undefined =>
-    auditPort && auditSession(auditPort, installation, principal);
   /** Classify the request's authentication into exactly one outcome. */
   const classify = async (
     authorization: string | undefined,
@@ -135,7 +119,7 @@ export function createWebtrigger<
     try {
       installation = options.installation(forgeContext);
     } catch {
-      installation = undefined;
+      /* Fall through as no installation. */
     }
     if (installation == null)
       return {
@@ -143,7 +127,7 @@ export function createWebtrigger<
           ? "no-installation"
           : "no-installation-or-credentials",
       };
-    if (!authorization) return { outcome: "missing", installation };
+    if (!authorization) return { outcome: "unauthorized", installation };
     let auth: Authentication<Principal>;
     try {
       auth = await options.authenticate(authorization, installation);
@@ -161,7 +145,7 @@ export function createWebtrigger<
               installation,
               principal: auth.principal,
             }
-          : { outcome: "invalid-principal", installation };
+          : { outcome: "unavailable", installation };
       default:
         return { outcome: "unavailable", installation };
     }
@@ -169,29 +153,31 @@ export function createWebtrigger<
   const authenticate = async (
     authorization: string | undefined,
     forgeContext: ForgeContext,
-  ): Promise<Authenticated<Installation, Principal> | Rejected> => {
+  ): Promise<Authenticated<Installation, Principal> | number> => {
     const classified = await classify(authorization, forgeContext);
     const row: OutcomeRow = authenticationOutcomes[classified.outcome];
     if (row.reportsFailure) reportFailure();
-    if (!("installation" in classified)) return rejected(row.status);
+    if (!("installation" in classified)) return row.status;
     const principal =
       classified.outcome === "authenticated" ? classified.principal : undefined;
     let audit: DispatchAudit | undefined;
     try {
-      audit = openAudit(classified.installation, principal);
+      // The request's one session; throws when `identity` cannot identify the installation.
+      audit =
+        auditPort &&
+        auditSession(auditPort, classified.installation, principal);
     } catch {
       reportFailure();
       const outcome: Outcome =
         classified.outcome === "authenticated"
           ? "unaudited"
           : classified.outcome;
-      return rejected(authenticationOutcomes[outcome].status);
+      return authenticationOutcomes[outcome].status;
     }
     // Authentication audit is best-effort; the session reports its own failures.
     if (row.reason) await audit?.emit("authentication", row.reason);
-    if (classified.outcome !== "authenticated") return rejected(row.status);
+    if (classified.outcome !== "authenticated") return row.status;
     return {
-      ok: true,
       installation: classified.installation,
       principal: classified.principal,
       audit,
@@ -201,8 +187,7 @@ export function createWebtrigger<
     request: WebtriggerRequest,
     forgeContext?: ForgeContext,
   ): Promise<WebtriggerResponse> => {
-    if (forgeContext === undefined || forgeContext === null)
-      return failure(503);
+    if (forgeContext == null) return failure(503);
     const validated = validateWebtriggerRequest(request);
     if (typeof validated === "number") return failure(validated);
     try {
@@ -210,7 +195,7 @@ export function createWebtrigger<
         validated.authorization,
         forgeContext,
       );
-      if (!authenticated.ok) return failure(authenticated.status);
+      if (typeof authenticated === "number") return failure(authenticated);
       const { installation, principal, audit } = authenticated;
       const context = options.context(installation, principal);
       if (context == null) return failure(503);

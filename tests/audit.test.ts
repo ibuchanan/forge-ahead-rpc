@@ -169,6 +169,28 @@ test("each authentication outcome emits exactly its mapped audit reason", async 
   }
 });
 
+test("an authenticated answer without an object principal is unavailable", async () => {
+  for (const principal of [undefined, null, "verified"]) {
+    events.length = 0;
+    calls.length = 0;
+    const response = await createWebtrigger({
+      ...options,
+      authenticate: async () => ({ kind: "authenticated", principal }) as never,
+    })(request, trusted);
+    expect(response.statusCode).toBe(503);
+    expect(calls).not.toContain("write");
+    expect(
+      events.filter((event) =>
+        (event as { type: string }).type.endsWith(".authentication"),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        data: expect.objectContaining({ reason: "unavailable" }),
+      }),
+    ]);
+  }
+});
+
 test("unacknowledged timeout prevents critical execution even if delivery is uncertain", async () => {
   calls.length = 0;
   const response = await createWebtrigger({

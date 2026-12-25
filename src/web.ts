@@ -1,7 +1,7 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
 import { auditEmitter, type DispatchAudit } from "./audit";
-import { type Response, respond, validateEnvelope } from "./envelope";
 import { parseCatalog, type Reviewed } from "./catalog";
+import { type Response, respond, validateEnvelope } from "./envelope";
 import { type BuiltinErrorName, resolveErrors } from "./errors";
 import { executor, type Options } from "./executor";
 import { type Mode, type Policy, webDocument } from "./exposure";
@@ -44,17 +44,6 @@ export function createTestProfileSelection<Context>(
           ]),
         )
     : productionSelection;
-}
-
-/** Await app-owned authorization; a failing hook denies as unavailable without leaking content. */
-async function decide(
-  check: () => Promise<boolean>,
-): Promise<"allowed" | "denied" | "unavailable"> {
-  try {
-    return (await check()) ? "allowed" : "denied";
-  } catch {
-    return "unavailable";
-  }
 }
 
 /** Reviewed methods present in the selection with their reviewed execution mode. */
@@ -116,13 +105,17 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     context: Context,
     emit: DispatchAudit["emit"],
   ): Promise<boolean> => {
-    const decision = await decide(async () => {
-      if ((await options.authorize?.(method, mode, context)) !== true)
-        return false;
-      return (
-        mode !== "asUser" || (await options.canActAsUser?.(context)) === true
-      );
-    });
+    let decision: "allowed" | "denied" | "unavailable";
+    try {
+      decision =
+        (await options.authorize?.(method, mode, context)) === true &&
+        (mode !== "asUser" || (await options.canActAsUser?.(context)) === true)
+          ? "allowed"
+          : "denied";
+    } catch {
+      // A failing hook denies as unavailable without leaking content.
+      decision = "unavailable";
+    }
     await emit("authorization", decision, method);
     return decision === "allowed";
   };
