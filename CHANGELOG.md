@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## [unreleased]
+## [0.2.0] - 2026-12-25
 
 ### 🚀 Features
 
@@ -11,6 +11,41 @@ All notable changes to this project are documented here.
 - _(generator)_ Support oneOf unions
 - _(discovery)_ Export the published discovery view
 - _(web)_ Invoke web Commands without JSON-RPC framing
+- _(audit)_ Export the audit session for direct callers
+- _(client)_ Share one RPC client across transports
+- _(discovery)_ Check deployed discovery against the catalog
+- _(errors)_ Let handler failures carry error data
+- _(errors)_ [**breaking**] Report executor failures with data
+- _(web)_ [**breaking**] Let authorize wait, optionally for discovery
+- _(generator)_ [**breaking**] Own artifact file names and drift check
+- _(errors)_ [**breaking**] Type failure names by error catalog
+- _(schema)_ Accept title and description annotations
+- _(schema)_ Accept examples annotations on schemas
+- _(schema)_ Accept and publish param descriptions
+
+### 🐛 Bug Fixes
+
+- _(webtrigger)_ Share one correlation ID per request
+- _(web)_ [**breaking**] Fail closed on critical methods without audit
+- _(web)_ Apply one rule to unpublished audits
+- _(webtrigger)_ Classify authentication once
+- _(testing)_ [**breaking**] Reuse the webtrigger transport in the harness
+- _(schema)_ [**breaking**] Bound method summaries and descriptions
+
+### 🚜 Refactor
+
+- _(shapes)_ Share plain-object guard and error type
+- _(executor)_ Own the routable command table
+- _(dispatcher)_ Share one command runner, drop json-rpc-2.0
+- _(catalog)_ Parse the catalog once
+- _(schema)_ Drive schema rules from one keyword table
+- _(errors)_ Type built-in error names
+- _(generator)_ Trim the contract generator
+- _(schema)_ Trim profile and reviewed-policy checks
+- _(testing)_ [**breaking**] Trim the RPC peer fake and test harness
+- _(webtrigger)_ Trim web authentication and authorization
+- _(errors)_ [**breaking**] Simplify error-name typing
+- _(audit)_ Inline one-caller helpers
 
 ### 📚 Documentation
 
@@ -22,6 +57,7 @@ All notable changes to this project are documented here.
 - _(webtrigger)_ Isolate state and share Jira helpers
 - _(build)_ Always run built-package tests
 - _(generator)_ Generate a Workdown-shaped catalog end to end
+- _(web)_ Pin that empty handler entries do not route
 
 ## [0.1.0] - 2026-12-22
 
@@ -108,3 +144,4 @@ All notable changes to this project are documented here.
 - _(lint)_ Update Biome schema reference
 - _(tooling)_ Configure coverage-backed Fallow checks
 - _(fallow)_ Drop redundant dependency ignores
+- _(release)_ V0.1.0
