@@ -1,48 +1,5 @@
 import { mapSchema, type OpenRpcDocument, type OpenRpcSchema } from "./openrpc";
-import { fail, isPlainObject } from "./shapes";
-
-export type Mode = "asApp" | "asUser";
-/** Reviewed web exposure per method, as generated and as read from the catalog. */
-export type Policy = Record<
-  string,
-  { execution: Mode; audit: "standard" | "critical" }
->;
-type Metadata = {
-  web?: boolean;
-  execution?: Mode;
-  audit?: "standard" | "critical";
-};
-const metadataFields: Record<keyof Metadata, (value: unknown) => boolean> = {
-  web: (value) => value === undefined || typeof value === "boolean",
-  execution: (value) =>
-    value === undefined || value === "asApp" || value === "asUser",
-  audit: (value) =>
-    value === undefined || value === "standard" || value === "critical",
-};
-/**
- * The reviewed web policy for a method, or undefined when it is not web-exposed.
- * Rejects malformed reviewed metadata rather than weakening it silently.
- */
-export function reviewedPolicy(method: {
-  name?: unknown;
-  "x-forge-ahead"?: unknown;
-}): Policy[string] | undefined {
-  const value = method["x-forge-ahead"];
-  if (value === undefined) return undefined;
-  if (!isPlainObject(value))
-    fail(`${String(method.name)}.x-forge-ahead`, "invalid reviewed metadata");
-  if (Object.keys(value).some((key) => !Object.hasOwn(metadataFields, key)))
-    fail(`${String(method.name)}.x-forge-ahead`, "invalid reviewed metadata");
-  const metadata = value as Record<keyof Metadata, unknown>;
-  for (const [key, accepts] of Object.entries(metadataFields))
-    if (key in value && !accepts(metadata[key as keyof Metadata]))
-      fail(`${String(method.name)}.x-forge-ahead`, "invalid reviewed metadata");
-  const { web, execution, audit } = value as Metadata;
-  if (web !== true) return undefined;
-  if (!execution || !audit)
-    fail(`${String(method.name)}.x-forge-ahead`, "invalid reviewed metadata");
-  return { execution, audit };
-}
+import { isPlainObject } from "./shapes";
 
 /** Project selected methods and transitively referenced schemas; strip private metadata. */
 export function webDocument(

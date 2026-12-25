@@ -1,10 +1,46 @@
 import { validateErrorMetadata } from "./error-metadata";
-import { type Policy, reviewedPolicy } from "./exposure";
 import { annotationLimits, type OpenRpcDocument } from "./openrpc";
 import { boundedString, fail, isPlainObject, list, object } from "./shapes";
 
-/** One method's reviewed web exposure. */
-export type Reviewed = Policy[string];
+export type Mode = "asApp" | "asUser";
+export type AuditLevel = "standard" | "critical";
+/** Reviewed web exposure for one method. */
+export type ReviewedPolicy = { execution: Mode; audit: AuditLevel };
+/** Generated web policy indexed by method name. */
+export type Policy = Record<string, ReviewedPolicy>;
+function reviewedPolicy(
+  method: Record<string, unknown>,
+): ReviewedPolicy | undefined {
+  const value = method["x-forge-ahead"];
+  if (value === undefined) return undefined;
+  const where = `${String(method["name"])}.x-forge-ahead`;
+  if (!isPlainObject(value)) fail(where, "invalid reviewed metadata");
+  if (
+    Object.keys(value).some(
+      (key) => key !== "web" && key !== "execution" && key !== "audit",
+    )
+  )
+    fail(where, "invalid reviewed metadata");
+
+  const { web, execution, audit } = value;
+  if (web !== undefined && typeof web !== "boolean")
+    fail(where, "invalid reviewed metadata");
+  if (
+    execution !== undefined &&
+    execution !== "asApp" &&
+    execution !== "asUser"
+  )
+    fail(where, "invalid reviewed metadata");
+  if (audit !== undefined && audit !== "standard" && audit !== "critical")
+    fail(where, "invalid reviewed metadata");
+  if (web !== true) return undefined;
+  if (
+    (execution !== "asApp" && execution !== "asUser") ||
+    (audit !== "standard" && audit !== "critical")
+  )
+    fail(where, "invalid reviewed metadata");
+  return { execution, audit };
+}
 
 /** An OpenRPC document checked once, plus each web method's reviewed policy. */
 export type Catalog = {
@@ -12,7 +48,7 @@ export type Catalog = {
   /** Every method in catalog order, with its checked name and untrusted body. */
   methods: readonly { name: string; method: Record<string, unknown> }[];
   /** Reviewed web methods in catalog order; absent names are not web-exposed. */
-  reviewed: ReadonlyMap<string, Reviewed>;
+  reviewed: ReadonlyMap<string, ReviewedPolicy>;
 };
 
 const methodName = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/;
@@ -48,7 +84,7 @@ function validateParamDescriptions(name: string, params: unknown) {
  */
 export function parseCatalog(document: unknown): Catalog {
   const doc = object(document, "OpenRPC document");
-  const reviewed = new Map<string, Reviewed>();
+  const reviewed = new Map<string, ReviewedPolicy>();
   const names = new Set<string>();
   const methods = list(doc["methods"], "methods").map((value, index) => {
     const where = `methods[${index}]`;

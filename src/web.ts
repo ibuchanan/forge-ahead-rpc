@@ -1,10 +1,15 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
 import { auditEmitter, type DispatchAudit } from "./audit";
-import { parseCatalog, type Reviewed } from "./catalog";
+import {
+  parseCatalog,
+  type Mode,
+  type Policy,
+  type ReviewedPolicy,
+} from "./catalog";
 import { type Response, respond, validateEnvelope } from "./envelope";
 import { type BuiltinErrorName, resolveErrors } from "./errors";
 import { executor, type Options } from "./executor";
-import { type Mode, type Policy, webDocument } from "./exposure";
+import { webDocument } from "./exposure";
 import type { OpenRpcDocument } from "./openrpc";
 import { commandRunner } from "./runner";
 import { canonical, type ErrorMember } from "./shapes";
@@ -48,9 +53,9 @@ export function createTestProfileSelection<Context>(
 
 /** Reviewed methods present in the selection with their reviewed execution mode. */
 function selectedMethods(
-  reviewed: ReadonlyMap<string, Reviewed>,
+  reviewed: ReadonlyMap<string, ReviewedPolicy>,
   selection: Record<string, Mode>,
-): ReadonlyMap<string, Reviewed> {
+): ReadonlyMap<string, ReviewedPolicy> {
   return new Map(
     [...reviewed].filter(
       ([name, { execution }]) =>

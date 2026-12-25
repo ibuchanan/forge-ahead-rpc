@@ -275,6 +275,28 @@ test("generation and the runtime reject a malformed catalog with the same messag
   }
 });
 
+test("generation and runtime reject malformed reviewed policy with the same message", () => {
+  const [method] = document.methods;
+  for (const metadata of [
+    null,
+    [],
+    { extra: true },
+    { web: 1 },
+    { web: true },
+    { web: true, execution: "asAdmin", audit: "standard" },
+    { web: true, execution: "asApp", audit: "low" },
+    { web: true, execution: "asUser", audit: "critical", extra: false },
+  ]) {
+    const catalog = {
+      ...document,
+      methods: [{ ...method, "x-forge-ahead": metadata }],
+    } as typeof document;
+    const message = "public.one.x-forge-ahead: invalid reviewed metadata";
+    expect(() => generateContract(catalog, "fixture.json")).toThrow(message);
+    expect(() => createWebDispatcher({ ...options, catalog })).toThrow(message);
+  }
+});
+
 test("selected asUser method needs an explicit Forge user-context check", async () => {
   let calls = 0;
   const web = createWebDispatcher({

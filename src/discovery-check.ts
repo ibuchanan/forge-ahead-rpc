@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Mode } from "./exposure";
+import type { Mode } from "./catalog";
 import type { OpenRpcDocument } from "./openrpc";
 import { canonical, isPlainObject } from "./shapes";
 import { publishedDocument } from "./web";
