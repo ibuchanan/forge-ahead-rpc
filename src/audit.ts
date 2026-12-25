@@ -80,22 +80,6 @@ export function assertAuditPort<Installation, Principal>(
     throw new Error("invalid audit configuration");
 }
 
-/** Format a single allowlisted CloudEvent without copying request or exception data. */
-export function auditEvent(
-  source: string,
-  phase: AuditPhase,
-  data: AuditEvent["data"],
-): AuditEvent {
-  return {
-    specversion: "1.0",
-    id: randomUUID(),
-    source,
-    type: `com.forge-ahead.rpc.${phase}`,
-    time: new Date().toISOString(),
-    data: { ...data },
-  };
-}
-
 /**
  * Create one correlated audit session for a dispatch or invoke outside the webtrigger.
  * The port is validated and copied, so later mutation cannot change its timeout.
@@ -125,13 +109,20 @@ export function auditSession<Installation, Principal>(
       try {
         const accountId =
           principal === undefined ? undefined : port.accountId?.(principal);
-        const event = auditEvent(port.source, phase, {
-          ...identity,
-          correlationId,
-          reason,
-          ...(accountId ? { accountId } : {}),
-          ...(method ? { method } : {}),
-        });
+        const event: AuditEvent = {
+          specversion: "1.0",
+          id: randomUUID(),
+          source: port.source,
+          type: `com.forge-ahead.rpc.${phase}`,
+          time: new Date().toISOString(),
+          data: {
+            ...identity,
+            correlationId,
+            reason,
+            ...(accountId ? { accountId } : {}),
+            ...(method ? { method } : {}),
+          },
+        };
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
           await Promise.race([

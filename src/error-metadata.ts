@@ -21,7 +21,7 @@ export function validateErrorMetadata(method: {
       !Number.isInteger(error["code"]) ||
       typeof error["message"] !== "string" ||
       codes.has(error["code"] as number) ||
-      (Object.hasOwn(error, "data") && !isJsonValue(error["data"], new Set()))
+      (Object.hasOwn(error, "data") && !isJsonValue(error["data"]))
     )
       invalid();
     codes.add(error["code"] as number);
@@ -42,7 +42,10 @@ export function validateErrorMetadata(method: {
 }
 
 /** Plain JSON only: no cycles, functions, class instances, or non-finite numbers. */
-export function isJsonValue(value: unknown, ancestors: Set<object>): boolean {
+export function isJsonValue(
+  value: unknown,
+  ancestors = new Set<object>(),
+): boolean {
   if (value === null || typeof value === "string" || typeof value === "boolean")
     return true;
   if (typeof value === "number") return Number.isFinite(value);

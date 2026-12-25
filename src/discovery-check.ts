@@ -35,7 +35,7 @@ export async function checkDiscovery(
   selection?: Record<string, Mode>,
 ): Promise<{ digest: string }> {
   const expected = publishedDocument(catalog, selection);
-  const digest = `sha256:${sha256(canonical(expected))}`;
+  const digest = `sha256:${createHash("sha256").update(canonical(expected)).digest("hex")}`;
   const differences = compare(expected, await client.call("rpc.discover"));
   if (Object.values(differences).some((names) => names.length > 0))
     throw Object.assign(new Error(describe(differences)), {
@@ -109,8 +109,4 @@ function describe({
     document.length > 0 && `changed document (${document.join(", ")})`,
   ].filter(Boolean);
   return `Deployed discovery does not match the catalog: ${parts.join("; ")}`;
-}
-
-function sha256(text: string): string {
-  return createHash("sha256").update(text).digest("hex");
 }

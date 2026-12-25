@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { err, ok } from "@forge-ahead/errors";
-import { auditEvent } from "../src/audit";
 import { createWebtrigger, type WebtriggerRequest } from "../src/webtrigger";
 
 const catalog = {
@@ -74,26 +73,6 @@ const request = {
   }),
 };
 const trusted = { installation: { id: "install", environment: "development" } };
-
-test("CloudEvent formatter uses unique IDs and a stable safe envelope", () => {
-  const data = {
-    correlationId: "correlation",
-    installationId: "install",
-    environment: "dev",
-    reason: "denied" as const,
-  };
-  const one = auditEvent("urn:rpc:test", "authorization", data);
-  const two = auditEvent("urn:rpc:test", "authorization", data);
-  expect(one).toEqual({
-    specversion: "1.0",
-    id: expect.any(String),
-    source: "urn:rpc:test",
-    type: "com.forge-ahead.rpc.authorization",
-    time: expect.any(String),
-    data,
-  });
-  expect(one.id).not.toBe(two.id);
-});
 
 test("missing authorization emits invalid-credentials without dispatch", async () => {
   events.length = 0;

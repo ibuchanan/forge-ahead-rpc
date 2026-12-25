@@ -224,3 +224,34 @@ test("a session keeps the port it was created with", async () => {
   expect(await audit.emit("attempt", "started", "write.one")).toBe(true);
   expect(calls).toEqual(["com.forge-ahead.rpc.attempt"]);
 });
+
+test("each published event has its own ID and only allowlisted data", async () => {
+  const { events, port } = recorder();
+  const audit = createAuditSession(port, installation, principal);
+  await audit.emit("authorization", "denied", "write.one");
+  await audit.emit("outcome", "failed");
+  const [first, second] = events;
+  expect(first).toEqual({
+    specversion: "1.0",
+    id: expect.any(String),
+    source: "urn:forge-ahead:rpc:session",
+    type: "com.forge-ahead.rpc.authorization",
+    time: expect.any(String),
+    data: {
+      correlationId: expect.any(String),
+      installationId: "install",
+      environment: "development",
+      accountId: "verified",
+      reason: "denied",
+      method: "write.one",
+    },
+  });
+  expect(second?.data).toEqual({
+    correlationId: first?.data.correlationId ?? "",
+    installationId: "install",
+    environment: "development",
+    accountId: "verified",
+    reason: "failed",
+  });
+  expect(second?.id).not.toBe(first?.id);
+});

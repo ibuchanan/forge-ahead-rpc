@@ -68,9 +68,7 @@ function handlerFailure(
   if (!name) return { name: "command-failed" };
   if (!explicit || !Object.hasOwn(explicit, "data")) return { name };
   const data = explicit["data"];
-  return isJsonValue(data, new Set())
-    ? { name, data }
-    : { name: "internal-error" };
+  return isJsonValue(data) ? { name, data } : { name: "internal-error" };
 }
 
 type Command<Context> = {

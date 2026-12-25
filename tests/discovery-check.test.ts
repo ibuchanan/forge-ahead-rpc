@@ -115,6 +115,14 @@ test("a deployment serving the catalog's published view passes with a stable dig
   expect(second.digest).toBe(first.digest);
 });
 
+test("the digest is sha256 over the canonical expected view", async () => {
+  // Known-good value for this file's catalog; changes only if the published view or its canonical form does.
+  const { digest } = await checkDiscovery(deployed(catalog), catalog);
+  expect(digest).toBe(
+    "sha256:44de48d5a348eebddff6a8f663d61e913380ace5e7bbfffc1dbe87853602b03d",
+  );
+});
+
 /** Run the check and return the mismatch it rejects with. */
 async function mismatch(deployedCatalog: OpenRpcDocument) {
   const failure = await checkDiscovery(deployed(deployedCatalog), catalog).then(
