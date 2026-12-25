@@ -12,9 +12,9 @@ import { join } from "node:path";
 import { webDocument } from "../src/exposure";
 import { generateContract, generateContractFiles } from "../src/generator";
 import {
+  keywordRule,
   type OpenRpcDocument,
   type OpenRpcSchema,
-  schemaKeywords,
 } from "../src/openrpc";
 
 const doc = {
@@ -55,7 +55,7 @@ const doc = {
 };
 
 test("every generated schema keyword survives public discovery", () => {
-  const cases: Record<(typeof schemaKeywords)[number], OpenRpcSchema> = {
+  const cases: Record<keyof OpenRpcSchema, OpenRpcSchema> = {
     $ref: { $ref: "#/components/schemas/Label" },
     type: { type: "boolean" },
     properties: {
@@ -97,7 +97,7 @@ test("every generated schema keyword survives public discovery", () => {
       oneOf: [{ $ref: "#/components/schemas/Label" }, { type: "null" }],
     },
   };
-  expect(Object.keys(cases).sort()).toEqual([...schemaKeywords].sort());
+  for (const key of Object.keys(cases)) expect(keywordRule(key)).toBeDefined();
   for (const schema of Object.values(cases)) {
     const catalog: OpenRpcDocument = {
       openrpc: "1.3.2",

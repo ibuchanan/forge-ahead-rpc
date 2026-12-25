@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import * as fc from "fast-check";
 import { webDocument } from "../src/exposure";
 import {
+  keywordRule,
   type OpenRpcDocument,
   type OpenRpcSchema,
-  schemaKeywords,
 } from "../src/openrpc";
 
 /** Planted in every private extension; it must never reach a public view. */
@@ -166,7 +166,7 @@ test("a public view exposes no private metadata and only known schema keywords",
           expect(allowedMethodKeys).toContain(key);
       for (const s of schemasOf(view))
         for (const key of Object.keys(s))
-          expect(schemaKeywords as readonly string[]).toContain(key);
+          expect(keywordRule(key)).toBeDefined();
     }),
   );
 });

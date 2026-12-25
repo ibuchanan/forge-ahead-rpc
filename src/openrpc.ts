@@ -27,13 +27,7 @@ const schemaKeywordTable = {
   minItems: { type: "array" },
   maxItems: { type: "array" },
   oneOf: { nesting: "list" },
-} as const satisfies Record<string, KeywordRule>;
-type SchemaKeyword = keyof typeof schemaKeywordTable;
-
-/** Keywords supported by the bounded draft-07 schema profile. */
-export const schemaKeywords = Object.keys(
-  schemaKeywordTable,
-) as readonly SchemaKeyword[];
+} as const satisfies Record<keyof OpenRpcSchema, KeywordRule>;
 
 /** The table entry for a supported keyword, or undefined for any other key. */
 export function keywordRule(key: string): KeywordRule | undefined {

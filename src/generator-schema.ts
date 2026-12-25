@@ -1,9 +1,4 @@
-import {
-  keywordRule,
-  mapSchema,
-  type OpenRpcSchema,
-  schemaKeywords,
-} from "./openrpc";
+import { keywordRule, mapSchema, type OpenRpcSchema } from "./openrpc";
 import { isPlainObject } from "./shapes";
 
 type Obj = Record<string, unknown>;
@@ -32,9 +27,7 @@ function requireType(
   const { kinds, message } = keywordTypes[type];
   if (
     !kinds.includes(kind) &&
-    schemaKeywords.some(
-      (key) => keywordRule(key)?.type === type && key in schema,
-    )
+    Object.keys(schema).some((key) => keywordRule(key)?.type === type)
   )
     fail(where, message);
 }
@@ -144,11 +137,13 @@ function validateCounts(schema: Obj, min: string, max: string, where: string) {
         (schema[key] as number) < 0)
     )
       fail(where, `${key} must be nonnegative integer`);
-  if (
-    typeof schema[min] === "number" &&
-    typeof schema[max] === "number" &&
-    schema[min] > schema[max]
-  )
+  validateOrder(schema, min, max, where);
+}
+
+/** Reject a numeric lower limit above its upper limit. */
+function validateOrder(schema: Obj, min: string, max: string, where: string) {
+  const [lower, upper] = [schema[min], schema[max]];
+  if (typeof lower === "number" && typeof upper === "number" && lower > upper)
     fail(where, `${min} exceeds ${max}`);
 }
 
@@ -163,12 +158,7 @@ function validateBounds(schema: Obj, kind: string, where: string) {
   for (const key of ["minimum", "maximum"])
     if (key in schema && !Number.isFinite(schema[key]))
       fail(where, `${key} must be a finite number`);
-  if (
-    typeof schema["minimum"] === "number" &&
-    typeof schema["maximum"] === "number" &&
-    schema["minimum"] > schema["maximum"]
-  )
-    fail(where, "minimum exceeds maximum");
+  validateOrder(schema, "minimum", "maximum", where);
 }
 
 /** maxItems is required so every array, like the request body, has a declared bound. */

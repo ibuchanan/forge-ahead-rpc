@@ -19,13 +19,16 @@ const metadataFields: Record<keyof Metadata, (value: unknown) => boolean> = {
   audit: (value) =>
     value === undefined || value === "standard" || value === "critical",
 };
-/** Reject malformed reviewed method policy rather than weakening it silently. */
-function methodMetadata(method: {
+/**
+ * The reviewed web policy for a method, or undefined when it is not web-exposed.
+ * Rejects malformed reviewed metadata rather than weakening it silently.
+ */
+export function reviewedPolicy(method: {
   name?: unknown;
   "x-forge-ahead"?: unknown;
-}): Metadata {
+}): Policy[string] | undefined {
   const value = method["x-forge-ahead"];
-  if (value === undefined) return {};
+  if (value === undefined) return undefined;
   function invalid(): never {
     throw new Error(
       `${String(method.name)}.x-forge-ahead: invalid reviewed metadata`,
@@ -37,18 +40,10 @@ function methodMetadata(method: {
   const metadata = value as Record<keyof Metadata, unknown>;
   for (const [key, accepts] of Object.entries(metadataFields))
     if (key in value && !accepts(metadata[key as keyof Metadata])) invalid();
-  if (metadata.web === true && (!metadata.execution || !metadata.audit))
-    invalid();
-  return value as Metadata;
-}
-
-/** The reviewed web policy for a method, or undefined when it is not web-exposed. */
-export function reviewedPolicy(method: {
-  name?: unknown;
-  "x-forge-ahead"?: unknown;
-}): Policy[string] | undefined {
-  const { web, execution, audit } = methodMetadata(method);
-  return web === true && execution && audit ? { execution, audit } : undefined;
+  const { web, execution, audit } = value as Metadata;
+  if (web !== true) return undefined;
+  if (!execution || !audit) invalid();
+  return { execution, audit };
 }
 
 /** Project selected methods and transitively referenced schemas; strip private metadata. */

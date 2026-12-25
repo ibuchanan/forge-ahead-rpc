@@ -39,6 +39,13 @@ test("validation rejects invalid schemas before TypeScript emission", () => {
   expect(() =>
     validateSchema({ type: "string", minLength: -1 }, "result", new Map()),
   ).toThrow("result: minLength must be nonnegative integer");
+  expect(() =>
+    validateSchema(
+      { type: "string", minLength: 3, maxLength: 2 },
+      "result",
+      new Map(),
+    ),
+  ).toThrow("result: minLength exceeds maxLength");
 });
 
 test("a property named __proto__ is kept as an ordinary property", () => {
