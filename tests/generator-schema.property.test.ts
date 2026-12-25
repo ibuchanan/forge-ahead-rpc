@@ -245,7 +245,7 @@ test("an unsupported keyword anywhere is rejected with the location of the offen
     "format",
     "anyOf",
     "default",
-    "title",
+    "$comment",
   );
   fc.assert(
     fc.property(authored, keyword, (input, extra) => {

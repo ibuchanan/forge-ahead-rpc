@@ -213,3 +213,47 @@ test("a discovery result without a method list fails without quoting it", async 
   });
   expect(`${failure.message} ${JSON.stringify(failure)}`).not.toMatch(/token/);
 });
+
+test("a deployment that drops or changes a schema annotation fails, naming the part", async () => {
+  const annotatedCount = {
+    ...issueCount,
+    result: {
+      name: "count",
+      schema: { ...issueCount.result.schema, title: "Open issue count" },
+    },
+  } as Method;
+  const annotated = {
+    ...document([issueRead, annotatedCount]),
+    components: {
+      schemas: {
+        Key: { type: "string", maxLength: 32, description: "Jira issue key" },
+      },
+    },
+  } as OpenRpcDocument;
+  const failure = (deployedCatalog: OpenRpcDocument) =>
+    checkDiscovery(deployed(deployedCatalog), annotated).then(
+      () => expect.unreachable("deployment should not match the catalog"),
+      (error: unknown) => (error as DiscoveryMismatch).differences,
+    );
+  await expect(
+    checkDiscovery(deployed(annotated), annotated),
+  ).resolves.toHaveProperty("digest");
+  expect(
+    await failure({ ...annotated, methods: [issueRead, issueCount] }),
+  ).toEqual({
+    added: [],
+    removed: [],
+    changed: [{ method: "issue.count", parts: ["result"] }],
+    document: [],
+  });
+  expect(
+    await failure({
+      ...annotated,
+      components: {
+        schemas: {
+          Key: { type: "string", maxLength: 32, description: "Any key" },
+        },
+      },
+    }),
+  ).toEqual({ added: [], removed: [], changed: [], document: ["components"] });
+});

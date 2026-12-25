@@ -3,12 +3,18 @@ import { type ErrorMember, isPlainObject } from "./shapes";
 type KeywordRule = {
   type?: "string" | "number" | "array" | "object";
   nesting?: "schema" | "map" | "list";
+  /** Documentation that never affects validation, with its maximum length in code points. */
+  annotation?: number;
 };
+
+/** Shared documentation limits, in Unicode code points as `maxLength` counts them. */
+const annotationLimits = { title: 200, description: 2000 } as const;
 
 /**
  * Every keyword in the bounded draft-07 schema profile: the type it applies to
  * (`number` covers integer and number; absent means any type), and whether its
- * value holds one schema, a map of schemas, or a list of schemas.
+ * value holds one schema, a map of schemas, or a list of schemas. Annotation
+ * keywords document a schema without constraining it.
  */
 const schemaKeywordTable = {
   $ref: {},
@@ -27,6 +33,8 @@ const schemaKeywordTable = {
   minItems: { type: "array" },
   maxItems: { type: "array" },
   oneOf: { nesting: "list" },
+  title: { annotation: annotationLimits.title },
+  description: { annotation: annotationLimits.description },
 } as const satisfies Record<keyof OpenRpcSchema, KeywordRule>;
 
 /** The table entry for a supported keyword, or undefined for any other key. */
@@ -87,6 +95,8 @@ export type OpenRpcSchema = {
   minItems?: number;
   maxItems?: number;
   oneOf?: readonly OpenRpcSchema[];
+  title?: string;
+  description?: string;
 };
 
 /** Static JSON metadata; not a JSON Schema or executable error definition. */

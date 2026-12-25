@@ -193,15 +193,36 @@ function validateObject(schema: Obj, types: unknown[], where: string) {
     fail(where, "required must list unique declared properties");
 }
 
-/** oneOf stands alone so its type is exactly the union of its members. */
+/** oneOf stands alone, apart from annotations, so its type is exactly the union of its members. */
 function validateUnion(schema: Obj, where: string) {
-  if (Object.keys(schema).length !== 1)
+  if (
+    Object.keys(schema).some(
+      (key) => key !== "oneOf" && keywordRule(key)?.annotation === undefined,
+    )
+  )
     fail(where, "oneOf cannot have siblings");
   const members = list(schema["oneOf"], where);
   if (members.length < 2) fail(where, "oneOf requires at least two members");
 }
 
-/** Validate and normalize a schema without emitting TypeScript. */
+/** Annotations are strings bounded in code points, as `maxLength` counts them. */
+function validateAnnotations(schema: Obj, where: string) {
+  for (const [key, value] of Object.entries(schema)) {
+    const limit = keywordRule(key)?.annotation;
+    if (limit === undefined) continue;
+    if (typeof value !== "string") fail(where, `${key} must be a string`);
+    if (Array.from(value).length > limit)
+      fail(where, `${key} exceeds ${limit} characters`);
+  }
+}
+
+/** Normalized schemas feed Ajv, which embeds them, so annotations are dropped there. */
+function withoutAnnotations(schema: OpenRpcSchema): OpenRpcSchema {
+  const { title: _title, description: _description, ...rest } = schema;
+  return rest;
+}
+
+/** Validate and normalize a schema, without annotations, and without emitting TypeScript. */
 export function validateSchema(
   value: unknown,
   where: string,
@@ -211,6 +232,7 @@ export function validateSchema(
   const schema = object(value, where);
   for (const key of Object.keys(schema))
     if (!keywordRule(key)) fail(where, `unsupported keyword ${key}`);
+  validateAnnotations(schema, where);
   if ("$ref" in schema) {
     const ref = schema["$ref"];
     if (Object.keys(schema).length !== 1)
@@ -224,7 +246,7 @@ export function validateSchema(
     validateSchema(child, `${where}${path}`, refs, stack);
   if ("oneOf" in schema) {
     validateUnion(schema, where);
-    return mapSchema(schema, visit);
+    return withoutAnnotations(mapSchema(schema, visit));
   }
   const { kind, types } = schemaKind(schema, where);
   validateLiterals(schema, kind, types, where);
@@ -233,7 +255,7 @@ export function validateSchema(
   validateItems(schema, kind, where);
   requireType(schema, kind, "object", where);
   if (kind === "object") validateObject(schema, types, where);
-  const normalized = mapSchema(schema, visit);
+  const normalized = withoutAnnotations(mapSchema(schema, visit));
   if (kind === "object" && !("properties" in schema))
     normalized.properties = {};
   if (schema["type"] === undefined) normalized.type = kind;

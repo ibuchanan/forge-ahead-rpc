@@ -96,6 +96,11 @@ test("every generated schema keyword survives public discovery", () => {
     oneOf: {
       oneOf: [{ $ref: "#/components/schemas/Label" }, { type: "null" }],
     },
+    title: { title: "Label", type: "string" },
+    description: {
+      description: "Either label",
+      oneOf: [{ $ref: "#/components/schemas/Label" }, { type: "null" }],
+    },
   };
   for (const key of Object.keys(cases)) expect(keywordRule(key)).toBeDefined();
   for (const schema of Object.values(cases)) {
