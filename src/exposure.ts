@@ -1,5 +1,5 @@
 import { mapSchema, type OpenRpcDocument, type OpenRpcSchema } from "./openrpc";
-import { isPlainObject } from "./shapes";
+import { fail, isPlainObject } from "./shapes";
 
 export type Mode = "asApp" | "asUser";
 /** Reviewed web exposure per method, as generated and as read from the catalog. */
@@ -29,20 +29,18 @@ export function reviewedPolicy(method: {
 }): Policy[string] | undefined {
   const value = method["x-forge-ahead"];
   if (value === undefined) return undefined;
-  function invalid(): never {
-    throw new Error(
-      `${String(method.name)}.x-forge-ahead: invalid reviewed metadata`,
-    );
-  }
-  if (!isPlainObject(value)) invalid();
+  if (!isPlainObject(value))
+    fail(`${String(method.name)}.x-forge-ahead`, "invalid reviewed metadata");
   if (Object.keys(value).some((key) => !Object.hasOwn(metadataFields, key)))
-    invalid();
+    fail(`${String(method.name)}.x-forge-ahead`, "invalid reviewed metadata");
   const metadata = value as Record<keyof Metadata, unknown>;
   for (const [key, accepts] of Object.entries(metadataFields))
-    if (key in value && !accepts(metadata[key as keyof Metadata])) invalid();
+    if (key in value && !accepts(metadata[key as keyof Metadata]))
+      fail(`${String(method.name)}.x-forge-ahead`, "invalid reviewed metadata");
   const { web, execution, audit } = value as Metadata;
   if (web !== true) return undefined;
-  if (!execution || !audit) invalid();
+  if (!execution || !audit)
+    fail(`${String(method.name)}.x-forge-ahead`, "invalid reviewed metadata");
   return { execution, audit };
 }
 

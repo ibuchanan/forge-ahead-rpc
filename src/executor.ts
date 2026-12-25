@@ -4,13 +4,12 @@ import {
   ok,
   type Result,
 } from "@forge-ahead/errors";
-import { isJsonValue } from "./error-metadata";
 import {
   type BuiltinErrorName,
   type ResolvedErrors,
   resolveErrors,
 } from "./errors";
-import { isPlainObject } from "./shapes";
+import { isJsonValue, isPlainObject } from "./shapes";
 
 /**
  * A public failure name with optional handler-supplied JSON `data`.

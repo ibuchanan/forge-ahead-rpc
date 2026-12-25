@@ -8,6 +8,65 @@ export function isPlainObject(
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+/** Throw a consistently located validation error. */
+export function fail(where: string, reason: string): never {
+  throw new Error(`${where}: ${reason}`);
+}
+
+/** Require an object at an untrusted-input boundary. */
+export function object(value: unknown, where: string): Record<string, unknown> {
+  return isPlainObject(value) ? value : fail(where, "expected object");
+}
+
+/** Require a list at an untrusted-input boundary. */
+export function list(value: unknown, where: string): unknown[] {
+  return Array.isArray(value) ? value : fail(where, "expected array");
+}
+
+/** Validate an annotation string using the profile's code-point limit. */
+export function boundedString(
+  where: string,
+  field: string,
+  value: unknown,
+  limit: number,
+): void {
+  if (typeof value !== "string") fail(where, `${field} must be a string`);
+  if (Array.from(value).length > limit)
+    fail(where, `${field} exceeds ${limit} characters`);
+}
+
+/** JSON-RPC request IDs are strings or finite numbers. */
+export function isRequestId(value: unknown): value is string | number {
+  return (
+    typeof value === "string" ||
+    (typeof value === "number" && Number.isFinite(value))
+  );
+}
+
+/** Plain JSON only: no cycles, functions, class instances, or non-finite numbers. */
+export function isJsonValue(
+  value: unknown,
+  ancestors = new Set<object>(),
+): boolean {
+  if (value === null || typeof value === "string" || typeof value === "boolean")
+    return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value !== "object" || ancestors.has(value)) return false;
+  if (
+    !Array.isArray(value) &&
+    Object.getPrototypeOf(value) !== Object.prototype &&
+    Object.getPrototypeOf(value) !== null
+  )
+    return false;
+  ancestors.add(value);
+  const values = Array.isArray(value)
+    ? Array.from(value)
+    : Object.values(value);
+  const valid = values.every((item) => isJsonValue(item, ancestors));
+  ancestors.delete(value);
+  return valid;
+}
+
 /** JSON with object keys sorted, so equal values serialize identically. */
 export function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;

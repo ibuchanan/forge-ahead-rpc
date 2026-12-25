@@ -1,8 +1,7 @@
 import { validateErrorMetadata } from "./error-metadata";
 import { type Policy, reviewedPolicy } from "./exposure";
-import { fail, list, object } from "./generator-schema";
 import { annotationLimits, type OpenRpcDocument } from "./openrpc";
-import { isPlainObject } from "./shapes";
+import { boundedString, fail, isPlainObject, list, object } from "./shapes";
 
 /** One method's reviewed web exposure. */
 export type Reviewed = Policy[string];
@@ -22,17 +21,6 @@ const methodAnnotationLimits = {
   description: annotationLimits.description,
 };
 
-function validateAnnotation(
-  where: string,
-  field: string,
-  value: unknown,
-  limit: number,
-) {
-  if (typeof value !== "string") fail(where, `${field} must be a string`);
-  if (Array.from(value).length > limit)
-    fail(where, `${field} exceeds ${limit} characters`);
-}
-
 /**
  * Param descriptions are published documentation: strings bounded in code
  * points like schema descriptions. Other param shape errors are the
@@ -43,7 +31,7 @@ function validateParamDescriptions(name: string, params: unknown) {
   for (const param of params) {
     if (!isPlainObject(param) || !Object.hasOwn(param, "description")) continue;
     const where = `${name}.params.${String(param["name"])}`;
-    validateAnnotation(
+    boundedString(
       where,
       "description",
       param["description"],
@@ -74,7 +62,7 @@ export function parseCatalog(document: unknown): Catalog {
     names.add(name);
     for (const [field, limit] of Object.entries(methodAnnotationLimits)) {
       if (Object.hasOwn(method, field))
-        validateAnnotation(name, field, method[field], limit);
+        boundedString(name, field, method[field], limit);
     }
     validateParamDescriptions(name, method["params"]);
     const policy = reviewedPolicy(method);

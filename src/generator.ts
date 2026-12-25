@@ -3,13 +3,8 @@ import { basename, join } from "node:path";
 import Ajv from "ajv";
 import standaloneCode from "ajv/dist/standalone/index.js";
 import { parseCatalog } from "./catalog";
-import {
-  emitSchemaType,
-  fail,
-  list,
-  object,
-  validateSchema,
-} from "./generator-schema";
+import { emitSchemaType, validateSchema } from "./generator-schema";
+import { fail, list, object } from "./shapes";
 
 type Obj = Record<string, unknown>;
 const identifier = /^[A-Za-z_$][\w$]*$/;

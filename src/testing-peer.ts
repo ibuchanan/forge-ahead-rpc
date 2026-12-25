@@ -1,5 +1,5 @@
 import type { Request as RpcRequest } from "./envelope";
-import type { ErrorMember } from "./shapes";
+import { isRequestId, type ErrorMember } from "./shapes";
 
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
@@ -90,8 +90,7 @@ function requestId(body: string): RpcRequest["id"] {
   } catch {
     throw new TypeError("Scripted RPC reply requires a JSON request body");
   }
-  if (typeof id === "string" || (typeof id === "number" && Number.isFinite(id)))
-    return id;
+  if (isRequestId(id)) return id;
   throw new TypeError(
     "Scripted RPC reply requires a single request with an ID",
   );

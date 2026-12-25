@@ -1,6 +1,12 @@
-import { isJsonValue } from "./error-metadata";
 import { keywordRule, mapSchema, type OpenRpcSchema } from "./openrpc";
-import { isPlainObject } from "./shapes";
+import {
+  boundedString,
+  fail,
+  isJsonValue,
+  isPlainObject,
+  list,
+  object,
+} from "./shapes";
 
 type Obj = Record<string, unknown>;
 
@@ -38,18 +44,6 @@ function kindOf(types: readonly unknown[]): string {
   return (
     (types.find((type) => type !== "null") as string | undefined) ?? "null"
   );
-}
-
-export function fail(where: string, reason: string): never {
-  throw new Error(`${where}: ${reason}`);
-}
-export function object(value: unknown, where: string): Obj {
-  return isPlainObject(value) ? value : fail(where, "expected object");
-}
-export function list(value: unknown, where: string): unknown[] {
-  return Array.isArray(value)
-    ? (value as unknown[])
-    : fail(where, "expected array");
 }
 
 function schemaKind(schema: Obj, where: string) {
@@ -234,9 +228,7 @@ function validateAnnotations(schema: Obj, where: string) {
     if (examples) validateExamples(value, examples, where);
     const limit = keywordRule(key)?.annotation;
     if (limit === undefined) continue;
-    if (typeof value !== "string") fail(where, `${key} must be a string`);
-    if (Array.from(value).length > limit)
-      fail(where, `${key} exceeds ${limit} characters`);
+    boundedString(where, key, value, limit);
   }
 }
 

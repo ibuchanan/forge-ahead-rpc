@@ -1,5 +1,5 @@
 import type { Result } from "@forge-ahead/errors";
-import { type ErrorMember, isPlainObject } from "./shapes";
+import { isPlainObject, isRequestId, type ErrorMember } from "./shapes";
 
 export type Request = {
   jsonrpc: "2.0";
@@ -35,11 +35,7 @@ export function validateEnvelope(
     }
   }
   const value = isPlainObject(parsed) ? parsed : null;
-  const id =
-    typeof value?.["id"] === "string" ||
-    (typeof value?.["id"] === "number" && Number.isFinite(value["id"]))
-      ? (value["id"] as string | number)
-      : null;
+  const id = isRequestId(value?.["id"]) ? value["id"] : null;
   if (
     !value ||
     Object.keys(value).some(
