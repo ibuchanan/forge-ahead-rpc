@@ -1,4 +1,4 @@
-import type { Request } from "./envelope";
+type Request = { params: Record<string, unknown>; id: string | number };
 import { isPlainObject } from "./shapes";
 import type { ErrorMember } from "./errors";
 import { jsonContentType } from "./outbound";

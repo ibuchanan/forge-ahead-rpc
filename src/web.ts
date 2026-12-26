@@ -6,15 +6,18 @@ import {
   type Policy,
   type ReviewedPolicy,
 } from "./catalog";
-import { resolveErrors } from "./errors";
-import { createDispatchFrame } from "./frame";
+import {
+  errorMember,
+  resolveErrors,
+  type BuiltinErrorName,
+  type ErrorFailure,
+  type ErrorMember,
+} from "./errors";
+import { createDispatchFrame, commandRunner } from "./dispatch";
 import { executor, type Options } from "./executor";
 import { webDocument } from "./exposure";
 import type { OpenRpcDocument } from "./openrpc";
-import { commandRunner } from "./runner";
-import { createSelectionAuthorizationGate } from "./web-gate";
 import { canonical } from "./shapes";
-import { errorMember, type ErrorFailure, type ErrorMember } from "./errors";
 
 /** Criticality comes only from the reviewed policy, so the core `critical` callback is not accepted. */
 export type WebOptions<Context> = Omit<Options<Context>, "critical"> & {
@@ -75,15 +78,47 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
   const publicDocument = webDocument(document, maximum);
   const selected = (context: Context) =>
     selectedMethods(maximum, options.selection?.(context) ?? {});
+  const authorize = async (
+    method: string,
+    mode: Mode,
+    context: Context,
+    emit: DispatchAudit["emit"],
+  ): Promise<Result<true, ErrorFailure<BuiltinErrorName>>> => {
+    let reason: "allowed" | "denied" | "unavailable";
+    try {
+      reason =
+        (await options.authorize?.(method, mode, context)) === true &&
+        (mode !== "asUser" || (await options.canActAsUser?.(context)) === true)
+          ? "allowed"
+          : "denied";
+    } catch {
+      reason = "unavailable";
+    }
+    await emit("authorization", reason, method);
+    return reason === "allowed" ? ok(true) : err({ name: "forbidden" });
+  };
+  const selectAndAuthorize = async (
+    method: string,
+    context: Context,
+    emit: DispatchAudit["emit"],
+  ): Promise<Result<ReviewedPolicy, ErrorFailure<BuiltinErrorName>>> => {
+    let policy: ReviewedPolicy | undefined;
+    try {
+      policy = selected(context).get(method);
+    } catch {
+      return err({ name: "internal-error" });
+    }
+    if (!policy) {
+      await emit("authorization", "unknown");
+      return err({ name: "method-not-found" });
+    }
+    const authorized = await authorize(method, policy.execution, context, emit);
+    return authorized.isOk() ? ok(policy) : err(authorized.error);
+  };
   const run = commandRunner(
     execute,
     (name) => maximum.get(name)?.audit === "critical",
   );
-  const gate = createSelectionAuthorizationGate({
-    select: selected,
-    authorize: options.authorize,
-    canActAsUser: options.canActAsUser,
-  });
   /** Run one web Command through selection, authorization, validation, and audit. */
   const invokeWith = async (
     method: string,
@@ -91,7 +126,7 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     context: Context,
     emit: DispatchAudit["emit"],
   ): Promise<Result<unknown, ErrorFailure>> => {
-    const authorized = await gate.selectAndAuthorize(method, context, emit);
+    const authorized = await selectAndAuthorize(method, context, emit);
     if (authorized.isErr()) return authorized;
     return run(method, params, context, emit);
   };
@@ -121,7 +156,7 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
       return invokeWith(method, params, context, emit);
     // Discovery makes no product call as the user, so it is authorized asApp.
     if (options.authorizeDiscovery === true) {
-      const authorized = await gate.authorize(method, "asApp", context, emit);
+      const authorized = await authorize(method, "asApp", context, emit);
       if (authorized.isErr()) return authorized;
     }
     if (Object.keys(params).length !== 0)

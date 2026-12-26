@@ -1,4 +1,3 @@
-import type { Request as RpcRequest } from "./envelope";
 import { isRequestId } from "./shapes";
 import type { ErrorMember } from "./errors";
 
@@ -84,7 +83,7 @@ export function createRpcPeerFake() {
 }
 
 /** Read a single request's string or finite-number ID for a scripted reply. */
-function requestId(body: string): RpcRequest["id"] {
+function requestId(body: string): string | number {
   let id: unknown;
   try {
     id = JSON.parse(body)?.id;

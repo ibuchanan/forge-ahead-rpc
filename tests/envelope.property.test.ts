@@ -1,21 +1,15 @@
 import { expect, test } from "bun:test";
 import * as fc from "fast-check";
-import { validateEnvelope } from "../src/envelope";
+import { ok } from "@forge-ahead/errors";
+import { createDispatcher } from "../src/dispatcher";
 
-const outcome = (input: unknown) =>
-  validateEnvelope(input, errors).match(
-    (request) => ({ request }),
-    (response) => ({ response }),
-  );
-
-const errors = {
-  "parse-error": { code: -32700, message: "Parse error" },
-  "invalid-request": { code: -32600, message: "Invalid request" },
-};
-const invalidRequest = {
-  code: -32600,
-  message: "Invalid request",
-};
+const dispatch = createDispatcher({
+  handlers: { example: async (params: Record<string, unknown>) => ok(params) },
+  inputValidators: { example: () => true },
+  outputValidators: { example: () => true },
+});
+const outcome = (input: unknown) => dispatch(input, {});
+const invalidRequest = { code: -32600, message: "Invalid request" };
 const envelopeKeys = ["jsonrpc", "method", "params", "id"];
 
 const validId = fc.oneof(
@@ -30,11 +24,10 @@ const isValidId = (value: unknown): boolean =>
   (typeof value === "number" && Number.isFinite(value));
 const validRequest = fc.record({
   jsonrpc: fc.constant("2.0"),
-  method: fc.string({ minLength: 1 }),
+  method: fc.constant("example"),
   params: fc.dictionary(fc.string(), fc.jsonValue()),
   id: validId,
 });
-// Object.fromEntries defines own properties, so "__proto__" stays an ordinary key.
 const withEntry = (
   value: Record<string, unknown>,
   key: string,
@@ -43,37 +36,37 @@ const withEntry = (
 const without = (value: Record<string, unknown>, key: string) =>
   Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
 
-test("any input yields exactly one of a well-formed request or a JSON-RPC error response", () => {
-  fc.assert(
-    fc.property(fc.oneof(fc.anything(), fc.string(), fc.json()), (input) => {
-      const result = validateEnvelope(input, errors);
-      if (result.isOk()) {
-        const request = result.value;
-        expect(request.jsonrpc).toBe("2.0");
-        expect(request.method).not.toBe("");
-        expect(isObjectLike(request.params)).toBe(true);
-        expect(isValidId(request.id)).toBe(true);
-        expect(
-          Object.keys(request).every((k) => envelopeKeys.includes(k)),
-        ).toBe(true);
-      } else {
-        expect(result.error.jsonrpc).toBe("2.0");
-        expect("error" in result.error).toBe(true);
-        expect(result.error.id === null || isValidId(result.error.id)).toBe(
-          true,
-        );
-      }
-    }),
+test("any input yields a valid request result or JSON-RPC error response", async () => {
+  await fc.assert(
+    fc.asyncProperty(
+      fc.oneof(fc.anything(), fc.string(), fc.json()),
+      async (input) => {
+        const response = await outcome(input);
+        expect(response.jsonrpc).toBe("2.0");
+        if ("result" in response) {
+          expect(isObjectLike(response.result)).toBe(true);
+          expect(isValidId(response.id)).toBe(true);
+        } else {
+          expect(response.error).toHaveProperty("code");
+          expect(response.id === null || isValidId(response.id)).toBe(true);
+        }
+      },
+    ),
   );
 });
 
-test("a valid envelope is accepted unchanged, as an object or as JSON text", () => {
-  fc.assert(
-    fc.property(validRequest, (request) => {
-      expect(outcome(request)).toEqual({ request });
-      // JSON text cannot carry -0, so compare against what JSON actually round-trips.
-      expect(outcome(JSON.stringify(request))).toEqual({
-        request: JSON.parse(JSON.stringify(request)),
+test("a valid envelope is accepted as an object or JSON text", async () => {
+  await fc.assert(
+    fc.asyncProperty(validRequest, async (request) => {
+      expect(await outcome(request)).toEqual({
+        jsonrpc: "2.0",
+        id: request.id,
+        result: request.params,
+      });
+      expect(await outcome(JSON.stringify(request))).toEqual({
+        jsonrpc: "2.0",
+        id: request.id,
+        result: JSON.parse(JSON.stringify(request)).params,
       });
     }),
   );
@@ -124,25 +117,24 @@ const defects: [
   ["missing params", fc.constant((request) => without(request, "params"))],
 ];
 
-test("one defect in an otherwise valid envelope is an invalid request that keeps the caller's valid id", () => {
-  fc.assert(
-    fc.property(
+test("one defect in an otherwise valid envelope is invalid and keeps its valid id", async () => {
+  await fc.assert(
+    fc.asyncProperty(
       validRequest,
       fc.oneof(...defects.map(([, defect]) => defect)),
-      (request, defect) => {
-        expect(outcome(defect(request))).toEqual({
-          response: {
-            jsonrpc: "2.0",
-            id: request.id,
-            error: invalidRequest,
-          },
+      async (request, defect) => {
+        const response = await outcome(defect(request));
+        expect(response).toEqual({
+          jsonrpc: "2.0",
+          id: request.id,
+          error: invalidRequest,
         });
       },
     ),
   );
 });
 
-test("an unusable id is reported as a null id, never echoed", () => {
+test("an unusable id is reported as null, never echoed", async () => {
   const unusableId = fc.oneof(
     fc.constant(undefined),
     fc.anything().filter((value) => !isValidId(value)),
@@ -152,13 +144,17 @@ test("an unusable id is reported as a null id, never echoed", () => {
       Number.NEGATIVE_INFINITY,
     ),
   );
-  fc.assert(
-    fc.property(validRequest, unusableId, (request, id) => {
-      expect(outcome({ ...request, id })).toEqual({
-        response: { jsonrpc: "2.0", id: null, error: invalidRequest },
+  await fc.assert(
+    fc.asyncProperty(validRequest, unusableId, async (request, id) => {
+      expect(await outcome({ ...request, id })).toEqual({
+        jsonrpc: "2.0",
+        id: null,
+        error: invalidRequest,
       });
-      expect(outcome(without(request, "id"))).toEqual({
-        response: { jsonrpc: "2.0", id: null, error: invalidRequest },
+      expect(await outcome(without(request, "id"))).toEqual({
+        jsonrpc: "2.0",
+        id: null,
+        error: invalidRequest,
       });
     }),
   );

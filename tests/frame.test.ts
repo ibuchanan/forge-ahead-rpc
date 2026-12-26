@@ -1,9 +1,6 @@
 import { expect, test } from "bun:test";
 import { err, ok } from "@forge-ahead/errors";
-import { createDispatchFrame } from "../src/frame";
-import { resolveErrors } from "../src/errors";
-
-const errors = resolveErrors();
+import { createDispatcher } from "../src/dispatcher";
 
 const request = {
   jsonrpc: "2.0",
@@ -12,41 +9,43 @@ const request = {
   params: {},
 };
 
-test("dispatch frame validates first, routes once, and frames the result", async () => {
-  const routed: unknown[] = [];
-  const dispatch = createDispatchFrame(errors, async (...args) => {
-    routed.push(args.slice(0, 3));
-    const [, , , emit] = args;
-    routed.push(await emit("outcome", "succeeded", "example.read"));
-    return ok("read");
+test("dispatcher validates before invoking and frames the result", async () => {
+  const calls: unknown[] = [];
+  const dispatch = createDispatcher({
+    handlers: {
+      "example.read": async (params: unknown, context: unknown) => {
+        calls.push([params, context]);
+        return ok("read");
+      },
+    },
+    inputValidators: { "example.read": () => true },
+    outputValidators: { "example.read": () => true },
   });
-
   expect(await dispatch({ ...request, extra: true }, {})).toEqual({
     jsonrpc: "2.0",
     id: 4,
-    error: errors.builtin["invalid-request"],
+    error: { code: -32600, message: "Invalid request" },
   });
-  expect(routed).toEqual([]);
+  expect(calls).toEqual([]);
 
   expect(await dispatch(request, {})).toEqual({
     jsonrpc: "2.0",
     id: 4,
     result: "read",
   });
-  expect(routed).toEqual([["example.read", {}, {}], false]);
+  expect(calls).toEqual([[{}, {}]]);
 });
 
-test("dispatch frame maps a named route error to its wire member", async () => {
-  const deniedErrors = resolveErrors({
-    forbidden: { code: -32001, title: "Denied" },
+test("dispatcher maps a named handler error to its wire member", async () => {
+  const dispatch = createDispatcher({
+    handlers: { example: async () => err("forbidden") },
+    inputValidators: { example: () => true },
+    outputValidators: { example: () => true },
+    errorCatalog: { forbidden: { code: -32001, title: "Denied" } },
   });
-  const dispatch = createDispatchFrame(deniedErrors, async () =>
-    err({ name: "forbidden" }),
-  );
-  const denied = deniedErrors.member("forbidden");
-  expect(await dispatch(request, {})).toEqual({
+  expect(await dispatch({ ...request, method: "example" }, {})).toEqual({
     jsonrpc: "2.0",
     id: 4,
-    error: denied,
+    error: { code: -32001, message: "Denied" },
   });
 });
