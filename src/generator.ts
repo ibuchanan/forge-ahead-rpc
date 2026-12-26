@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { type Catalog, parseCatalog } from "./internal/catalog";
+import { RpcConfigurationError } from "./internal/configuration-error";
 import { generateExternalSchema } from "./internal/external-schema";
 import { emitSchemaType } from "./internal/generator-schema";
 import { checkTypeName } from "./internal/schema-profile";
@@ -167,7 +168,10 @@ export function generateContractFiles(options: {
 }) {
   const { mode, spec, out, validators } = options;
   if (mode !== "generate" && mode !== "check")
-    throw new Error(`Expected mode "generate" or "check", got ${mode}`);
+    throw new RpcConfigurationError(
+      "config-invalid",
+      `Expected mode "generate" or "check", got ${mode}`,
+    );
   const catalog = parseCatalog(JSON.parse(readFileSync(spec, "utf8")));
   const files = Object.entries(
     emitContract(catalog, basename(spec), validators),
@@ -187,7 +191,8 @@ export function generateContractFiles(options: {
       drift.push(`${path} differs`);
   }
   if (drift.length)
-    throw new Error(
+    throw new RpcConfigurationError(
+      "contract-drift",
       `Generated artifact drift: ${drift.join(", ")}; run generate`,
     );
 }

@@ -231,11 +231,12 @@ function validateLiterals(
 /** Ajv compiles patterns with the Unicode flag; maxLength bounds the matched input. */
 function validatePattern(schema: Obj, where: string) {
   const pattern = schema["pattern"];
+  const reason = "pattern must be a valid Unicode regular expression";
+  if (typeof pattern !== "string") fail(where, reason);
   try {
-    if (typeof pattern !== "string") throw new TypeError();
     new RegExp(pattern, "u");
   } catch {
-    fail(where, "pattern must be a valid Unicode regular expression");
+    fail(where, reason);
   }
   if (!("maxLength" in schema)) fail(where, "pattern requires maxLength");
 }

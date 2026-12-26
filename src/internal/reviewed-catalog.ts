@@ -4,6 +4,7 @@ import {
   parseCatalog,
   type ReviewedPolicy,
 } from "./catalog";
+import { RpcConfigurationError } from "./configuration-error";
 import type { OpenRpcDocument } from "./openrpc";
 import type { RemediationOptions } from "./remediation";
 import { publishedSchemas } from "./schema-profile";
@@ -23,7 +24,10 @@ function checkReview(
   >,
 ) {
   if (canonical(Object.fromEntries(reviewed)) !== canonical(supplied.webPolicy))
-    throw new Error("reviewed web policy drift; regenerate contract");
+    throw new RpcConfigurationError(
+      "contract-drift",
+      "reviewed web policy drift; regenerate contract",
+    );
   const actionsByMethod = supplied.remediationActions;
   if (
     actionsByMethod !== undefined &&
@@ -39,13 +43,17 @@ function checkReview(
         );
       }))
   )
-    throw new Error("reviewed remediation actions drift; regenerate contract");
+    throw new RpcConfigurationError(
+      "contract-drift",
+      "reviewed remediation actions drift; regenerate contract",
+    );
   if (
     supplied.remediationDescriptions !== undefined &&
     canonical(supplied.remediationDescriptions) !==
       canonical(remediationDescriptions)
   )
-    throw new Error(
+    throw new RpcConfigurationError(
+      "contract-drift",
       "reviewed remediation descriptions drift; regenerate contract",
     );
 }
@@ -84,7 +92,10 @@ export function reviewedCatalog(
       for (const [name, policy] of served) {
         if (!Object.hasOwn(selection, name)) continue;
         if (selection[name] !== policy.execution)
-          throw new Error(`selection mode mismatch for ${name}`);
+          throw new RpcConfigurationError(
+            "selection-invalid",
+            `selection mode mismatch for ${name}`,
+          );
         selected.set(name, policy);
       }
       return selected;

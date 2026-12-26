@@ -18,6 +18,27 @@ and `createRecordingSend`.
 
 Only these entry-point exports are supported; other source modules and generated fixture helpers are internal. The Jira-admin authenticator lives in the consumer fixture, not the package.
 
+## Configuration errors
+
+The package root exports `RpcConfigurationError` and its `RpcConfigurationErrorKind` type.
+Configuration checks throw this error synchronously rather than returning a `Result`.
+Use `instanceof RpcConfigurationError` and branch on `error.kind`:
+
+- `catalog-invalid`: The OpenRPC or application error catalog is invalid.
+  Located validation failures also expose `error.issue` with `{ where, reason }`.
+- `contract-drift`: The supplied web policy, remediation actions, remediation
+  descriptions, or checked generator artifacts differ from the catalog.
+  Regenerate the contract.
+- `config-invalid`: Audit configuration is unusable, a required audit publisher
+  is missing, the notifier validator map does not match, a client endpoint is
+  not HTTPS, or the generator mode is invalid.
+- `selection-invalid`: An installation selects a reviewed Command at a different
+  execution mode.
+
+A selection failure during dispatch still maps to `internal-error`. The testing
+peer's `TypeError`s are outside this contract: they simulate transport failures
+or report invalid use of the fake.
+
 ## Contract generation
 
 `generateContract(document, source)` validates an OpenRPC document against the

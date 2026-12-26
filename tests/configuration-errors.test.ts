@@ -1,0 +1,76 @@
+import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+
+function checkConsumers(source: string) {
+  for (const format of ["module", "commonjs"]) {
+    const result = spawnSync(
+      "node",
+      [
+        `--input-type=${format}`,
+        "-e",
+        `${format === "module" ? 'import assert from "node:assert/strict"; const load = (name) => import(name);' : 'const assert = require("node:assert/strict"); const load = require;'}
+        (async () => {
+          ${source}
+        })().catch((error) => { console.error(error); process.exitCode = 1; });`,
+      ],
+      { encoding: "utf8" },
+    );
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  }
+}
+
+test("a mismatched generated web policy is contract drift", () => {
+  checkConsumers(`
+    const { RpcConfigurationError, createWebDispatcher } = await load("forge-ahead-rpc");
+    const { readFileSync } = await load("node:fs");
+    const catalog = JSON.parse(readFileSync("examples/tracer/openrpc.json", "utf8"));
+    assert.throws(() => createWebDispatcher({ catalog, webPolicy: {}, handlers: {}, inputValidators: {}, outputValidators: {} }), {
+      name: RpcConfigurationError.name,
+      kind: "contract-drift",
+      message: "reviewed web policy drift; regenerate contract",
+    });
+  `);
+});
+
+test("an HTTP client endpoint is invalid configuration", () => {
+  checkConsumers(`
+    const { RpcConfigurationError } = await load("forge-ahead-rpc");
+    const { fetchTransport } = await load("forge-ahead-rpc/client");
+    assert.throws(() => fetchTransport({ endpoint: "http://example.test" }), (error) => {
+      assert.ok(error instanceof RpcConfigurationError);
+      assert.equal(error.kind, "config-invalid");
+      assert.equal(error.message, "RPC endpoint must be an HTTPS URL");
+      return true;
+    });
+  `);
+});
+
+test("an installation selection cannot change a reviewed execution mode", () => {
+  checkConsumers(`
+    const { RpcConfigurationError, publishedDocument } = await load("forge-ahead-rpc");
+    const { readFileSync } = await load("node:fs");
+    const catalog = JSON.parse(readFileSync("examples/tracer/openrpc.json", "utf8"));
+    assert.throws(() => publishedDocument(catalog, { "greeting.hello": "asApp" }), {
+      name: RpcConfigurationError.name,
+      kind: "selection-invalid",
+      message: "selection mode mismatch for greeting.hello",
+    });
+  `);
+});
+
+test("catalog validation exposes its location and reason to both module formats", () => {
+  checkConsumers(`
+    const { RpcConfigurationError, publishedDocument } = await load("forge-ahead-rpc");
+    const { generateContract } = await load("forge-ahead-rpc/generator");
+    for (const validate of [publishedDocument, generateContract]) {
+      assert.throws(() => validate({}), (error) => {
+        assert.ok(error instanceof RpcConfigurationError);
+        assert.equal(error.kind, "catalog-invalid");
+        assert.equal(error.message, "openrpc: expected 1.3.2");
+        assert.deepEqual(error.issue, { where: "openrpc", reason: "expected 1.3.2" });
+        return true;
+      });
+    }
+  `);
+});

@@ -5,6 +5,7 @@ import {
   type Result,
   type ResultAsync,
 } from "@forge-ahead/errors";
+import { RpcConfigurationError } from "./configuration-error";
 import type { ErrorMember } from "./errors";
 import { isPlainObject } from "./shapes";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
@@ -180,6 +181,9 @@ export function fetchTransport({
 function httpsUrl(endpoint: string | URL): string {
   const url = URL.canParse(String(endpoint)) ? new URL(endpoint) : null;
   if (url?.protocol !== "https:")
-    throw new TypeError("RPC endpoint must be an HTTPS URL");
+    throw new RpcConfigurationError(
+      "config-invalid",
+      "RPC endpoint must be an HTTPS URL",
+    );
   return url.href;
 }

@@ -3,6 +3,8 @@ import {
   createProblemCatalog,
   type DomainProblemDetails,
 } from "@forge-ahead/errors";
+import { RpcConfigurationError } from "./configuration-error";
+
 export type ErrorMember = { code: number; message: string; data?: unknown };
 export type ErrorFailure<Name extends string = string> = {
   name: Name;
@@ -133,7 +135,10 @@ export function resolveErrors<
       !validTitle(entry.title) ||
       !validApplicationCode(code, standard, members)
     )
-      throw new Error("invalid application error mapping");
+      throw new RpcConfigurationError(
+        "catalog-invalid",
+        "invalid application error mapping",
+      );
     members[name] = { code, message: entry.title };
   }
   const namesByCode = new Map(

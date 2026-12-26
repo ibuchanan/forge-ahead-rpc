@@ -3,6 +3,7 @@ import {
   type AuditReason,
   openAuditPort,
 } from "./internal/audit";
+import { RpcConfigurationError } from "./internal/configuration-error";
 import { reviewedCatalog } from "./internal/reviewed-catalog";
 import { type WebOptions, webDispatcher } from "./internal/web";
 import { validateWebtriggerRequest } from "./internal/webtrigger-request";
@@ -102,7 +103,10 @@ export function createWebtrigger<
   const web = webDispatcher(options, view);
   const auditPort = options.audit && openAuditPort(options.audit);
   if (view.hasCritical && !auditPort)
-    throw new Error("critical web methods require an audit publisher");
+    throw new RpcConfigurationError(
+      "config-invalid",
+      "critical web methods require an audit publisher",
+    );
 
   return async (
     request: WebtriggerRequest,

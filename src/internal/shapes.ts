@@ -1,3 +1,5 @@
+import { RpcConfigurationError } from "./configuration-error";
+
 /** Copy a fixed set of own members whose values are defined, in key-list order. */
 export function copyDefined<T extends object, K extends keyof T>(
   source: T,
@@ -22,7 +24,10 @@ export function isPlainObject(
 
 /** Throw a consistently located validation error. */
 export function fail(where: string, reason: string): never {
-  throw new Error(`${where}: ${reason}`);
+  throw new RpcConfigurationError("catalog-invalid", `${where}: ${reason}`, {
+    where,
+    reason,
+  });
 }
 
 /** Require an object at an untrusted-input boundary. */

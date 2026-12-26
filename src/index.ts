@@ -11,6 +11,8 @@ export type {
   Policy as ReviewedPolicyTable,
   ReviewedPolicy,
 } from "./internal/catalog";
+export type { RpcConfigurationErrorKind } from "./internal/configuration-error";
+export { RpcConfigurationError } from "./internal/configuration-error";
 export type {
   DiscoveryDifferences,
   DiscoveryMismatch,
