@@ -6,6 +6,9 @@ import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
 export type { WebtriggerRequest, WebtriggerResponse };
 
+/** The result of verifying credentials for a webtrigger installation. */
+export type AuthenticationResult<Principal> = Authentication<Principal>;
+
 type Authentication<Principal> =
   | { kind: "authenticated"; principal: Principal }
   | { kind: "unauthorized" | "forbidden" | "unavailable" };

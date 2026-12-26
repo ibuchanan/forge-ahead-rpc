@@ -11,6 +11,7 @@ import type {
   WebOptions,
 } from "forge-ahead-rpc";
 import type {
+  AuthenticationResult,
   WebtriggerOptions,
   WebtriggerRequest,
   WebtriggerResponse,
@@ -20,7 +21,28 @@ import type {
   RpcError,
   RpcTransport,
 } from "forge-ahead-rpc/client";
-import type { createExecutor } from "forge-ahead-rpc";
+import type {
+  createDispatcher,
+  createExecutor,
+  createWebDispatcher,
+  DispatcherOptions,
+  ExecutionMode,
+  JsonRpcResponse,
+  PreHandlerFailure,
+  ReviewedPolicy,
+  ReviewedPolicyTable,
+  WebDispatcher,
+} from "forge-ahead-rpc";
+import type {
+  CommonJsAuthenticationResult,
+  CommonJsDispatcherOptions,
+  CommonJsExecutionMode,
+  CommonJsJsonRpcResponse,
+  CommonJsPreHandlerFailure,
+  CommonJsReviewedPolicy,
+  CommonJsReviewedPolicyTable,
+  CommonJsWebDispatcher,
+} from "./consumer-package.types.cjs";
 import { generateContract } from "forge-ahead-rpc/generator";
 import type { createRpcPeerFake } from "forge-ahead-rpc/testing";
 
@@ -39,6 +61,67 @@ type PublicTypes = [
   RpcTransport,
 ];
 void (0 as unknown as PublicTypes);
+
+type Authenticator = WebtriggerOptions<
+  object,
+  object,
+  object,
+  object
+>["authenticate"];
+const authenticationResultMatchesCallback: [
+  Same<AuthenticationResult<object>, Awaited<ReturnType<Authenticator>>>,
+  Same<CommonJsAuthenticationResult<object>, AuthenticationResult<object>>,
+] = [true, true];
+void authenticationResultMatchesCallback;
+
+// Named contracts describe the same input and output shapes as the factories.
+const dispatcherTypesMatchFactories: [
+  Same<
+    DispatcherOptions<object>,
+    Parameters<typeof createDispatcher<object>>[0]
+  >,
+  Same<DispatcherOptions<object>, Parameters<typeof createExecutor<object>>[0]>,
+  Same<
+    JsonRpcResponse,
+    Awaited<ReturnType<ReturnType<typeof createDispatcher<object>>>>
+  >,
+  Same<WebDispatcher<object>, ReturnType<typeof createWebDispatcher<object>>>,
+  Same<ReviewedPolicyTable, WebOptions<object>["webPolicy"]>,
+  Same<ReviewedPolicy, ReviewedPolicyTable[string]>,
+  Same<ExecutionMode, "asApp" | "asUser">,
+  Same<ExecutionMode, ReviewedPolicy["execution"]>,
+  Same<
+    PreHandlerFailure,
+    Parameters<NonNullable<DispatcherOptions<object>["remediation"]>>[0]
+  >,
+  Same<PreHandlerFailure["entry"], "execute" | "dispatch" | "invoke">,
+  Same<CommonJsDispatcherOptions<object>, DispatcherOptions<object>>,
+  Same<CommonJsExecutionMode, ExecutionMode>,
+  Same<CommonJsJsonRpcResponse, JsonRpcResponse>,
+  Same<CommonJsPreHandlerFailure, PreHandlerFailure>,
+  Same<CommonJsReviewedPolicy, ReviewedPolicy>,
+  Same<CommonJsReviewedPolicyTable, ReviewedPolicyTable>,
+  Same<CommonJsWebDispatcher<object>, WebDispatcher<object>>,
+] = [
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+];
+void dispatcherTypesMatchFactories;
 
 const broadAuditEmitter: DispatchAudit = {
   emit: async (_phase: AuditPhase, _reason: AuditReason) => true,

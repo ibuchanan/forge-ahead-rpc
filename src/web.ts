@@ -26,15 +26,8 @@ export type WebOptions<Context> = Omit<Options<Context>, "critical"> & {
   authorizeDiscovery?: boolean;
 };
 
-/** Create views and a web-scoped in-memory dispatcher; caller authenticates before invoking dispatch. */
-export function createWebDispatcher<Context>(options: WebOptions<Context>) {
-  return webDispatcher(options, reviewedCatalog(options.catalog, options));
-}
-
-export function webDispatcher<Context>(
-  options: WebOptions<Context>,
-  view: ReturnType<typeof reviewedCatalog>,
-): {
+/** A reviewed web dispatcher for calls with trusted context. */
+export type WebDispatcher<Context> = {
   publicDocument: OpenRpcDocument;
   dispatch(
     request: unknown,
@@ -47,7 +40,19 @@ export function webDispatcher<Context>(
     context: Context,
     audit?: DispatchAudit,
   ): Promise<Result<unknown, ErrorMember>>;
-} {
+};
+
+/** Create views and a web-scoped in-memory dispatcher; caller authenticates before invoking dispatch. */
+export function createWebDispatcher<Context>(
+  options: WebOptions<Context>,
+): WebDispatcher<Context> {
+  return webDispatcher(options, reviewedCatalog(options.catalog, options));
+}
+
+export function webDispatcher<Context>(
+  options: WebOptions<Context>,
+  view: ReturnType<typeof reviewedCatalog>,
+): WebDispatcher<Context> {
   const selection = (context: Context) => options.selection?.(context) ?? {};
   const authorize = async (
     method: string,

@@ -1,7 +1,8 @@
 import type { ErrorFailure } from "./errors";
 import { isPlainObject } from "./shapes";
 
-type PreHandlerFailure = {
+/** A Command rejection passed to the remediation callback before the handler runs. */
+export type PreHandlerFailure = {
   method: string;
   entry: "execute" | "dispatch" | "invoke";
 } & (
