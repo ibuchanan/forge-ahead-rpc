@@ -20,6 +20,7 @@ const catalog = {
   methods: [
     {
       name: "write.one",
+      paramStructure: "by-name",
       "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
       params: [],
       result: { name: "result", schema: { type: "string" } },

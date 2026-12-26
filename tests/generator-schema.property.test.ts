@@ -3,6 +3,8 @@ import Ajv from "ajv";
 import * as fc from "fast-check";
 import ts from "typescript";
 import { emitSchemaType, validateSchema } from "../src/generator-schema";
+import { generateContract } from "../src/generator";
+import { publishedDocument } from "../src/index";
 import type { OpenRpcSchema } from "../src/openrpc";
 
 type Json = Record<string, unknown>;
@@ -203,6 +205,27 @@ function objectOf(normalized: OpenRpcSchema): fc.Arbitrary<unknown> {
 const normalize = (value: unknown) =>
   validateSchema(value, "schema", new Map());
 const ajv = new Ajv({ strict: false });
+
+test("runtime catalog parsing and generation accept the same supported schemas", () => {
+  fc.assert(
+    fc.property(authored, (schema) => {
+      const catalog = {
+        openrpc: "1.3.2",
+        info: { title: "Schema parity", version: "1" },
+        methods: [
+          {
+            name: "schema.check",
+            paramStructure: "by-name",
+            params: [],
+            result: { name: "value", schema },
+          },
+        ],
+      };
+      expect(() => generateContract(catalog, "fixture.json")).not.toThrow();
+      expect(() => publishedDocument(catalog)).not.toThrow();
+    }),
+  );
+});
 
 test("normalizing an already normalized schema changes nothing", () => {
   fc.assert(

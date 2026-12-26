@@ -27,7 +27,11 @@ const issueRead = {
   ],
   result: {
     name: "labels",
-    schema: { type: "array", items: { type: "string" } },
+    schema: {
+      type: "array",
+      items: { type: "string" },
+      maxItems: 10,
+    },
   },
   ...reviewed("asUser"),
 } as Method;
@@ -119,7 +123,7 @@ test("the digest is sha256 over the canonical expected view", async () => {
   // Known-good value for this file's catalog; changes only if the published view or its canonical form does.
   const { digest } = await checkDiscovery(deployed(catalog), catalog);
   expect(digest).toBe(
-    "sha256:44de48d5a348eebddff6a8f663d61e913380ace5e7bbfffc1dbe87853602b03d",
+    "sha256:3fa864b1be114ccfe6dc793cb5d3bf01cb041b18379a9b0462d75944a99c7edb",
   );
 });
 

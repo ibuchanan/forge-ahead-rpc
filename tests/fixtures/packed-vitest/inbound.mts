@@ -10,12 +10,14 @@ const catalog = {
   methods: [
     {
       name: "greeting.hello",
+      paramStructure: "by-name",
       "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
       params: [{ name: "name", required: true, schema: { type: "string" } }],
       result: { name: "greeting", schema: { type: "string" } },
     },
     {
       name: "greeting.clear",
+      paramStructure: "by-name",
       "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
       params: [],
       result: { name: "cleared", schema: { type: "null" } },

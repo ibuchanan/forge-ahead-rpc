@@ -29,10 +29,11 @@ export function boundedString(
   field: string,
   value: unknown,
   limit: number,
-): void {
+): string {
   if (typeof value !== "string") fail(where, `${field} must be a string`);
   if (Array.from(value).length > limit)
     fail(where, `${field} exceeds ${limit} characters`);
+  return value;
 }
 
 /** JSON-RPC request IDs are strings or finite numbers. */

@@ -1,5 +1,4 @@
 import { mapSchema, type OpenRpcDocument, type OpenRpcSchema } from "./openrpc";
-import { isPlainObject } from "./shapes";
 
 /** Project selected methods and transitively referenced schemas; strip private metadata. */
 export function webDocument(
@@ -9,20 +8,20 @@ export function webDocument(
   const schemas = document.components?.schemas ?? {};
   /** Referenced components in first-reference order, each copied once. */
   const components = new Map<string, OpenRpcSchema>();
-  const copySchema = (value: unknown): OpenRpcSchema => {
-    const schema = isPlainObject(value) ? value : {};
+  const copySchema = (schema: OpenRpcSchema): OpenRpcSchema => {
     if (schema["$ref"] === undefined) {
       // Schema examples stay in the catalog; method examples carry published worked values.
-      const { examples: _examples, ...copy } = mapSchema(schema, copySchema);
+      const { examples: _examples, ...copy } = mapSchema(schema, (child) =>
+        copySchema(child as OpenRpcSchema),
+      );
       return copy;
     }
-    const ref = String(schema["$ref"]);
+    const ref = schema["$ref"];
     const key = ref.slice("#/components/schemas/".length);
     if (!components.has(key)) {
-      const component = schemas[key];
-      if (!component) throw new Error(`unresolved schema ${key}`);
       // Reserve the slot first so a self-referencing component terminates.
       components.set(key, {});
+      const component = schemas[key] as OpenRpcSchema;
       components.set(key, copySchema(component));
     }
     return { $ref: ref };
@@ -31,10 +30,8 @@ export function webDocument(
     .filter((method) => names.has(method.name))
     .map((method) => ({
       name: method.name,
-      ...(typeof method.summary === "string"
-        ? { summary: method.summary }
-        : {}),
-      ...(typeof method.description === "string"
+      ...(method.summary !== undefined ? { summary: method.summary } : {}),
+      ...(method.description !== undefined
         ? { description: method.description }
         : {}),
       ...(method.errors !== undefined

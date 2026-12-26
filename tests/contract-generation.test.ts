@@ -258,6 +258,7 @@ test("rejects unsupported schemas, references, positional params and collisions"
           {
             ...doc.methods[0],
             result: {
+              name: "value",
               schema: { type: "object", properties: { x: { type: "string" } } },
             },
           },
@@ -271,7 +272,10 @@ test("rejects unsupported schemas, references, positional params and collisions"
         methods: [
           {
             ...doc.methods[0],
-            result: { schema: { type: ["string", "null"], const: "yes" } },
+            result: {
+              name: "value",
+              schema: { type: ["string", "null"], const: "yes" },
+            },
           },
         ],
       },

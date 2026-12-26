@@ -24,9 +24,13 @@ export const handle = createWebtrigger({
     methods: [
       {
         name: "document.get",
+        paramStructure: "by-name",
         "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
         params: [],
-        result: { name: "document", schema: { type: "object" } },
+        result: {
+          name: "document",
+          schema: { type: "object", additionalProperties: false },
+        },
       },
     ],
   },

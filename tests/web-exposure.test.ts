@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
 import { generateContract } from "../src/generator";
-import { createWebDispatcher } from "../src/index";
+import { createWebDispatcher, publishedDocument } from "../src/index";
+import { parseCatalog } from "../src/catalog";
 
 const ref = "#/components/schemas/Public";
 const document = {
@@ -267,12 +268,68 @@ test("generation and the runtime reject a malformed catalog with the same messag
       [{ ...first, "x-forge-ahead": { web: true } }],
       "public.one.x-forge-ahead: invalid reviewed metadata",
     ],
+    [[{ ...first, params: undefined }], "methods[0].params: expected array"],
+    [
+      [
+        {
+          ...first,
+          result: { name: "value", schema: { type: "string", format: "date" } },
+        },
+      ],
+      "methods[0].result.schema: unsupported keyword format",
+    ],
+    [
+      [
+        {
+          ...first,
+          params: [
+            {
+              ...(first?.params[0] ?? {}),
+              schema: { $ref: "https://example.com/schema" },
+            },
+          ],
+        },
+      ],
+      "methods[0].params.properties.text: unresolved or external reference https://example.com/schema",
+    ],
   ];
   for (const [methods, message] of malformed) {
     const catalog = { ...document, methods } as typeof document;
     expect(() => generateContract(catalog, "fixture.json")).toThrow(message);
+    expect(() => publishedDocument(catalog)).toThrow(message);
     expect(() => createWebDispatcher({ ...options, catalog })).toThrow(message);
   }
+});
+
+test("component schemas named __proto__ remain ordinary published properties", () => {
+  const ref = "#/components/schemas/__proto__";
+  const catalog = {
+    openrpc: "1.3.2",
+    info: { title: "Special schema key", version: "1.0.0" },
+    components: {
+      schemas: Object.fromEntries([["__proto__", { type: "string" }]]),
+    },
+    methods: [
+      {
+        name: "public.one",
+        paramStructure: "by-name",
+        params: [{ name: "text", required: true, schema: { $ref: ref } }],
+        result: { name: "value", schema: { $ref: ref } },
+        "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+      },
+    ],
+  };
+  const parsed = parseCatalog(catalog);
+  expect(
+    Object.hasOwn(parsed.document.components?.schemas ?? {}, "__proto__"),
+  ).toBe(true);
+  const published = publishedDocument(catalog);
+  expect(Object.hasOwn(published.components?.schemas ?? {}, "__proto__")).toBe(
+    true,
+  );
+  expect(generateContract(catalog, "fixture.json")["contract.ts"]).toContain(
+    '"public.one"',
+  );
 });
 
 test("generation and runtime reject malformed reviewed policy with the same message", () => {

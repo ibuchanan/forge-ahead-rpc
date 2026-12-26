@@ -3,7 +3,7 @@
 <!-- markdownlint-disable MD013 -->
 <!-- cspell:words openrpc webtrigger unanchored -->
 
-The generator supports OpenRPC `1.3.2` and JSON Schema draft-07 semantics (Ajv 8 default). It is a bounded subset, not general OpenRPC or JSON Schema support.
+The generator and runtime catalog construction enforce OpenRPC `1.3.2` and JSON Schema draft-07 semantics (Ajv 8 default) through the same parser and diagnostics. Runtime construction rejects catalogs outside the same bounded profile as generation. This is a bounded subset, not general OpenRPC or JSON Schema support.
 
 - `methods`: a nonempty array with unique simple or dotted JavaScript-identifier segments (`name`), `paramStructure: "by-name"`, `params` array (empty is valid), and `result.schema`. `rpc.discover` is reserved. Each param has a unique identifier `name`, optional boolean `required`, optional `description` (see [Param descriptions](#param-descriptions)), and a `schema`. Named params form a closed object; extra fields fail validation.
 - Optional reviewed method extension `x-forge-ahead`: `{ "web": true, "execution": "asApp" | "asUser", "audit": "standard" | "critical" }`. Web eligibility defaults to false when omitted; web-eligible methods require both execution mode and minimum audit criticality. Invalid values and unknown extension keys fail generation. This metadata sets a maximum, not installation exposure or permission. The in-memory web dispatcher does not authenticate or publish audit events, but it fails a critical method closed unless the caller passes an audit that acknowledges the attempt; the webtrigger adapter requires app-provided authentication, selection, authorization, and an acknowledged audit publisher for critical methods.

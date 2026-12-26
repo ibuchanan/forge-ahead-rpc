@@ -14,18 +14,21 @@ const catalog = {
   methods: [
     {
       name: "first",
+      paramStructure: "by-name",
       params: [],
       result: { name: "value", schema: { type: "string" } },
       "x-forge-ahead": { web: true, execution: "asUser", audit: "standard" },
     },
     {
       name: "second",
+      paramStructure: "by-name",
       params: [],
       result: { name: "value", schema: { type: "string" } },
       "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
     },
     {
       name: "internal",
+      paramStructure: "by-name",
       params: [],
       result: { name: "value", schema: { type: "string" } },
     },
