@@ -11,9 +11,9 @@ export type {
   DiscoveryMismatch,
 } from "./discovery-check";
 export { checkDiscovery } from "./discovery-check";
-export { createDispatcher } from "./dispatcher";
+export { createDispatcher, createExecutor } from "./dispatcher";
 export { rpcErrorCatalog } from "./errors";
-export { createExecutor, type ExecutionFailure } from "./executor";
+export type { ExecutionFailure } from "./executor";
 export { createNotifier } from "./notifier";
 export type { OpenRpcDocument } from "./openrpc";
 export { publishedDocument } from "./reviewed-catalog";

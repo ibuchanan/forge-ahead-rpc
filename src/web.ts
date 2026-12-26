@@ -1,17 +1,10 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
-import { auditEmitter, type DispatchAudit } from "./audit";
-import type { Mode, Policy, ReviewedPolicy } from "./catalog";
-import { commandRunner, createDispatchFrame } from "./dispatch";
-import {
-  type BuiltinErrorName,
-  type ErrorFailure,
-  type ErrorMember,
-  errorMember,
-  resolveErrors,
-} from "./errors";
-import { executor, type Options } from "./executor";
+import type { DispatchAudit } from "./audit";
+import type { Mode, Policy } from "./catalog";
+import { admissionPipeline, type Response } from "./dispatch";
+import type { ErrorMember } from "./errors";
+import type { Options } from "./executor";
 import type { OpenRpcDocument } from "./openrpc";
-import { createRemediation } from "./remediation";
 import { reviewedCatalog } from "./reviewed-catalog";
 
 /** Criticality comes only from the reviewed policy, so the core `critical` callback is not accepted. */
@@ -41,17 +34,20 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
 export function webDispatcher<Context>(
   options: WebOptions<Context>,
   view: ReturnType<typeof reviewedCatalog>,
-) {
-  const errors = resolveErrors(options.errorCatalog);
-  const advise = options.remediation;
-  const remediation = createRemediation({
-    ...(advise === undefined ? {} : { remediation: advise }),
-    remediationActions: view.remediationActions,
-    remediationDescriptions: view.remediationDescriptions,
-  });
-  const { execute, routable } = executor(options, remediation);
-  const served = view.serve(routable);
-  const publicDocument = served.publish();
+): {
+  publicDocument: OpenRpcDocument;
+  dispatch(
+    request: unknown,
+    context: Context,
+    audit?: DispatchAudit,
+  ): Promise<Response>;
+  invoke(
+    method: string,
+    params: unknown,
+    context: Context,
+    audit?: DispatchAudit,
+  ): Promise<Result<unknown, ErrorMember>>;
+} {
   const selection = (context: Context) => options.selection?.(context) ?? {};
   const authorize = async (
     method: string,
@@ -72,85 +68,47 @@ export function webDispatcher<Context>(
     await emit("authorization", reason, method);
     return reason;
   };
-  const selectAndAuthorize = async (
-    method: string,
-    context: Context,
-    emit: DispatchAudit["emit"],
-    entry: "dispatch" | "invoke",
-  ): Promise<Result<ReviewedPolicy, ErrorFailure<BuiltinErrorName>>> => {
-    let policy: ReviewedPolicy | undefined;
-    try {
-      policy = served.select(selection(context)).get(method);
-    } catch {
-      return err({ name: "internal-error" });
-    }
-    if (!policy) {
-      await emit("authorization", "unknown");
-      return err({ name: "method-not-found" });
-    }
-    const reason = await authorize(method, policy.execution, context, emit);
-    return reason === "allowed"
-      ? ok(policy)
-      : err(
-          remediation.preHandlerFailure({
+  const { adapter, dispatch, invoke } = admissionPipeline(
+    {
+      ...options,
+      critical: view.critical,
+      remediationActions: view.remediationActions,
+      remediationDescriptions: view.remediationDescriptions,
+    },
+    (routable) => {
+      const served = view.serve(routable);
+      return {
+        publicDocument: served.publish(),
+        async guard(method, context, emit) {
+          const policy = served.select(selection(context)).get(method);
+          if (!policy) {
+            await emit("authorization", "unknown");
+            return { name: "method-not-found" };
+          }
+          const reason = await authorize(
             method,
-            name: "forbidden",
-            reason,
-            entry,
-          }),
-        );
-  };
-  const run = commandRunner(execute, view.critical);
-  /** Run one web Command through selection, authorization, validation, and audit. */
-  const invokeWith = async (
-    method: string,
-    params: unknown,
-    context: Context,
-    emit: DispatchAudit["emit"],
-    entry: "dispatch" | "invoke",
-  ): Promise<Result<unknown, ErrorFailure>> => {
-    const authorized = await selectAndAuthorize(method, context, emit, entry);
-    if (authorized.isErr()) return authorized;
-    return run(method, params, context, emit, entry);
-  };
-  const invoke = async (
-    method: string,
-    params: unknown,
-    context: Context,
-    audit?: DispatchAudit,
-  ): Promise<Result<unknown, ErrorMember>> => {
-    const outcome = await invokeWith(
-      method,
-      params,
-      context,
-      auditEmitter(audit),
-      "invoke",
-    );
-    return outcome.isOk()
-      ? ok(outcome.value)
-      : err(errorMember(errors, outcome.error));
-  };
-  const route = async (
-    method: string,
-    params: Record<string, unknown>,
-    context: Context,
-    emit: DispatchAudit["emit"],
-  ): Promise<Result<unknown, ErrorFailure>> => {
-    if (method !== "rpc.discover")
-      return invokeWith(method, params, context, emit, "dispatch");
-    // Discovery makes no product call as the user, so it is authorized asApp.
-    if (options.authorizeDiscovery === true) {
-      if ((await authorize(method, "asApp", context, emit)) !== "allowed")
-        return err({ name: "forbidden" });
-    }
-    if (Object.keys(params).length !== 0)
-      return err({ name: "invalid-params" });
-    try {
-      return ok(served.publish(selection(context)));
-    } catch {
-      return err({ name: "internal-error" });
-    }
-  };
-  const dispatch = createDispatchFrame(errors, route);
-  return { publicDocument, dispatch, invoke };
+            policy.execution,
+            context,
+            emit,
+          );
+          return reason === "allowed"
+            ? undefined
+            : { name: "forbidden", reason };
+        },
+        async discover(params, context, emit) {
+          // Discovery makes no product call as the user, so it is authorized asApp.
+          if (
+            options.authorizeDiscovery === true &&
+            (await authorize("rpc.discover", "asApp", context, emit)) !==
+              "allowed"
+          )
+            return err({ name: "forbidden" });
+          if (Object.keys(params).length !== 0)
+            return err({ name: "invalid-params" });
+          return ok(served.publish(selection(context)));
+        },
+      };
+    },
+  );
+  return { publicDocument: adapter.publicDocument, dispatch, invoke };
 }

@@ -9,9 +9,8 @@ import {
   type ErrorFailure,
   type ReportableErrorName,
   reportableErrorName,
-  resolveErrors,
 } from "./errors";
-import { createRemediation, type RemediationOptions } from "./remediation";
+import type { createRemediation, RemediationOptions } from "./remediation";
 import { isJsonValue, isPlainObject } from "./shapes";
 
 /**
@@ -35,27 +34,6 @@ export type Options<Context> = RemediationOptions & {
   outputValidators: Record<string, Validator>;
   critical?: (method: string) => boolean;
 };
-
-/** Execute one catalog command without JSON-RPC framing; failure names are typed by the catalog's keys. */
-export function createExecutor<
-  Context,
-  Catalog extends Record<string, CatalogProblemDefinition> = Record<
-    never,
-    never
-  >,
->(
-  options: Options<Context> & { errorCatalog?: Catalog },
-): (
-  method: string,
-  params: unknown,
-  context: Context,
-) => Promise<
-  Result<unknown, ExecutionFailure<Extract<keyof Catalog, string>>>
-> {
-  // Validate catalog definitions at the public construction boundary.
-  resolveErrors<Catalog>(options.errorCatalog);
-  return executor<Context, Catalog>(options).execute;
-}
 
 /** Accept only a catalog name, optionally with plain JSON data; never copy anything else. */
 function handlerFailure<ApplicationName extends string>(
@@ -100,16 +78,13 @@ function routableCommands<Context>({
   return commands;
 }
 
-/** Build the routable Command table once; run Commands and answer routability from it. */
+/** Build routability and execution from the same Command table. */
 export function executor<
   Context,
-  const Catalog extends Record<string, CatalogProblemDefinition> = Record<
-    never,
-    never
-  >,
+  const Catalog extends Record<string, CatalogProblemDefinition>,
 >(
   options: Options<Context> & { errorCatalog?: Catalog },
-  remediation = createRemediation(options),
+  remediation: ReturnType<typeof createRemediation>,
 ) {
   type ApplicationName = Extract<keyof Catalog, string>;
   const commands = routableCommands(options);
@@ -118,36 +93,24 @@ export function executor<
     method: string,
     params: unknown,
     context: Context,
-    entry: "execute" | "dispatch" | "invoke" = "execute",
+    invalidParams: () => ExecutionFailure,
   ): Promise<Result<unknown, ExecutionFailure<ApplicationName>>> => {
-    const failure = (name: BuiltinErrorName) => err({ name });
     const command = commands.get(method);
-    if (!command) return failure("method-not-found");
+    if (!command) return err({ name: "method-not-found" });
     const { handler, input, output } = command;
-    try {
-      if (!input(params))
-        return err(
-          remediation.preHandlerFailure({
-            method,
-            name: "invalid-params",
-            entry,
-          }),
-        );
-      const result = await handler(params as never, context);
-      if (result.isErr())
-        return err(
-          handlerFailure<ApplicationName>(
-            result.error,
-            options.errorCatalog,
-            (data) => remediation.handlerData(method, data),
-          ),
-        );
-      return output(result.value)
-        ? ok(result.value)
-        : failure("internal-error");
-    } catch {
-      return failure("internal-error");
-    }
+    if (!input(params)) return err(invalidParams());
+    const result = await handler(params as never, context);
+    if (result.isErr())
+      return err(
+        handlerFailure<ApplicationName>(
+          result.error,
+          options.errorCatalog,
+          (data) => remediation.handlerData(method, data),
+        ),
+      );
+    return output(result.value)
+      ? ok(result.value)
+      : err({ name: "internal-error" });
   };
   return { execute, routable };
 }

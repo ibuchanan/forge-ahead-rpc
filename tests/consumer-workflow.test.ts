@@ -47,7 +47,7 @@ test("packed client entry stays independent of dispatch and webtrigger", () => {
   for (const ext of ["mjs", "cjs"]) {
     const content = readFileSync(`dist/client.${ext}`, "utf8");
     expect(content).not.toMatch(
-      /(?:createDispatchFrame|commandRunner|web-gate|createWebDispatcher|createWebtrigger)/,
+      /(?:admissionPipeline|web-gate|createWebDispatcher|createWebtrigger)/,
     );
   }
 });

@@ -1,13 +1,19 @@
+import {
+  type CatalogProblemDefinition,
+  err,
+  ok,
+  type Result,
+} from "@forge-ahead/errors";
 import { auditEmitter, type DispatchAudit } from "./audit";
 import {
-  type ErrorMember,
   type ErrorFailure,
+  type ErrorMember,
   errorMember,
-  type ResolvedErrors,
+  resolveErrors,
 } from "./errors";
+import { type ExecutionFailure, executor, type Options } from "./executor";
+import { createRemediation } from "./remediation";
 import { isPlainObject, isRequestId } from "./shapes";
-import { err, ok, type Result } from "@forge-ahead/errors";
-import type { ExecutionFailure } from "./executor";
 
 export type Response =
   | { jsonrpc: "2.0"; id: string | number | null; result: unknown }
@@ -20,12 +26,22 @@ type Request = {
   id: string | number;
 };
 
-type Route<Context> = (
-  method: string,
-  params: Record<string, unknown>,
-  context: Context,
-  emit: DispatchAudit["emit"],
-) => Promise<Result<unknown, ErrorFailure>>;
+type GuardRejection =
+  | { name: "method-not-found" }
+  | { name: "forbidden"; reason: "denied" | "unavailable" };
+
+type Adapter<Context> = {
+  guard?: (
+    method: string,
+    context: Context,
+    emit: DispatchAudit["emit"],
+  ) => Promise<GuardRejection | undefined>;
+  discover?: (
+    params: Record<string, unknown>,
+    context: Context,
+    emit: DispatchAudit["emit"],
+  ) => Promise<Result<unknown, ExecutionFailure>>;
+};
 
 /** Parse and validate a single JSON-RPC request without executing it. */
 function validateEnvelope(
@@ -57,66 +73,115 @@ function validateEnvelope(
   return ok(value as Request);
 }
 
-/** Frame a Command outcome as a JSON-RPC response. */
-function respond(
-  id: string | number,
-  outcome: Result<unknown, ErrorMember>,
-): Response {
-  return outcome.isOk()
-    ? { jsonrpc: "2.0", id, result: outcome.value ?? null }
-    : { jsonrpc: "2.0", id, error: outcome.error };
-}
-
-/** Run one Command through attempt, execution, then best-effort outcome audit. */
-export function commandRunner<Context, ApplicationName extends string>(
-  execute: (
-    method: string,
-    params: unknown,
-    context: Context,
-    entry: "dispatch" | "invoke",
-  ) => Promise<Result<unknown, ExecutionFailure<ApplicationName>>>,
-  critical: (method: string) => boolean,
+/** Own the entry, admission order, and error mapping for dispatch and invocation. */
+export function admissionPipeline<
+  Context,
+  const Catalog extends Record<string, CatalogProblemDefinition>,
+  Routing extends Adapter<Context> = Adapter<Context>,
+>(
+  options: Options<Context> & { errorCatalog?: Catalog },
+  adapt: (routable: (method: string) => boolean) => Adapter<Context> & Routing,
 ) {
-  return async (
-    method: string,
-    params: unknown,
-    context: Context,
-    emit: DispatchAudit["emit"],
-    entry: "dispatch" | "invoke" = "dispatch",
-  ): Promise<Result<unknown, ErrorFailure>> => {
-    let outcome: Result<unknown, ErrorFailure>;
-    try {
-      if (critical(method) && !(await emit("attempt", "started", method)))
-        outcome = err({ name: "internal-error" });
-      else {
-        const executed = await execute(method, params, context, entry);
-        outcome = executed.isOk() ? ok(executed.value) : err(executed.error);
-      }
-    } catch {
-      outcome = err({ name: "internal-error" });
-    }
-    await emit("outcome", outcome.isOk() ? "succeeded" : "failed", method);
-    return outcome;
-  };
-}
+  type Failure = ExecutionFailure<Extract<keyof Catalog, string>>;
+  const errors = resolveErrors(options.errorCatalog);
+  const remediation = createRemediation(options);
+  const { execute, routable } = executor<Context, Catalog>(
+    options,
+    remediation,
+  );
+  const adapter = adapt(routable);
 
-/** Validate one JSON-RPC call, route it, and frame its result. */
-export function createDispatchFrame<Context>(
-  errors: ResolvedErrors,
-  route: Route<Context>,
-): (
-  request: unknown,
-  context: Context,
-  audit?: DispatchAudit,
-) => Promise<Response> {
-  return async (request, context, audit) => {
-    const validated = validateEnvelope(request, errors.builtin);
-    if (validated.isErr()) return validated.error;
-    const { method, params, id } = validated.value;
-    const outcome = await route(method, params, context, auditEmitter(audit));
-    const responseOutcome: Result<unknown, ErrorMember> = outcome.isOk()
+  const enter =
+    (entry: "dispatch" | "invoke" | "execute") =>
+    async (
+      method: string,
+      params: unknown,
+      context: Context,
+      emit: DispatchAudit["emit"],
+    ): Promise<Result<unknown, Failure>> => {
+      let admitted = false;
+      let outcome: Result<unknown, Failure>;
+      try {
+        if (entry !== "execute") {
+          if (
+            entry === "dispatch" &&
+            method === "rpc.discover" &&
+            adapter.discover
+          )
+            return await adapter.discover(
+              params as Request["params"],
+              context,
+              emit,
+            );
+          const rejection =
+            adapter.guard && (await adapter.guard(method, context, emit));
+          if (rejection)
+            return err(
+              rejection.name === "forbidden"
+                ? remediation.preHandlerFailure({ method, entry, ...rejection })
+                : rejection,
+            );
+        }
+        admitted = entry !== "execute";
+        outcome =
+          admitted &&
+          options.critical?.(method) &&
+          !(await emit("attempt", "started", method))
+            ? err({ name: "internal-error" })
+            : await execute(method, params, context, () =>
+                remediation.preHandlerFailure({
+                  method,
+                  name: "invalid-params",
+                  entry,
+                }),
+              );
+      } catch {
+        outcome = err({ name: "internal-error" });
+      }
+      if (admitted)
+        await emit("outcome", outcome.isOk() ? "succeeded" : "failed", method);
+      return outcome;
+    };
+
+  function project(
+    outcome: Result<unknown, ErrorFailure>,
+  ): Result<unknown, ErrorMember> {
+    return outcome.isOk()
       ? ok(outcome.value)
       : err(errorMember(errors, outcome.error));
-    return respond(id, responseOutcome);
+  }
+
+  const dispatch = enter("dispatch");
+  const invoke = enter("invoke");
+  const executeDirect = enter("execute");
+  return {
+    adapter,
+    async dispatch(
+      request: unknown,
+      context: Context,
+      audit?: DispatchAudit,
+    ): Promise<Response> {
+      const validated = validateEnvelope(request, errors.builtin);
+      if (validated.isErr()) return validated.error;
+      const { method, params, id } = validated.value;
+      const outcome = project(
+        await dispatch(method, params, context, auditEmitter(audit)),
+      );
+      return outcome.isOk()
+        ? { jsonrpc: "2.0", id, result: outcome.value ?? null }
+        : { jsonrpc: "2.0", id, error: outcome.error };
+    },
+    async invoke(
+      method: string,
+      params: unknown,
+      context: Context,
+      audit?: DispatchAudit,
+    ): Promise<Result<unknown, ErrorMember>> {
+      return project(
+        await invoke(method, params, context, auditEmitter(audit)),
+      );
+    },
+    execute: (method: string, params: unknown, context: Context) =>
+      executeDirect(method, params, context, auditEmitter()),
   };
 }
