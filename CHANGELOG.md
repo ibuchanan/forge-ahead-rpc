@@ -2,6 +2,82 @@
 
 All notable changes to this project are documented here.
 
+## [unreleased]
+
+### Contract extensions: migration and adoption
+
+- **Breaking:** `data.remediation` is reserved and checked on every Command,
+  even when it declares no actions. Rename any application-owned use of that
+  field. For a hint to survive, declare its action for the Command and send
+  only `action` and a valid `message`.
+- **Breaking:** Discovery now publishes `x-error-remediation` for exposed
+  Commands that declare it. Update strict discovery readers or snapshots to
+  accept this method extension. Hidden Commands remain private.
+- Regenerate the contract and check it in. The new `remediation.ts` exports
+  `remediationActions` and, when declared, `remediationDescriptions`;
+  `contract.ts` adds `RemediationAction<M>` when actions are declared.
+  Pass the maps to standalone executor or dispatcher callers; web entry
+  points read the declarations from the catalog. Set the optional
+  `remediation` callback to supply hints for eligible failures before the
+  handler runs.
+- Use `generateContractFiles` with `validators.components` for named
+  aliases in `contract.ts` and `validate<Name>` guards in `validators.js`
+  and `validators.d.ts`. Use `validators.schemas` for external draft-07
+  JSON schemas, each with a `path` and an `out` for its own `.js` and
+  `.d.ts` pair. Check mode detects drift in these artifacts.
+- Declare `x-notifications` to generate `Notifications` in `contract.ts`
+  and `notificationValidators` in `validators.js` and `validators.d.ts`.
+  Pass the catalog, generated `validators`, and an app-owned `send` to
+  `createNotifier`. It validates before sending once and never retries.
+  Delivery is outbound only; inbound calls still require an `id`.
+  Tests can capture deliveries with `createRecordingSend`.
+
+### 🚀 Features
+
+- [**breaking**] 01 Publish remediation vocabulary in discovery
+- 02 Generate remediation action types and map
+- [**breaking**] 03 Validate handler remediation hints
+- 04 Add remediation hints to pre-handler failures
+- _(generator)_ 06 Generate component validators
+- _(generator)_ 07 Generate external schema validators
+- _(generator)_ 08 Declare and generate notifications
+- _(notifier)_ 09 Deliver validated notifications
+
+### 🐛 Bug Fixes
+
+- _(schema)_ [**breaking**] Enforce full runtime profile
+- 12 Resume release after failed push
+
+### 🚜 Refactor
+
+- Consolidate shared parsing helpers
+- Move reviewed policy parsing into catalog
+- 05 Track error catalog names by type
+- 04 Share the dispatch frame
+- 06 Use Results at transport boundaries
+- 07 Tie audit reasons to phases
+- 08 Tidy outbound and build-profile edges
+- 02 Copy validated schemas with structuredClone
+- 03 Parse review metadata once
+- 04 Collapse the error catalog into one table
+- 05 One error vocabulary in dispatch
+- Merge request pipeline into dispatch
+- [**breaking**] 07 Reject wrong-mode selections
+- 08 Give audit ports one opening point
+- 09 Make webtrigger flow straight-line
+- 10 Keep measured coverage current
+- 11 Simplify generator and client helpers
+- _(generator)_ 05 Extract the validator module builder
+
+### 📚 Documentation
+
+- Specify command runtime extensions
+
+### 🧪 Testing
+
+- 01 Pin audit event sequences
+- Fix envelope JSON round-trip expectation
+
 ## [0.2.0] - 2026-12-25
 
 ### 🚀 Features
