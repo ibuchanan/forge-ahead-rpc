@@ -233,6 +233,16 @@ test.each([
     { "content-type": "application/json; charset=utf-8" },
     { "content-type": ["application/json; charset=utf-8"] },
   ],
+  [
+    "an uppercase Content-Type",
+    { "CONTENT-TYPE": "application/json" },
+    { "CONTENT-TYPE": ["application/json"] },
+  ],
+  [
+    "a mixed-case Content-Type",
+    { "cOnTeNt-TyPe": "application/json" },
+    { "cOnTeNt-TyPe": ["application/json"] },
+  ],
 ])("the webtrigger transport sends %s once", async (_, headers, expected) => {
   const sent: WebtriggerRequest[] = [];
   const transport = webtriggerTransport(

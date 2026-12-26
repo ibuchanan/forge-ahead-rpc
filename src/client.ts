@@ -1,6 +1,6 @@
 import type { Request } from "./envelope";
 import { type ErrorMember, isPlainObject } from "./shapes";
-import { jsonContentType } from "./webtrigger-request";
+import { jsonContentType } from "./outbound";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
 /** Carries one serialized JSON-RPC request and returns the raw HTTP reply. */

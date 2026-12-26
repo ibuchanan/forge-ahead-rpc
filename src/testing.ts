@@ -1,5 +1,5 @@
 import { createRpcClient, webtriggerTransport } from "./client";
-import { jsonContentType } from "./webtrigger-request";
+import { jsonContentType } from "./outbound";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
 /** Bind a webtrigger to test context without replacing its ingress or dispatch. */
@@ -11,7 +11,7 @@ export function createRpcTestHarness<ForgeContext>(
   context: ForgeContext,
   defaults: Pick<WebtriggerRequest, "headers"> = {},
 ) {
-  const headers = jsonContentType({ ...defaults.headers });
+  const headers = { ...defaults.headers };
   const client = createRpcClient(webtriggerTransport(handle, context, headers));
   return {
     request(
@@ -23,7 +23,7 @@ export function createRpcTestHarness<ForgeContext>(
       const { headers: supplied, ...fields } = input;
       const requestHeaders = Object.hasOwn(input, "headers")
         ? supplied
-        : headers;
+        : jsonContentType(headers);
       return handle(
         {
           method: "POST",

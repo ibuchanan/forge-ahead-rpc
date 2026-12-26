@@ -46,8 +46,21 @@ export function generateContract(document: unknown, source: string) {
   const validators = (kind: string) =>
     names.map((key, i) => `${JSON.stringify(key)}: ${kind}${i}`).join(", ");
   const heading = `// Generated from ${source}; do not edit.\n`;
+  const contract = [
+    heading.slice(0, -1),
+    'import type { Result } from "@forge-ahead/errors";',
+    "",
+    "export interface Commands {",
+    ...entries.map((entry) => `  ${entry}`),
+    "}",
+    "export type HandlerMap<Context, Failure> = {",
+    '  [M in keyof Commands]: (params: Commands[M]["params"], context: Context) => Promise<Result<Commands[M]["result"], Failure>>;',
+    "};",
+    'export type Caller = <M extends keyof Commands>(method: M, params: Commands[M]["params"]) => Promise<Commands[M]["result"]>;',
+    "",
+  ].join("\n");
   return {
-    "contract.ts": `${heading}import type { Result } from "@forge-ahead/errors";\n\nexport interface Commands {\n${entries.map((entry) => `  ${entry}`).join("\n")}\n}\nexport type HandlerMap<Context, Failure> = {\n  [M in keyof Commands]: (params: Commands[M]["params"], context: Context) => Promise<Result<Commands[M]["result"], Failure>>;\n};\nexport type Caller = <M extends keyof Commands>(method: M, params: Commands[M]["params"]) => Promise<Commands[M]["result"]>;\n`,
+    "contract.ts": contract,
     "validators.js": `${heading}${code}\nexport const inputValidators = { ${validators("input")} };\nexport const outputValidators = { ${validators("output")} };\n`,
     "validators.d.ts": `${heading}import type { Commands } from "./contract";\ntype Validate<T> = (value: unknown) => value is T;\nexport const inputValidators: { [M in keyof Commands]: Validate<Commands[M]["params"]> };\nexport const outputValidators: { [M in keyof Commands]: Validate<Commands[M]["result"]> };\n`,
     "web-policy.ts": `${heading}export const webPolicy = ${JSON.stringify(Object.fromEntries(reviewed), null, 2)} as const;\n`,
