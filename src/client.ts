@@ -1,5 +1,6 @@
 import type { Request } from "./envelope";
-import { type ErrorMember, isPlainObject } from "./shapes";
+import { isPlainObject } from "./shapes";
+import type { ErrorMember } from "./errors";
 import { jsonContentType } from "./outbound";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 

@@ -1,5 +1,6 @@
 import type { Request as RpcRequest } from "./envelope";
-import { isRequestId, type ErrorMember } from "./shapes";
+import { isRequestId } from "./shapes";
+import type { ErrorMember } from "./errors";
 
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 

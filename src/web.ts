@@ -13,7 +13,8 @@ import { webDocument } from "./exposure";
 import type { OpenRpcDocument } from "./openrpc";
 import { commandRunner } from "./runner";
 import { createSelectionAuthorizationGate } from "./web-gate";
-import { canonical, type ErrorMember } from "./shapes";
+import { canonical } from "./shapes";
+import { errorMember, type ErrorFailure, type ErrorMember } from "./errors";
 
 /** Criticality comes only from the reviewed policy, so the core `critical` callback is not accepted. */
 export type WebOptions<Context> = Omit<Options<Context>, "critical"> & {
@@ -69,48 +70,53 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
   if (canonical(Object.fromEntries(reviewed)) !== canonical(options.webPolicy))
     throw new Error("reviewed web policy drift; regenerate contract");
   const errors = resolveErrors(options.errorCatalog);
-  const { execute, routable } = executor(options, errors);
+  const { execute, routable } = executor(options);
   const maximum = new Map([...reviewed].filter(([name]) => routable(name)));
   const publicDocument = webDocument(document, maximum);
   const selected = (context: Context) =>
     selectedMethods(maximum, options.selection?.(context) ?? {});
   const run = commandRunner(
     execute,
-    errors,
     (name) => maximum.get(name)?.audit === "critical",
   );
   const gate = createSelectionAuthorizationGate({
     select: selected,
     authorize: options.authorize,
     canActAsUser: options.canActAsUser,
-    errors,
   });
-  const failure = (name: "forbidden" | "invalid-params" | "internal-error") =>
-    err(errors.builtin[name]);
   /** Run one web Command through selection, authorization, validation, and audit. */
   const invokeWith = async (
     method: string,
     params: unknown,
     context: Context,
     emit: DispatchAudit["emit"],
-  ): Promise<Result<unknown, ErrorMember>> => {
+  ): Promise<Result<unknown, ErrorFailure>> => {
     const authorized = await gate.selectAndAuthorize(method, context, emit);
     if (authorized.isErr()) return authorized;
     return run(method, params, context, emit);
   };
-  const invoke = (
+  const invoke = async (
     method: string,
     params: unknown,
     context: Context,
     audit?: DispatchAudit,
-  ): Promise<Result<unknown, ErrorMember>> =>
-    invokeWith(method, params, context, auditEmitter(audit));
+  ): Promise<Result<unknown, ErrorMember>> => {
+    const outcome = await invokeWith(
+      method,
+      params,
+      context,
+      auditEmitter(audit),
+    );
+    return outcome.isOk()
+      ? ok(outcome.value)
+      : err(errorMember(errors, outcome.error));
+  };
   const route = async (
     method: string,
     params: Record<string, unknown>,
     context: Context,
     emit: DispatchAudit["emit"],
-  ): Promise<Result<unknown, ErrorMember>> => {
+  ): Promise<Result<unknown, ErrorFailure>> => {
     if (method !== "rpc.discover")
       return invokeWith(method, params, context, emit);
     // Discovery makes no product call as the user, so it is authorized asApp.
@@ -118,13 +124,14 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
       const authorized = await gate.authorize(method, "asApp", context, emit);
       if (authorized.isErr()) return authorized;
     }
-    if (Object.keys(params).length !== 0) return failure("invalid-params");
+    if (Object.keys(params).length !== 0)
+      return err({ name: "invalid-params" });
     try {
       return ok(webDocument(document, selected(context)));
     } catch {
-      return failure("internal-error");
+      return err({ name: "internal-error" });
     }
   };
-  const dispatch = createDispatchFrame(errors.builtin, route);
+  const dispatch = createDispatchFrame(errors, route);
   return { publicDocument, dispatch, invoke };
 }

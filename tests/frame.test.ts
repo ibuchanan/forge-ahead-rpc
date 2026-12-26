@@ -3,7 +3,7 @@ import { err, ok } from "@forge-ahead/errors";
 import { createDispatchFrame } from "../src/frame";
 import { resolveErrors } from "../src/errors";
 
-const errors = resolveErrors().builtin;
+const errors = resolveErrors();
 
 const request = {
   jsonrpc: "2.0",
@@ -24,7 +24,7 @@ test("dispatch frame validates first, routes once, and frames the result", async
   expect(await dispatch({ ...request, extra: true }, {})).toEqual({
     jsonrpc: "2.0",
     id: 4,
-    error: errors["invalid-request"],
+    error: errors.builtin["invalid-request"],
   });
   expect(routed).toEqual([]);
 
@@ -36,9 +36,14 @@ test("dispatch frame validates first, routes once, and frames the result", async
   expect(routed).toEqual([["example.read", {}, {}], false]);
 });
 
-test("dispatch frame frames a route error without changing its member", async () => {
-  const denied = { code: -32001, message: "Denied" };
-  const dispatch = createDispatchFrame(errors, async () => err(denied));
+test("dispatch frame maps a named route error to its wire member", async () => {
+  const deniedErrors = resolveErrors({
+    forbidden: { code: -32001, title: "Denied" },
+  });
+  const dispatch = createDispatchFrame(deniedErrors, async () =>
+    err({ name: "forbidden" }),
+  );
+  const denied = deniedErrors.member("forbidden");
   expect(await dispatch(request, {})).toEqual({
     jsonrpc: "2.0",
     id: 4,

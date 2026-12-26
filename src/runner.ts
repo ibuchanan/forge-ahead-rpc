@@ -1,12 +1,11 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
 import type { DispatchAudit } from "./audit";
-import type { ResolvedErrors } from "./errors";
+import type { ErrorFailure } from "./errors";
 import type { ExecutionFailure } from "./executor";
-import type { ErrorMember } from "./shapes";
 
 /**
  * Run one Command through a normalized emitter (see `auditEmitter`): critical attempt-audit gate, execution, then best-effort outcome audit.
- * Any thrown error becomes the catalog internal error; nothing from it is copied.
+ * Any thrown error becomes a named internal error; nothing from it is copied.
  */
 export function commandRunner<Context, ApplicationName extends string>(
   execute: (
@@ -14,7 +13,6 @@ export function commandRunner<Context, ApplicationName extends string>(
     params: unknown,
     context: Context,
   ) => Promise<Result<unknown, ExecutionFailure<ApplicationName>>>,
-  errors: ResolvedErrors<ApplicationName>,
   critical: (method: string) => boolean,
 ) {
   return async (
@@ -22,24 +20,17 @@ export function commandRunner<Context, ApplicationName extends string>(
     params: unknown,
     context: Context,
     emit: DispatchAudit["emit"],
-  ): Promise<Result<unknown, ErrorMember>> => {
-    let outcome: Result<unknown, ErrorMember>;
+  ): Promise<Result<unknown, ErrorFailure>> => {
+    let outcome: Result<unknown, ErrorFailure>;
     try {
       if (critical(method) && !(await emit("attempt", "started", method)))
-        outcome = err(errors.builtin["internal-error"]);
+        outcome = err({ name: "internal-error" });
       else {
         const executed = await execute(method, params, context);
-        outcome = executed.isOk()
-          ? ok(executed.value)
-          : err({
-              ...errors.member(executed.error.name),
-              ...(Object.hasOwn(executed.error, "data") && {
-                data: executed.error.data,
-              }),
-            });
+        outcome = executed.isOk() ? ok(executed.value) : err(executed.error);
       }
     } catch {
-      outcome = err(errors.builtin["internal-error"]);
+      outcome = err({ name: "internal-error" });
     }
     // Best-effort: an unpublished outcome cannot change the result.
     await emit("outcome", outcome.isOk() ? "succeeded" : "failed", method);

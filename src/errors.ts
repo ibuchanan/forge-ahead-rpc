@@ -2,7 +2,11 @@ import {
   type CatalogProblemDefinition,
   createProblemCatalog,
 } from "@forge-ahead/errors";
-import type { ErrorMember } from "./shapes";
+export type ErrorMember = { code: number; message: string; data?: unknown };
+export type ErrorFailure<Name extends string = string> = {
+  name: Name;
+  data?: unknown;
+};
 
 const builtinDefinitions = {
   "parse-error": { title: "Parse error", code: -32700 },
@@ -25,6 +29,8 @@ type HandlerBuiltinErrorName = Exclude<
   BuiltinErrorName,
   "parse-error" | "invalid-request" | "method-not-found"
 >;
+export type ReportableErrorName<ApplicationName extends string = string> =
+  ApplicationName | HandlerBuiltinErrorName;
 
 /** Built-in names that only the dispatcher may report, never a handler. */
 const handlerReserved: ReadonlySet<string> = new Set<BuiltinErrorName>([
@@ -62,6 +68,29 @@ export type ResolvedErrors<ApplicationName extends string = string> = {
   member(name: ApplicationName | BuiltinErrorName): ErrorMember;
 };
 
+/** Narrow a handler-reported name without resolving wire error members. */
+export function reportableErrorName<ApplicationName extends string>(
+  name: string,
+  definitions?: Record<string, CatalogProblemDefinition>,
+): ReportableErrorName<ApplicationName> | undefined {
+  return (Object.hasOwn(builtinDefinitions, name) ||
+    Object.hasOwn(definitions ?? {}, name)) &&
+    !handlerReserved.has(name)
+    ? (name as ApplicationName | HandlerBuiltinErrorName)
+    : undefined;
+}
+
+/** Convert a named internal failure to its public JSON-RPC error member. */
+export function errorMember(
+  errors: ResolvedErrors,
+  failure: ErrorFailure,
+): ErrorMember {
+  return {
+    ...errors.member(failure.name as BuiltinErrorName),
+    ...(Object.hasOwn(failure, "data") && { data: failure.data }),
+  };
+}
+
 /** Validate app definitions once; invalid catalogs fail at construction. */
 export function resolveErrors<
   const Catalog extends Record<string, CatalogProblemDefinition> = Record<
@@ -95,6 +124,6 @@ export function resolveErrors<
       Object.hasOwn(members, name) && !handlerReserved.has(name)
         ? (name as Extract<keyof Catalog, string> | HandlerBuiltinErrorName)
         : undefined,
-    member: (name) => members[name]!,
+    member: (name) => members[name] as ErrorMember,
   };
 }

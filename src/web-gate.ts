@@ -1,8 +1,7 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
 import type { DispatchAudit } from "./audit";
 import type { Mode, ReviewedPolicy } from "./catalog";
-import type { ResolvedErrors } from "./errors";
-import type { ErrorMember } from "./shapes";
+import type { BuiltinErrorName, ErrorFailure } from "./errors";
 
 type Selection<Context> = (
   context: Context,
@@ -18,14 +17,13 @@ export function createSelectionAuthorizationGate<Context>(options: {
   select: Selection<Context>;
   authorize: Authorize<Context> | undefined;
   canActAsUser: ((context: Context) => boolean | Promise<boolean>) | undefined;
-  errors: ResolvedErrors;
 }) {
   const authorize = async (
     method: string,
     mode: Mode,
     context: Context,
     emit: DispatchAudit["emit"],
-  ): Promise<Result<true, ErrorMember>> => {
+  ): Promise<Result<true, ErrorFailure<BuiltinErrorName>>> => {
     let reason: "allowed" | "denied" | "unavailable";
     try {
       reason =
@@ -37,25 +35,23 @@ export function createSelectionAuthorizationGate<Context>(options: {
       reason = "unavailable";
     }
     await emit("authorization", reason, method);
-    return reason === "allowed"
-      ? ok(true)
-      : err(options.errors.builtin["forbidden"]);
+    return reason === "allowed" ? ok(true) : err({ name: "forbidden" });
   };
 
   const selectAndAuthorize = async (
     method: string,
     context: Context,
     emit: DispatchAudit["emit"],
-  ): Promise<Result<ReviewedPolicy, ErrorMember>> => {
+  ): Promise<Result<ReviewedPolicy, ErrorFailure<BuiltinErrorName>>> => {
     let policy: ReviewedPolicy | undefined;
     try {
       policy = options.select(context).get(method);
     } catch {
-      return err(options.errors.builtin["internal-error"]);
+      return err({ name: "internal-error" });
     }
     if (!policy) {
       await emit("authorization", "unknown");
-      return err(options.errors.builtin["method-not-found"]);
+      return err({ name: "method-not-found" });
     }
     const authorized = await authorize(method, policy.execution, context, emit);
     return authorized.isOk() ? ok(policy) : err(authorized.error);

@@ -1,6 +1,3 @@
-/** A JSON-RPC 2.0 error member, as returned on the wire and reported to callers. */
-export type ErrorMember = { code: number; message: string; data?: unknown };
-
 /** Copy a fixed set of own members whose values are defined, in key-list order. */
 export function copyDefined<T extends object, K extends keyof T>(
   source: T,

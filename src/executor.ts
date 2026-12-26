@@ -6,7 +6,9 @@ import {
 } from "@forge-ahead/errors";
 import {
   type BuiltinErrorName,
-  type ResolvedErrors,
+  type ErrorFailure,
+  type ReportableErrorName,
+  reportableErrorName,
   resolveErrors,
 } from "./errors";
 import { isJsonValue, isPlainObject } from "./shapes";
@@ -15,10 +17,8 @@ import { isJsonValue, isPlainObject } from "./shapes";
  * A public failure name with optional handler-supplied JSON `data`.
  * The name is a built-in error name or one of the error catalog's application names.
  */
-export type ExecutionFailure<ApplicationName extends string = never> = {
-  name: BuiltinErrorName | ApplicationName;
-  data?: unknown;
-};
+export type ExecutionFailure<ApplicationName extends string = never> =
+  ErrorFailure<BuiltinErrorName | ApplicationName>;
 
 type Validator = (value: unknown) => boolean;
 type Handler<Context> = (
@@ -50,20 +50,22 @@ export function createExecutor<
 ) => Promise<
   Result<unknown, ExecutionFailure<Extract<keyof Catalog, string>>>
 > {
-  // Validated names come only from `reportable`: built-in names or this catalog's keys.
-  return executor(options, resolveErrors<Catalog>(options.errorCatalog))
-    .execute;
+  // Validate catalog definitions at the public construction boundary.
+  resolveErrors<Catalog>(options.errorCatalog);
+  return executor<Context, Catalog>(options).execute;
 }
 
 /** Accept only a catalog name, optionally with plain JSON data; never copy anything else. */
 function handlerFailure<ApplicationName extends string>(
   error: unknown,
-  errors: ResolvedErrors<ApplicationName>,
-): ExecutionFailure<ApplicationName> {
+  definitions: Record<string, CatalogProblemDefinition> | undefined,
+): ErrorFailure<ReportableErrorName<ApplicationName>> {
   const explicit = isPlainObject(error) ? error : undefined;
   const reported = explicit ? explicit["name"] : error;
   const name =
-    typeof reported === "string" ? errors.reportable(reported) : undefined;
+    typeof reported === "string"
+      ? reportableErrorName<ApplicationName>(reported, definitions)
+      : undefined;
   if (!name) return { name: "command-failed" };
   if (!explicit || !Object.hasOwn(explicit, "data")) return { name };
   const data = explicit["data"];
@@ -96,10 +98,14 @@ function routableCommands<Context>({
 }
 
 /** Build the routable Command table once; run Commands and answer routability from it. */
-export function executor<Context, ApplicationName extends string>(
-  options: Options<Context>,
-  errors: ResolvedErrors<ApplicationName>,
-) {
+export function executor<
+  Context,
+  const Catalog extends Record<string, CatalogProblemDefinition> = Record<
+    never,
+    never
+  >,
+>(options: Options<Context> & { errorCatalog?: Catalog }) {
+  type ApplicationName = Extract<keyof Catalog, string>;
   const commands = routableCommands(options);
   const routable = (method: string) => commands.has(method);
   const execute = async (
@@ -114,7 +120,10 @@ export function executor<Context, ApplicationName extends string>(
     try {
       if (!input(params)) return failure("invalid-params");
       const result = await handler(params as never, context);
-      if (result.isErr()) return err(handlerFailure(result.error, errors));
+      if (result.isErr())
+        return err(
+          handlerFailure<ApplicationName>(result.error, options.errorCatalog),
+        );
       return output(result.value)
         ? ok(result.value)
         : failure("internal-error");

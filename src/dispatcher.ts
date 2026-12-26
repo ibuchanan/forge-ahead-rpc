@@ -14,13 +14,9 @@ export function createDispatcher<Context>(
   audit?: DispatchAudit,
 ) => Promise<Response> {
   const errors = resolveErrors(options.errorCatalog);
-  const { execute } = executor(options, errors);
-  const run = commandRunner(
-    execute,
-    errors,
-    (method) => !!options.critical?.(method),
-  );
-  return createDispatchFrame(errors.builtin, (method, params, context, emit) =>
+  const { execute } = executor(options);
+  const run = commandRunner(execute, (method) => !!options.critical?.(method));
+  return createDispatchFrame(errors, (method, params, context, emit) =>
     run(method, params, context, emit),
   );
 }

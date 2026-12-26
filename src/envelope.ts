@@ -1,5 +1,6 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
-import { isPlainObject, isRequestId, type ErrorMember } from "./shapes";
+import { isPlainObject, isRequestId } from "./shapes";
+import type { ErrorMember } from "./errors";
 
 export type Request = {
   jsonrpc: "2.0";

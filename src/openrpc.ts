@@ -1,4 +1,5 @@
-import { type ErrorMember, isPlainObject } from "./shapes";
+import { isPlainObject } from "./shapes";
+import type { ErrorMember } from "./errors";
 
 type KeywordRule = {
   type?: "string" | "number" | "array" | "object";
