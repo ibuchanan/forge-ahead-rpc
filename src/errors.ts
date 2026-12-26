@@ -40,11 +40,15 @@ const validTitle = (title: unknown): title is string =>
 function validApplicationCode(
   code: unknown,
   standard: ErrorMember | undefined,
-  usedCodes: ReadonlySet<number>,
+  members: Readonly<Record<string, ErrorMember>>,
 ): code is number {
   if (typeof code !== "number" || !Number.isInteger(code)) return false;
   if (standard) return code === standard.code;
-  return code >= -32099 && code <= -32002 && !usedCodes.has(code);
+  return (
+    code >= -32099 &&
+    code <= -32002 &&
+    !Object.values(members).some((member) => member.code === code)
+  );
 }
 
 /** A resolved error catalog: total over built-ins and validated app names. */
@@ -65,78 +69,32 @@ export function resolveErrors<
     never
   >,
 >(definitions?: Catalog): ResolvedErrors<Extract<keyof Catalog, string>> {
-  const reportableNames = new Set<string>([
-    "invalid-params",
-    "internal-error",
-    "command-failed",
-    "forbidden",
-  ]);
-  const isApplicationName = (
-    name: string,
-  ): name is Extract<keyof Catalog, string> => reportableNames.has(name);
-  const builtin: Record<BuiltinErrorName, ErrorMember> = {
-    "parse-error": {
-      code: builtinDefinitions["parse-error"].code,
-      message: builtinDefinitions["parse-error"].title,
-    },
-    "invalid-request": {
-      code: builtinDefinitions["invalid-request"].code,
-      message: builtinDefinitions["invalid-request"].title,
-    },
-    "method-not-found": {
-      code: builtinDefinitions["method-not-found"].code,
-      message: builtinDefinitions["method-not-found"].title,
-    },
-    "invalid-params": {
-      code: builtinDefinitions["invalid-params"].code,
-      message: builtinDefinitions["invalid-params"].title,
-    },
-    "internal-error": {
-      code: builtinDefinitions["internal-error"].code,
-      message: builtinDefinitions["internal-error"].title,
-    },
-    "command-failed": {
-      code: builtinDefinitions["command-failed"].code,
-      message: builtinDefinitions["command-failed"].title,
-    },
-    forbidden: {
-      code: builtinDefinitions.forbidden.code,
-      message: builtinDefinitions.forbidden.title,
-    },
-  };
-  const members: Record<string, ErrorMember> = Object.assign(
-    Object.create(null),
-    builtin,
+  const members = Object.assign(
+    Object.create(null) as Record<string, ErrorMember>,
+    Object.fromEntries(
+      Object.entries(builtinDefinitions).map(([name, { code, title }]) => [
+        name,
+        { code, message: title },
+      ]),
+    ),
   );
-  const internalError = builtin["internal-error"];
-  const codes = new Set<number>();
   for (const [name, entry] of Object.entries(definitions ?? {})) {
-    const standard = isBuiltin(name) ? builtin[name] : undefined;
+    const standard = isBuiltin(name) ? members[name] : undefined;
     const code = entry?.code;
     if (
       !entry ||
       !validTitle(entry.title) ||
-      !validApplicationCode(code, standard, codes)
+      !validApplicationCode(code, standard, members)
     )
       throw new Error("invalid application error mapping");
-    const member = { code, message: entry.title };
-    if (isBuiltin(name)) builtin[name] = member;
-    else {
-      reportableNames.add(name);
-      codes.add(code);
-    }
-    members[name] = member;
+    members[name] = { code, message: entry.title };
   }
-  const isHandlerBuiltin = (name: string): name is HandlerBuiltinErrorName =>
-    isBuiltin(name) && !handlerReserved.has(name);
   return {
-    builtin,
-    reportable: (name) => {
-      if (handlerReserved.has(name)) return undefined;
-      if (isHandlerBuiltin(name)) return name;
-      if (isApplicationName(name)) return name;
-      return undefined;
-    },
-    member: (name) => members[name] ?? internalError,
+    builtin: members as Readonly<Record<BuiltinErrorName, ErrorMember>>,
+    reportable: (name) =>
+      Object.hasOwn(members, name) && !handlerReserved.has(name)
+        ? (name as Extract<keyof Catalog, string> | HandlerBuiltinErrorName)
+        : undefined,
+    member: (name) => members[name]!,
   };
 }
