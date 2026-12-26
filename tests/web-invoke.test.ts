@@ -710,6 +710,44 @@ test("a supplied web remediation vocabulary must match the catalog", () => {
   }
 });
 
+test("supplied web remediation descriptions must match the catalog", () => {
+  const catalog = {
+    ...document,
+    methods: document.methods.map((method) =>
+      method.name === "note.read"
+        ? {
+            ...method,
+            "x-error-remediation": {
+              description: "Next steps after an error",
+              actions: { reconnect: "Reconnect", retry: "Retry" },
+            },
+          }
+        : method,
+    ),
+  };
+  expect(() => web({ catalog })).not.toThrow();
+  expect(() =>
+    web({
+      catalog,
+      remediationDescriptions: {
+        "note.read": { retry: "Retry", reconnect: "Reconnect" },
+      },
+    }),
+  ).not.toThrow();
+  for (const remediationDescriptions of [
+    { "note.read": { reconnect: "Reconnect", retry: "Try again" } },
+    { "note.read": { reconnect: "Reconnect" } },
+    {
+      "note.read": { reconnect: "Reconnect", retry: "Retry" },
+      "note.write": { retry: "Retry" },
+    },
+  ]) {
+    expect(() => web({ catalog, remediationDescriptions })).toThrow(
+      "reviewed remediation descriptions drift; regenerate contract",
+    );
+  }
+});
+
 test("web criticality comes only from the reviewed policy, not a critical option", () => {
   const options: WebOptions<object> = {
     catalog: document,

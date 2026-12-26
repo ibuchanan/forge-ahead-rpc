@@ -17,6 +17,7 @@ import { createDispatchFrame, commandRunner } from "./dispatch";
 import { executor, type Options } from "./executor";
 import { exposureStates, webDocument } from "./exposure";
 import type { OpenRpcDocument } from "./openrpc";
+import { createRemediation } from "./remediation";
 import { canonical } from "./shapes";
 
 /** Criticality comes only from the reviewed policy, so the core `critical` callback is not accepted. */
@@ -82,12 +83,21 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
       }))
   )
     throw new Error("reviewed remediation actions drift; regenerate contract");
+  if (
+    options.remediationDescriptions !== undefined &&
+    canonical(options.remediationDescriptions) !==
+      canonical(remediationDescriptions)
+  )
+    throw new Error(
+      "reviewed remediation descriptions drift; regenerate contract",
+    );
   const errors = resolveErrors(options.errorCatalog);
-  const { execute, routable, preHandlerFailure } = executor({
+  const remediation = createRemediation({
     ...options,
     remediationActions,
     remediationDescriptions,
   });
+  const { execute, routable } = executor(options, remediation);
   const states = exposureStates(reviewed, routable, {});
   const publicDocument = webDocument(document, states.served);
   const selected = (context: Context) =>
@@ -131,7 +141,14 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     const reason = await authorize(method, policy.execution, context, emit);
     return reason === "allowed"
       ? ok(policy)
-      : err(preHandlerFailure({ method, name: "forbidden", reason, entry }));
+      : err(
+          remediation.preHandlerFailure({
+            method,
+            name: "forbidden",
+            reason,
+            entry,
+          }),
+        );
   };
   const run = commandRunner(
     execute,

@@ -66,7 +66,10 @@ Add an optional method extension, a sibling of `x-retryable-errors`:
 
 - `createWebDispatcher` (and so `createWebtrigger`) reads the vocabulary from
   `catalog`. If `remediationActions` is also supplied and differs, construction
-  throws, as reviewed web policy drift does today.
+  throws, as reviewed web policy drift does today. Supplied
+  `remediationDescriptions` must also match the catalog; otherwise construction
+  throws `reviewed remediation descriptions drift; regenerate contract`.
+  Omitting `remediationDescriptions` still uses the catalog's descriptions.
 - `createExecutor` and `createDispatcher` accept `remediationActions`. Without
   it, no method has a vocabulary.
 

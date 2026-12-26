@@ -77,7 +77,10 @@ stays `{}`. Audit events never include hints.
 Pass the generated `remediationActions` map to `createExecutor` or
 `createDispatcher`; without it, no Command has declared actions. The web
 dispatcher and webtrigger use the catalog's `x-error-remediation` declarations
-instead. If you also supply a map, it must match those declarations.
+instead. If supplied, `remediationActions` and `remediationDescriptions` must
+match the catalog. A description mismatch fails construction with
+`reviewed remediation descriptions drift; regenerate contract`. Omitting
+`remediationDescriptions` is valid.
 
 All four entry points accept a synchronous `remediation(failure)` callback.
 It runs only when a Command with declared actions fails input validation or

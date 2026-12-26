@@ -11,6 +11,7 @@ import {
   reportableErrorName,
   resolveErrors,
 } from "./errors";
+import { createRemediation, type RemediationOptions } from "./remediation";
 import { isJsonValue, isPlainObject } from "./shapes";
 
 /**
@@ -25,29 +26,13 @@ type Handler<Context> = (
   params: never,
   context: Context,
 ) => Promise<Result<unknown, unknown>>;
-type ActionMap = Readonly<Record<string, readonly string[]>>;
-type Entry = "execute" | "dispatch" | "invoke";
-type PreHandlerFailure = { method: string; entry: Entry } & (
-  | { name: "invalid-params"; reason?: never }
-  | { name: "forbidden"; reason: "denied" | "unavailable" }
-);
 
-export type Options<Context> = {
+export type Options<Context> = RemediationOptions & {
   handlers: Record<string, Handler<Context>>;
   /** Named app definitions can override built-in titles (not codes) and register failures. */
   errorCatalog?: Record<string, CatalogProblemDefinition>;
   inputValidators: Record<string, Validator>;
   outputValidators: Record<string, Validator>;
-  /** Declared remediation action names by Command. Omission declares none. */
-  remediationActions?: ActionMap;
-  /** Declared descriptions by Command and action, for hints that omit a message. */
-  remediationDescriptions?: Readonly<
-    Record<string, Readonly<Record<string, string>>>
-  >;
-  /** App-owned advice for a Command rejected before its handler runs. */
-  remediation?: (
-    failure: PreHandlerFailure,
-  ) => { action: string; message?: string } | undefined;
   critical?: (method: string) => boolean;
 };
 
@@ -72,51 +57,11 @@ export function createExecutor<
   return executor<Context, Catalog>(options).execute;
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (!isPlainObject(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
-// biome-ignore lint/suspicious/noControlCharactersInRegex: the hint contract excludes C0 and C1 controls.
-const controlCharacter = /[\x00-\x1f\x7f-\x9f]/;
-
-function validHint(hint: unknown, actions: readonly string[]): boolean {
-  if (!isPlainRecord(hint) || Reflect.ownKeys(hint).length !== 2) return false;
-  const action = Object.getOwnPropertyDescriptor(hint, "action")?.value;
-  const message = Object.getOwnPropertyDescriptor(hint, "message")?.value;
-  return (
-    Object.prototype.propertyIsEnumerable.call(hint, "action") &&
-    Object.prototype.propertyIsEnumerable.call(hint, "message") &&
-    typeof action === "string" &&
-    actions.includes(action) &&
-    typeof message === "string" &&
-    message.length >= 1 &&
-    message.length <= 500 &&
-    !controlCharacter.test(message)
-  );
-}
-
-function checkHandlerHint(data: unknown, actions: readonly string[]): unknown {
-  if (!isPlainRecord(data)) return data;
-  const hint = Object.getOwnPropertyDescriptor(data, "remediation");
-  if (
-    !hint ||
-    (hint.enumerable && actions.length && validHint(hint.value, actions))
-  )
-    return data;
-  return Object.fromEntries(
-    Object.keys(data)
-      .filter((key) => key !== "remediation")
-      .map((key) => [key, data[key]]),
-  );
-}
-
 /** Accept only a catalog name, optionally with plain JSON data; never copy anything else. */
 function handlerFailure<ApplicationName extends string>(
   error: unknown,
   definitions: Record<string, CatalogProblemDefinition> | undefined,
-  actions: readonly string[],
+  sanitizeData: (data: unknown) => unknown,
 ): ErrorFailure<ReportableErrorName<ApplicationName>> {
   const explicit = isPlainObject(error) ? error : undefined;
   const reported = explicit ? explicit["name"] : error;
@@ -126,7 +71,7 @@ function handlerFailure<ApplicationName extends string>(
       : undefined;
   if (!name) return { name: "command-failed" };
   if (!explicit || !Object.hasOwn(explicit, "data")) return { name };
-  const data = checkHandlerHint(explicit["data"], actions);
+  const data = sanitizeData(explicit["data"]);
   return isJsonValue(data) ? { name, data } : { name: "internal-error" };
 }
 
@@ -162,61 +107,18 @@ export function executor<
     never,
     never
   >,
->(options: Options<Context> & { errorCatalog?: Catalog }) {
+>(
+  options: Options<Context> & { errorCatalog?: Catalog },
+  remediation = createRemediation(options),
+) {
   type ApplicationName = Extract<keyof Catalog, string>;
   const commands = routableCommands(options);
   const routable = (method: string) => commands.has(method);
-  const actionsFor = (method: string) => {
-    const actions = options.remediationActions;
-    return actions && Object.hasOwn(actions, method)
-      ? (actions[method] ?? [])
-      : [];
-  };
-  const preHandlerFailure = (
-    failure: PreHandlerFailure,
-  ): ErrorFailure<typeof failure.name> => {
-    const { method, name } = failure;
-    const actions = actionsFor(method);
-    if (method !== "rpc.discover" && actions.length) {
-      try {
-        const result = options.remediation?.(failure);
-        if (isPlainRecord(result)) {
-          const action = Object.getOwnPropertyDescriptor(
-            result,
-            "action",
-          )?.value;
-          const descriptions = options.remediationDescriptions;
-          const declared =
-            descriptions && Object.hasOwn(descriptions, method)
-              ? descriptions[method]
-              : undefined;
-          const hint =
-            Reflect.ownKeys(result).length === 1 &&
-            Object.prototype.propertyIsEnumerable.call(result, "action") &&
-            typeof action === "string" &&
-            declared &&
-            Object.hasOwn(declared, action)
-              ? { action, message: declared[action] }
-              : result;
-          if (validHint(hint, actions)) {
-            const message = Object.getOwnPropertyDescriptor(
-              hint,
-              "message",
-            )?.value;
-            return { name, data: { remediation: { action, message } } };
-          }
-        }
-      } catch {
-        // Advice is optional; preserve the original failure.
-      }
-    }
-    return { name };
-  };
   const execute = async (
     method: string,
     params: unknown,
     context: Context,
-    entry: Entry = "execute",
+    entry: "execute" | "dispatch" | "invoke" = "execute",
   ): Promise<Result<unknown, ExecutionFailure<ApplicationName>>> => {
     const failure = (name: BuiltinErrorName) => err({ name });
     const command = commands.get(method);
@@ -225,7 +127,11 @@ export function executor<
     try {
       if (!input(params))
         return err(
-          preHandlerFailure({ method, name: "invalid-params", entry }),
+          remediation.preHandlerFailure({
+            method,
+            name: "invalid-params",
+            entry,
+          }),
         );
       const result = await handler(params as never, context);
       if (result.isErr())
@@ -233,7 +139,7 @@ export function executor<
           handlerFailure<ApplicationName>(
             result.error,
             options.errorCatalog,
-            actionsFor(method),
+            (data) => remediation.handlerData(method, data),
           ),
         );
       return output(result.value)
@@ -243,5 +149,5 @@ export function executor<
       return failure("internal-error");
     }
   };
-  return { execute, routable, preHandlerFailure };
+  return { execute, routable };
 }
