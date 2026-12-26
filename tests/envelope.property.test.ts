@@ -63,10 +63,12 @@ test("a valid envelope is accepted as an object or JSON text", async () => {
         id: request.id,
         result: request.params,
       });
-      expect(await outcome(JSON.stringify(request))).toEqual({
+      const json = JSON.stringify(request);
+      const decoded = JSON.parse(json);
+      expect(await outcome(json)).toEqual({
         jsonrpc: "2.0",
-        id: request.id,
-        result: JSON.parse(JSON.stringify(request)).params,
+        id: decoded.id,
+        result: decoded.params,
       });
     }),
   );
