@@ -73,6 +73,7 @@ export function commandRunner<Context, ApplicationName extends string>(
     method: string,
     params: unknown,
     context: Context,
+    entry: "dispatch" | "invoke",
   ) => Promise<Result<unknown, ExecutionFailure<ApplicationName>>>,
   critical: (method: string) => boolean,
 ) {
@@ -81,13 +82,14 @@ export function commandRunner<Context, ApplicationName extends string>(
     params: unknown,
     context: Context,
     emit: DispatchAudit["emit"],
+    entry: "dispatch" | "invoke" = "dispatch",
   ): Promise<Result<unknown, ErrorFailure>> => {
     let outcome: Result<unknown, ErrorFailure>;
     try {
       if (critical(method) && !(await emit("attempt", "started", method)))
         outcome = err({ name: "internal-error" });
       else {
-        const executed = await execute(method, params, context);
+        const executed = await execute(method, params, context, entry);
         outcome = executed.isOk() ? ok(executed.value) : err(executed.error);
       }
     } catch {

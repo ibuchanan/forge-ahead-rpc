@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
 import { createDispatcher } from "forge-ahead-rpc";
+import type { RemediationAction } from "./generated/contract";
+import {
+  remediationActions,
+  remediationDescriptions,
+} from "./generated/remediation";
 import { inputValidators, outputValidators } from "./generated/validators";
 import { handlers } from "./handlers";
 
@@ -7,6 +12,47 @@ const dispatch = createDispatcher({
   handlers,
   inputValidators,
   outputValidators,
+});
+
+test("plain dispatch can advise callers when input is rejected", async () => {
+  const dispatchWithRemediation = createDispatcher({
+    handlers,
+    inputValidators,
+    outputValidators,
+    remediationActions,
+    remediationDescriptions,
+    remediation: ({ method, name, entry }) => {
+      if (
+        method === "greeting.hello" &&
+        name === "invalid-params" &&
+        entry === "dispatch"
+      ) {
+        return {
+          action: "correct_input" satisfies RemediationAction<typeof method>,
+        };
+      }
+      return undefined;
+    },
+  });
+  expect(
+    await dispatchWithRemediation(
+      { jsonrpc: "2.0", id: 3, method: "greeting.hello", params: {} },
+      { prefix: "Hello" },
+    ),
+  ).toEqual({
+    jsonrpc: "2.0",
+    id: 3,
+    error: {
+      code: -32602,
+      message: "Invalid params",
+      data: {
+        remediation: {
+          action: "correct_input",
+          message: "Provide a name as a string and retry.",
+        },
+      },
+    },
+  });
 });
 
 test("handwritten handlers consume generated validators", async () => {

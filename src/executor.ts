@@ -25,6 +25,13 @@ type Handler<Context> = (
   params: never,
   context: Context,
 ) => Promise<Result<unknown, unknown>>;
+type ActionMap = Readonly<Record<string, readonly string[]>>;
+type Entry = "execute" | "dispatch" | "invoke";
+type PreHandlerFailure = { method: string; entry: Entry } & (
+  | { name: "invalid-params"; reason?: never }
+  | { name: "forbidden"; reason: "denied" | "unavailable" }
+);
+
 export type Options<Context> = {
   handlers: Record<string, Handler<Context>>;
   /** Named app definitions can override built-in titles (not codes) and register failures. */
@@ -32,7 +39,15 @@ export type Options<Context> = {
   inputValidators: Record<string, Validator>;
   outputValidators: Record<string, Validator>;
   /** Declared remediation action names by Command. Omission declares none. */
-  remediationActions?: Readonly<Record<string, readonly string[]>>;
+  remediationActions?: ActionMap;
+  /** Declared descriptions by Command and action, for hints that omit a message. */
+  remediationDescriptions?: Readonly<
+    Record<string, Readonly<Record<string, string>>>
+  >;
+  /** App-owned advice for a Command rejected before its handler runs. */
+  remediation?: (
+    failure: PreHandlerFailure,
+  ) => { action: string; message?: string } | undefined;
   critical?: (method: string) => boolean;
 };
 
@@ -151,30 +166,76 @@ export function executor<
   type ApplicationName = Extract<keyof Catalog, string>;
   const commands = routableCommands(options);
   const routable = (method: string) => commands.has(method);
+  const actionsFor = (method: string) => {
+    const actions = options.remediationActions;
+    return actions && Object.hasOwn(actions, method)
+      ? (actions[method] ?? [])
+      : [];
+  };
+  const preHandlerFailure = (
+    failure: PreHandlerFailure,
+  ): ErrorFailure<typeof failure.name> => {
+    const { method, name } = failure;
+    const actions = actionsFor(method);
+    if (method !== "rpc.discover" && actions.length) {
+      try {
+        const result = options.remediation?.(failure);
+        if (isPlainRecord(result)) {
+          const action = Object.getOwnPropertyDescriptor(
+            result,
+            "action",
+          )?.value;
+          const descriptions = options.remediationDescriptions;
+          const declared =
+            descriptions && Object.hasOwn(descriptions, method)
+              ? descriptions[method]
+              : undefined;
+          const hint =
+            Reflect.ownKeys(result).length === 1 &&
+            Object.prototype.propertyIsEnumerable.call(result, "action") &&
+            typeof action === "string" &&
+            declared &&
+            Object.hasOwn(declared, action)
+              ? { action, message: declared[action] }
+              : result;
+          if (validHint(hint, actions)) {
+            const message = Object.getOwnPropertyDescriptor(
+              hint,
+              "message",
+            )?.value;
+            return { name, data: { remediation: { action, message } } };
+          }
+        }
+      } catch {
+        // Advice is optional; preserve the original failure.
+      }
+    }
+    return { name };
+  };
   const execute = async (
     method: string,
     params: unknown,
     context: Context,
+    entry: Entry = "execute",
   ): Promise<Result<unknown, ExecutionFailure<ApplicationName>>> => {
     const failure = (name: BuiltinErrorName) => err({ name });
     const command = commands.get(method);
     if (!command) return failure("method-not-found");
     const { handler, input, output } = command;
     try {
-      if (!input(params)) return failure("invalid-params");
+      if (!input(params))
+        return err(
+          preHandlerFailure({ method, name: "invalid-params", entry }),
+        );
       const result = await handler(params as never, context);
-      if (result.isErr()) {
-        const actions = options.remediationActions;
+      if (result.isErr())
         return err(
           handlerFailure<ApplicationName>(
             result.error,
             options.errorCatalog,
-            actions && Object.hasOwn(actions, method)
-              ? (actions[method] ?? [])
-              : [],
+            actionsFor(method),
           ),
         );
-      }
       return output(result.value)
         ? ok(result.value)
         : failure("internal-error");
@@ -182,5 +243,5 @@ export function executor<
       return failure("internal-error");
     }
   };
-  return { execute, routable };
+  return { execute, routable, preHandlerFailure };
 }

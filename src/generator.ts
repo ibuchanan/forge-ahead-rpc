@@ -42,16 +42,20 @@ export function generateContract(document: unknown, source: string) {
     );
   });
   const code = compileValidators(ajv, exports);
-  const remediation = Object.fromEntries(
-    methods.flatMap(({ name, method }) => {
-      const declaration = method["x-error-remediation"];
-      return declaration ? [[name, Object.keys(declaration.actions)]] : [];
-    }),
-  );
+  const descriptions = methods.flatMap(({ name, method }) => {
+    const declaration = method["x-error-remediation"];
+    return declaration ? [[name, declaration.actions] as const] : [];
+  });
   // A literal __proto__ key sets the prototype; a computed key creates data.
-  const remediationLiteral = JSON.stringify(remediation, null, 2).replace(
-    '\n  "__proto__":',
-    '\n  ["__proto__"]:',
+  const remediationLiteral = (
+    entries: readonly (readonly [string, unknown])[],
+  ) =>
+    JSON.stringify(Object.fromEntries(entries), null, 2).replace(
+      '\n  "__proto__":',
+      '\n  ["__proto__"]:',
+    );
+  const actionNames = descriptions.map(
+    ([name, actions]) => [name, Object.keys(actions)] as const,
   );
   const names = methods.map(({ name }) => name);
   const validators = (kind: string) =>
@@ -68,7 +72,7 @@ export function generateContract(document: unknown, source: string) {
     '  [M in keyof Commands]: (params: Commands[M]["params"], context: Context) => Promise<Result<Commands[M]["result"], Failure>>;',
     "};",
     'export type Caller = <M extends keyof Commands>(method: M, params: Commands[M]["params"]) => Promise<Commands[M]["result"]>;',
-    ...(Object.keys(remediation).length
+    ...(descriptions.length
       ? [
           "",
           'import type { remediationActions } from "./remediation";',
@@ -82,7 +86,7 @@ export function generateContract(document: unknown, source: string) {
     "validators.js": `${heading}${code}\nexport const inputValidators = { ${validators("input")} };\nexport const outputValidators = { ${validators("output")} };\n`,
     "validators.d.ts": `${heading}import type { Commands } from "./contract";\ntype Validate<T> = (value: unknown) => value is T;\nexport const inputValidators: { [M in keyof Commands]: Validate<Commands[M]["params"]> };\nexport const outputValidators: { [M in keyof Commands]: Validate<Commands[M]["result"]> };\n`,
     "web-policy.ts": `${heading}export const webPolicy = ${JSON.stringify(Object.fromEntries(reviewed), null, 2)} as const;\n`,
-    "remediation.ts": `${heading}export const remediationActions = ${remediationLiteral} as const;\n`,
+    "remediation.ts": `${heading}export const remediationActions = ${remediationLiteral(actionNames)} as const;\n${descriptions.length ? `export const remediationDescriptions = ${remediationLiteral(descriptions)} as const;\n` : ""}`,
   };
 }
 

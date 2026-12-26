@@ -75,6 +75,25 @@ Pass the generated `remediationActions` map to `createExecutor` or
 dispatcher and webtrigger use the catalog's `x-error-remediation` declarations
 instead. If you also supply a map, it must match those declarations.
 
+All four entry points accept a synchronous `remediation(failure)` callback.
+It runs only when a Command with declared actions fails input validation or
+web authorization before its handler runs. The callback receives only
+`{ method, name, entry }` and, for `forbidden`, `reason` (`denied` or
+`unavailable`, as recorded in the authorization audit). `entry` is `execute`,
+`invoke`, or `dispatch` (including the webtrigger). Authorization refusal
+still takes precedence over input validation. Discovery, authentication,
+transport errors, and handler results never invoke this callback.
+
+Return `{ action, message }` or just `{ action }` to use the declared action
+description. Standalone executor and dispatcher callers supply the
+generated `remediationDescriptions` map alongside `remediationActions` when
+using this default; the web entry points read descriptions from the catalog.
+For a typed app callback, narrow `method` and check `action` against the generated
+`RemediationAction<typeof method>`. Returning `undefined`, throwing, or
+producing invalid advice leaves the original failure unchanged. Valid advice
+is returned as `data: { remediation: { action, message } }` without changing the
+failure name, code, message, or request ID.
+
 The remaining `data` must be a plain JSON value: null, booleans, strings,
 finite numbers, arrays, and plain objects, with no cycles, functions, class
 instances, or `undefined`. Invalid `data` fails the call as `internal-error`

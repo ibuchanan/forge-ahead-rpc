@@ -1,5 +1,9 @@
 import { ok } from "@forge-ahead/errors";
-import type { Caller, HandlerMap } from "../examples/tracer/generated/contract";
+import type {
+  Caller,
+  HandlerMap,
+  RemediationAction,
+} from "../examples/tracer/generated/contract";
 import type {
   AuditEvent,
   AuditPhase,
@@ -13,6 +17,14 @@ const handlers = {
   "greeting.ping": async () => ok(true),
 } satisfies HandlerMap<object, string>;
 void handlers;
+
+const invalidAdvice = (_failure: {
+  method: "greeting.hello";
+}): { action: RemediationAction<"greeting.hello"> } => ({
+  // @ts-expect-error a callback cannot return an action undeclared for this Command
+  action: "reconnect",
+});
+void invalidAdvice;
 
 // @ts-expect-error the generated catalog requires every method
 const incomplete: HandlerMap<object, string> = {

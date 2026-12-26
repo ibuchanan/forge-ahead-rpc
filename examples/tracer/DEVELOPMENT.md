@@ -12,6 +12,12 @@ This example is a local consumer fixture, **not** a deployed Forge app or a prod
 3. Run `bun run examples/tracer/generate.ts check` in CI. This is read-only and fails on drift or missing artifacts. Run `bun run typecheck` for positive and `@ts-expect-error` negative type fixtures in `examples/tracer/contract-types.ts`; run `bun test examples/tracer/dispatcher.test.ts` for valid and invalid dispatch. For a separate consumer, adapt the typecheck fixture and its TS config to include it.
 4. Build the package and run `bun run pack:check` to verify ESM, CommonJS, and declarations. Use a Node.js 22 Forge consumer runtime; local tests are not a substitute for installed Forge verification.
 
+The plain dispatcher example uses `remediationActions` and
+`remediationDescriptions` from the generated contract. Its synchronous
+`remediation` callback returns `correct_input` after `greeting.hello` rejects
+its params; omitting the message uses that action's declared description.
+The web dispatcher and webtrigger read both maps from the OpenRPC catalog.
+
 ## Before enabling a webtrigger
 
 - `createDispatcher` is transport-agnostic and does not authenticate. `createWebtrigger` expects an app-provided trusted installation extractor, authentication function, and context constructed only from verified installation and principal values. Never take identity from request params. `selection` defaults to **none**; generated `webPolicy` is only a maximum, not permission. Authorize each method explicitly and verify `asUser` can act as the verified Jira user; never fall back to `asApp`.

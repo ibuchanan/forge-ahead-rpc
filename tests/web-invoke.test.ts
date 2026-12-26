@@ -489,6 +489,195 @@ test("invoke and dispatch carry catalog-declared hints without including them in
   expect(JSON.stringify(events.events)).not.toContain(hint.action);
 });
 
+test("web entry points default rejected input hints to the declared description", async () => {
+  const calls: unknown[] = [];
+  const dispatcher = web({
+    catalog: {
+      ...document,
+      methods: document.methods.map((method) =>
+        method.name === "note.read"
+          ? {
+              ...method,
+              "x-error-remediation": {
+                description: "Next steps",
+                actions: { correct_input: "Remove the extra input" },
+              },
+            }
+          : method,
+      ),
+    },
+    remediation: (failure: unknown) => {
+      calls.push(failure);
+      return { action: "correct_input" };
+    },
+  });
+  const error = {
+    code: -32602,
+    message: "Invalid params",
+    data: {
+      remediation: {
+        action: "correct_input",
+        message: "Remove the extra input",
+      },
+    },
+  };
+  const request = {
+    jsonrpc: "2.0",
+    id: 8,
+    method: "note.read",
+    params: { extra: true },
+  };
+  expect(await dispatcher.dispatch(request, {})).toEqual({
+    jsonrpc: "2.0",
+    id: 8,
+    error,
+  });
+  expect(
+    await failure(dispatcher.invoke(request.method, request.params, {})),
+  ).toEqual(error);
+  expect(calls).toEqual([
+    { method: "note.read", name: "invalid-params", entry: "dispatch" },
+    { method: "note.read", name: "invalid-params", entry: "invoke" },
+  ]);
+});
+
+test("authorization failures carry the audited reason without validating input", async () => {
+  const unavailable = () => {
+    throw new Error("private");
+  };
+  for (const [authorization, reason] of [
+    [{ authorize: () => false }, "denied"],
+    [{ canActAsUser: () => false }, "denied"],
+    [{ authorize: unavailable }, "unavailable"],
+    [{ canActAsUser: unavailable }, "unavailable"],
+  ] as const) {
+    const calls: unknown[] = [];
+    const events: unknown[] = [];
+    const dispatcher = web({
+      catalog: {
+        ...document,
+        methods: document.methods.map((method) =>
+          method.name === "note.read"
+            ? {
+                ...method,
+                "x-error-remediation": {
+                  description: "Next steps",
+                  actions: { reconnect: "Reconnect your account" },
+                },
+              }
+            : method,
+        ),
+      },
+      inputValidators: {
+        "note.read": () => {
+          throw new Error("must not validate");
+        },
+      },
+      remediation: (failure: unknown) => {
+        calls.push(failure);
+        return { action: "reconnect" };
+      },
+      ...authorization,
+    });
+    const outcome = await dispatcher.invoke(
+      "note.read",
+      { extra: true },
+      { private: true },
+      {
+        emit: async (...event) => {
+          events.push(event);
+          return true;
+        },
+      },
+    );
+    expect(await failure(Promise.resolve(outcome))).toEqual({
+      ...forbidden,
+      data: {
+        remediation: { action: "reconnect", message: "Reconnect your account" },
+      },
+    });
+    expect(calls).toEqual([
+      { method: "note.read", name: "forbidden", reason, entry: "invoke" },
+    ]);
+    expect(events).toEqual([["authorization", reason, "note.read"]]);
+  }
+});
+
+test("web advice is skipped except for selected Commands with a vocabulary", async () => {
+  const calls: unknown[] = [];
+  const dispatcher = web({
+    catalog: {
+      ...document,
+      methods: document.methods.map((method) =>
+        method.name === "note.read"
+          ? {
+              ...method,
+              "x-error-remediation": {
+                description: "Next steps",
+                actions: { reconnect: "Reconnect your account" },
+              },
+            }
+          : method,
+      ),
+    },
+    selection: (context: { unselected?: boolean; internal?: boolean }) => {
+      if (context.internal) throw new Error("private");
+      return context.unselected
+        ? {}
+        : { "note.read": "asUser", "note.write": "asApp" };
+    },
+    authorizeDiscovery: true,
+    authorize: (
+      method: string,
+      _: unknown,
+      context: { denyDiscovery?: boolean },
+    ) => method !== "rpc.discover" || !context.denyDiscovery,
+    handlers: {
+      "note.read": async () => err("forbidden"),
+      "note.write": async () => ok("saved"),
+    },
+    remediation: (failure: unknown) => {
+      calls.push(failure);
+      return { action: "reconnect" };
+    },
+  });
+  const dispatch = (method: string, params = {}, context = {}) =>
+    dispatcher.dispatch({ jsonrpc: "2.0", id: 8, method, params }, context);
+  expect(await dispatcher.dispatch("{", {})).toHaveProperty(
+    "error.code",
+    -32700,
+  );
+  expect(await dispatcher.dispatch({}, {})).toHaveProperty(
+    "error.code",
+    -32600,
+  );
+  expect(await dispatch("unknown")).toHaveProperty("error.code", -32601);
+  expect(await dispatch("note.read", {}, { unselected: true })).toHaveProperty(
+    "error.code",
+    -32601,
+  );
+  expect(await dispatch("rpc.discover", { extra: true })).toHaveProperty(
+    "error.code",
+    -32602,
+  );
+  expect(
+    await dispatch("rpc.discover", {}, { denyDiscovery: true }),
+  ).toHaveProperty("error.code", -32001);
+  expect(await dispatch("note.read", {}, { internal: true })).toHaveProperty(
+    "error.code",
+    -32603,
+  );
+  expect(await dispatch("note.read")).toHaveProperty("error", forbidden);
+  expect(
+    await dispatcher.dispatch(
+      { jsonrpc: "2.0", id: 8, method: "note.write", params: {} },
+      {},
+      recorder().audit,
+    ),
+  ).toHaveProperty("error", { code: -32602, message: "Invalid params" });
+  expect(calls).toEqual([]);
+});
+
 test("a supplied web remediation vocabulary must match the catalog", () => {
   const catalog = {
     ...document,

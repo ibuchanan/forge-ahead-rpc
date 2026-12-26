@@ -64,6 +64,63 @@ const fixture = () => {
 type Options = ReturnType<typeof fixture>["options"];
 const forgeContext = { installation: { id: "trusted" } };
 
+test("webtrigger remedies rejected inputs only after transport and authentication", async () => {
+  const { calls, options } = fixture();
+  const failures: unknown[] = [];
+  const handle = createWebtrigger({
+    ...options,
+    catalog: {
+      ...catalog,
+      methods: catalog.methods.map((method) => ({
+        ...method,
+        "x-error-remediation": {
+          description: "Next steps after an error",
+          actions: { correct_input: "Fix your input" },
+        },
+      })),
+    },
+    authenticate: async (authorization) =>
+      authorization === "Basic allowed"
+        ? { kind: "authenticated", principal: { accountId: "verified" } }
+        : { kind: "unauthorized" },
+    inputValidators: { "write.one": () => false },
+    remediation: (failure) => {
+      failures.push(failure);
+      return { action: "correct_input" };
+    },
+  });
+  expect(
+    (await handle(request({ method: "GET" }), forgeContext)).statusCode,
+  ).toBe(405);
+  expect((await handle(request(), forgeContext)).statusCode).toBe(401);
+  expect(failures).toEqual([]);
+  const response = await handle(
+    request({
+      headers: {
+        "Content-Type": ["application/json"],
+        Authorization: ["Basic allowed"],
+      },
+    }),
+    forgeContext,
+  );
+  expect(response.statusCode).toBe(200);
+  expect(JSON.parse(response.body)).toEqual({
+    jsonrpc: "2.0",
+    id: 7,
+    error: {
+      code: -32602,
+      message: "Invalid params",
+      data: {
+        remediation: { action: "correct_input", message: "Fix your input" },
+      },
+    },
+  });
+  expect(failures).toEqual([
+    { method: "write.one", name: "invalid-params", entry: "dispatch" },
+  ]);
+  expect(calls).toEqual([]);
+});
+
 test("webtrigger keeps only handler hints allowed by the catalog", async () => {
   const { options } = fixture();
   const handle = createWebtrigger({

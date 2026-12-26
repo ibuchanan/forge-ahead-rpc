@@ -93,6 +93,12 @@ export const remediationActions = {
     "retry_later"
   ]
 } as const;
+export const remediationDescriptions = {
+  "greeting.hello": {
+    "correct_input": "Provide a name as a string and retry.",
+    "retry_later": "Try greeting again later."
+  }
+} as const;
 `);
   const imports = [
     ...files["validators.d.ts"].matchAll(/from "\.\/([\w-]+)"/g),
@@ -116,7 +122,7 @@ test("a hidden Command named __proto__ has an own entry in the remediation map",
     [
       "--input-type=module",
       "--eval",
-      `${files["remediation.ts"].replace(" as const;", ";")}\nconsole.log(JSON.stringify(Object.entries(remediationActions)));`,
+      `${files["remediation.ts"].replaceAll(" as const;", ";")}\nconsole.log(JSON.stringify(Object.entries(remediationActions)));`,
     ],
     { encoding: "utf8" },
   );

@@ -57,13 +57,17 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
   const { document, reviewed } = parseCatalog(options.catalog);
   if (canonical(Object.fromEntries(reviewed)) !== canonical(options.webPolicy))
     throw new Error("reviewed web policy drift; regenerate contract");
-  const remediationActions = Object.fromEntries(
+  const remediationDescriptions = Object.fromEntries(
     document.methods.flatMap((method) => {
       const remediation = method["x-error-remediation"];
-      return remediation
-        ? [[method.name, Object.keys(remediation.actions)]]
-        : [];
+      return remediation ? [[method.name, remediation.actions] as const] : [];
     }),
+  );
+  const remediationActions = Object.fromEntries(
+    Object.entries(remediationDescriptions).map(([method, actions]) => [
+      method,
+      Object.keys(actions),
+    ]),
   );
   const supplied = options.remediationActions;
   if (
@@ -80,7 +84,11 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
   )
     throw new Error("reviewed remediation actions drift; regenerate contract");
   const errors = resolveErrors(options.errorCatalog);
-  const { execute, routable } = executor({ ...options, remediationActions });
+  const { execute, routable, preHandlerFailure } = executor({
+    ...options,
+    remediationActions,
+    remediationDescriptions,
+  });
   const states = exposureStates(reviewed, routable, {});
   const publicDocument = webDocument(document, states.served);
   const selected = (context: Context) =>
@@ -91,7 +99,7 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     mode: Mode,
     context: Context,
     emit: DispatchAudit["emit"],
-  ): Promise<Result<true, ErrorFailure<BuiltinErrorName>>> => {
+  ): Promise<"allowed" | "denied" | "unavailable"> => {
     let reason: "allowed" | "denied" | "unavailable";
     try {
       reason =
@@ -103,12 +111,13 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
       reason = "unavailable";
     }
     await emit("authorization", reason, method);
-    return reason === "allowed" ? ok(true) : err({ name: "forbidden" });
+    return reason;
   };
   const selectAndAuthorize = async (
     method: string,
     context: Context,
     emit: DispatchAudit["emit"],
+    entry: "dispatch" | "invoke",
   ): Promise<Result<ReviewedPolicy, ErrorFailure<BuiltinErrorName>>> => {
     let policy: ReviewedPolicy | undefined;
     try {
@@ -120,8 +129,10 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
       await emit("authorization", "unknown");
       return err({ name: "method-not-found" });
     }
-    const authorized = await authorize(method, policy.execution, context, emit);
-    return authorized.isOk() ? ok(policy) : err(authorized.error);
+    const reason = await authorize(method, policy.execution, context, emit);
+    return reason === "allowed"
+      ? ok(policy)
+      : err(preHandlerFailure({ method, name: "forbidden", reason, entry }));
   };
   const run = commandRunner(
     execute,
@@ -133,10 +144,11 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     params: unknown,
     context: Context,
     emit: DispatchAudit["emit"],
+    entry: "dispatch" | "invoke",
   ): Promise<Result<unknown, ErrorFailure>> => {
-    const authorized = await selectAndAuthorize(method, context, emit);
+    const authorized = await selectAndAuthorize(method, context, emit, entry);
     if (authorized.isErr()) return authorized;
-    return run(method, params, context, emit);
+    return run(method, params, context, emit, entry);
   };
   const invoke = async (
     method: string,
@@ -149,6 +161,7 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
       params,
       context,
       auditEmitter(audit),
+      "invoke",
     );
     return outcome.isOk()
       ? ok(outcome.value)
@@ -161,11 +174,11 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     emit: DispatchAudit["emit"],
   ): Promise<Result<unknown, ErrorFailure>> => {
     if (method !== "rpc.discover")
-      return invokeWith(method, params, context, emit);
+      return invokeWith(method, params, context, emit, "dispatch");
     // Discovery makes no product call as the user, so it is authorized asApp.
     if (options.authorizeDiscovery === true) {
-      const authorized = await authorize(method, "asApp", context, emit);
-      if (authorized.isErr()) return authorized;
+      if ((await authorize(method, "asApp", context, emit)) !== "allowed")
+        return err({ name: "forbidden" });
     }
     if (Object.keys(params).length !== 0)
       return err({ name: "invalid-params" });

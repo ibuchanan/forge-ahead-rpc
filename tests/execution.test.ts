@@ -52,6 +52,64 @@ test("an undeclared handler hint is stripped without changing the failure", asyn
   ).toEqual(err({ name: "command-failed", data: { detail: "Offline" } }));
 });
 
+test("executor remedies rejected params without running the handler", async () => {
+  const calls: unknown[] = [];
+  const execute = createExecutor({
+    ...options,
+    handlers: {
+      "account.rename": async () => {
+        throw new Error("must not run");
+      },
+    },
+    remediationActions: { "account.rename": ["correct_input"] } as const,
+    remediation: (failure) => {
+      calls.push(failure);
+      return { action: "correct_input", message: "Enter a name" };
+    },
+  });
+  expect(
+    await execute("account.rename", { name: 3 }, { prefix: "private" }),
+  ).toEqual(
+    err({
+      name: "invalid-params",
+      data: {
+        remediation: { action: "correct_input", message: "Enter a name" },
+      },
+    }),
+  );
+  expect(calls).toEqual([
+    { method: "account.rename", name: "invalid-params", entry: "execute" },
+  ]);
+});
+
+test("invalid advice cannot replace an executor failure", async () => {
+  for (const remediation of [
+    () => undefined,
+    () => {
+      throw new Error("private");
+    },
+    () => ({ action: "undeclared", message: "Unexpected" }),
+    () => ({ action: "correct_input", message: "Invalid\nmessage" }),
+    () => ({ action: "correct_input", extra: "private" }),
+    () => ({ action: "correct_input" }),
+    () => ({
+      action: "correct_input",
+      get message() {
+        throw new Error("private");
+      },
+    }),
+  ]) {
+    const execute = createExecutor({
+      ...options,
+      remediationActions: { "account.rename": ["correct_input"] } as const,
+      remediation,
+    });
+    expect(
+      await execute("account.rename", { name: 3 }, { prefix: "private" }),
+    ).toEqual(err({ name: "invalid-params" }));
+  }
+});
+
 test("executor routes the commands configured at construction", async () => {
   type Handler = (typeof options.handlers)["account.rename"];
   const handlers: Record<string, Handler> = { ...options.handlers };
