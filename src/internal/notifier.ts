@@ -6,7 +6,10 @@ type Validator = (envelope: unknown) => envelope is Envelope;
 type Validated<V> = V extends (envelope: unknown) => envelope is infer E
   ? E
   : never;
-type NotificationFailure = { name: "method-not-found" | "invalid-params" };
+export type NotificationFailure =
+  | { name: "method-not-found" }
+  | { name: "invalid-params" }
+  | { name: "send-failed"; cause: unknown };
 
 /** Validate outbound JSON-RPC notifications before handing them to the app. */
 export function createNotifier<
@@ -44,6 +47,12 @@ export function createNotifier<
     if (!validate) return err({ name: "method-not-found" });
     const envelope: Envelope = { jsonrpc: "2.0", method, params };
     if (!validate(envelope)) return err({ name: "invalid-params" });
-    return ok(await send(envelope as Validated<Validators[keyof Validators]>));
+    try {
+      return ok(
+        await send(envelope as Validated<Validators[keyof Validators]>),
+      );
+    } catch (cause) {
+      return err({ name: "send-failed", cause });
+    }
   };
 }

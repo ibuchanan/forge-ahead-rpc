@@ -81,7 +81,7 @@ test("construction requires exactly the catalog's own callable validators", () =
 });
 
 test.each(["throw", "reject"])(
-  "notify propagates a send %s unchanged without retrying",
+  "notify returns a send %s as a failure with its original cause without retrying",
   async (kind) => {
     const failure = new Error("Delivery failed");
     let attempts = 0;
@@ -94,7 +94,11 @@ test.each(["throw", "reject"])(
         return Promise.reject(failure);
       },
     });
-    await expect(notify(name, { title: "Published" })).rejects.toBe(failure);
+    const result = await notify(name, { title: "Published" });
+    if (!result.isErr()) throw new Error("Expected a send failure");
+    const error = result.error;
+    if (error.name !== "send-failed") throw new Error("Expected send-failed");
+    expect(error.cause).toBe(failure);
     expect(attempts).toBe(1);
   },
 );

@@ -195,9 +195,12 @@ const result = await notify("publication.published", {
 once. The envelope has no `id`. The result is `ok` with the value returned or
 resolved by `send`. An unknown name returns `err({ name: "method-not-found" })`;
 invalid payloads return `err({ name: "invalid-params" })`. Neither calls `send`.
-A throw or rejection from `send` rejects `notify` with the same error. The app
-owns delivery, retry, and deduplication policies; the notifier does not queue
-or retry. Inbound dispatch still rejects envelopes without an `id`.
+A throw or rejection from `send` returns `err({ name: "send-failed", cause })`,
+where `cause` is the original thrown or rejected value. Instead of catching a
+rejected `notify` call for delivery failures, check `result.isErr()` and narrow
+`result.error.name`. `NotificationFailure` is exported from `forge-ahead-rpc`.
+The app owns delivery, retry, and deduplication policies; the notifier does not
+queue or retry. Inbound dispatch still rejects envelopes without an `id`.
 
 For tests, `createRecordingSend()` from `forge-ahead-rpc/testing` returns
 `{ send, envelopes }`. Pass `send` to `createNotifier` and read `envelopes` to

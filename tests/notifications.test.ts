@@ -144,12 +144,21 @@ test("built Node entry points emit usable notification declarations and check mo
     writeFileSync(
       consumer,
       `
-import { createNotifier } from "forge-ahead-rpc";
+import { createNotifier, type NotificationFailure } from "forge-ahead-rpc";
 import type { Notifications } from "./contract";
 import { notificationValidators } from "./validators.js";
 const notify = createNotifier({ catalog: {}, validators: notificationValidators, send: (envelope) => envelope.params.title.length });
 const result = notify("publication.published", { title: "ok" });
-result.then((outcome) => { if (outcome.isOk()) { const receipt: number = outcome.value; } });
+result.then((outcome) => {
+  if (outcome.isOk()) {
+    const receipt: number = outcome.value;
+  } else {
+    const failure: NotificationFailure = outcome.error;
+    if (failure.name === "send-failed") {
+      const cause: unknown = failure.cause;
+    }
+  }
+});
 // @ts-expect-error name must be declared
 notify("publication.missing", { title: "ok" });
 // @ts-expect-error payload must match the name

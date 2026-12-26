@@ -23,6 +23,7 @@ export type {
   ExecutionFailure,
   Options as DispatcherOptions,
 } from "./internal/executor";
+export type { NotificationFailure } from "./internal/notifier";
 export { createNotifier } from "./internal/notifier";
 export type { OpenRpcDocument } from "./internal/openrpc";
 export type { PreHandlerFailure } from "./internal/remediation";

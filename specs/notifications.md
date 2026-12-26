@@ -67,9 +67,11 @@ const result = await notify("publication.published", params);
 - An unknown name returns a `method-not-found` failure, and invalid params
   return `invalid-params`, using the library's named-failure shape. Neither
   calls `send`.
-- A throw or rejection from `send` propagates unchanged. Delivery, retries,
-  deduplication, and at-least-once semantics belong to the app; the library
-  neither queues nor retries.
+- A throw or rejection from `send` returns a `send-failed` result with the
+  original value as its `cause`. The root entry point exports the
+  `NotificationFailure` type. Delivery, retries, deduplication, and
+  at-least-once semantics belong to the app; the library neither queues nor
+  retries.
 - `createNotifier` checks at construction that `validators` covers exactly the
   catalog's notifications.
 - Inbound dispatch keeps rejecting notifications.
@@ -85,7 +87,7 @@ envelopes in order.
    `id`. The recording `send` captures it.
 2. Invalid params, unknown names, and extra envelope members never reach
    `send` and return the documented failures.
-3. A rejecting `send` rejects `notify` with the same error.
+3. A throwing or rejecting `send` returns `send-failed` with the original cause.
 4. Generation and catalog construction reject a duplicate name, a name that
    collides with a method, an `rpc.` prefix, a non-object payload, an
    unresolvable `$ref`, and an unknown member. Check mode reports drift.

@@ -15,6 +15,7 @@ export type CommonJsAuthenticationResult<Principal> =
 export type CommonJsDispatcherOptions<Context> = rpc.DispatcherOptions<Context>;
 export type CommonJsExecutionMode = rpc.ExecutionMode;
 export type CommonJsJsonRpcResponse = rpc.JsonRpcResponse;
+export type CommonJsNotificationFailure = rpc.NotificationFailure;
 export type CommonJsPreHandlerFailure = rpc.PreHandlerFailure;
 export type CommonJsResolveRpcProblem = typeof rpc.resolveRpcProblem;
 export type CommonJsReviewedPolicy = rpc.ReviewedPolicy;

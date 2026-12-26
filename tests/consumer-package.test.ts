@@ -13,6 +13,7 @@ import type {
   ExecutionFailure,
   ExecutionMode,
   JsonRpcResponse,
+  NotificationFailure,
   OpenRpcDocument,
   PreHandlerFailure,
   ReviewedPolicy,
@@ -40,6 +41,7 @@ import type {
   CommonJsDispatcherOptions,
   CommonJsExecutionMode,
   CommonJsJsonRpcResponse,
+  CommonJsNotificationFailure,
   CommonJsPreHandlerFailure,
   CommonJsResolveRpcProblem,
   CommonJsReviewedPolicy,
@@ -50,6 +52,12 @@ import type {
 const clientFailureMatchesCjs: Same<CommonJsClientFailure, RpcClientFailure> =
   true;
 void clientFailureMatchesCjs;
+
+const notificationFailureMatchesCjs: Same<
+  CommonJsNotificationFailure,
+  NotificationFailure
+> = true;
+void notificationFailureMatchesCjs;
 
 type PublicTypes = [
   AuditPhase,

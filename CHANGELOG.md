@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [unreleased]
 
+### Notifier migration
+
+- **Breaking:** `notify` returns a `NotificationFailure` named `send-failed`
+  with the original `cause` when `send` throws or rejects. Check the Result
+  instead of catching a rejected `notify` call for delivery failures.
+
 ### Discovery check migration
 
 - **Breaking:** `checkDiscovery` now returns a Result. Use `result.value.digest`
