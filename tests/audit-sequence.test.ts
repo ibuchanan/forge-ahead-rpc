@@ -361,6 +361,18 @@ test.each([
   },
 );
 
+test("a throwing handler-context callback produces HTTP 503 after authentication", async () => {
+  const actual = await runWeb("write.standard", {
+    context: () => {
+      throw new Error("private context failure");
+    },
+  });
+  expect(actual.status).toBe(503);
+  expect(actual.body).toEqual({ error: "Request rejected" });
+  expect(actual.events).toEqual(auth);
+  expect(actual.calls).toEqual([]);
+});
+
 test("a throwing authentication onFailure callback cannot change the decided status", async () => {
   const actual = await runWeb(
     "write.standard",
