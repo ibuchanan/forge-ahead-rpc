@@ -172,7 +172,18 @@ export function generateContractFiles(options: {
       "config-invalid",
       `Expected mode "generate" or "check", got ${mode}`,
     );
-  const catalog = parseCatalog(JSON.parse(readFileSync(spec, "utf8")));
+  const source = readFileSync(spec, "utf8");
+  let document: unknown;
+  try {
+    document = JSON.parse(source);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new RpcConfigurationError("catalog-invalid", error.message, {
+      where: spec,
+      reason: error.message,
+    });
+  }
+  const catalog = parseCatalog(document);
   const files = Object.entries(
     emitContract(catalog, basename(spec), validators),
   ).map(([file, content]) => [join(out, file), content] as const);
@@ -184,17 +195,24 @@ export function generateContractFiles(options: {
     }
     return;
   }
-  const drift: string[] = [];
-  for (const [path, content] of files) {
-    if (!existsSync(path)) drift.push(`${path} is missing`);
-    else if (readFileSync(path, "utf8") !== content)
-      drift.push(`${path} differs`);
+  const drift: NonNullable<RpcConfigurationError["drift"]>[number][] = [];
+  for (const [artifact, content] of files) {
+    if (!existsSync(artifact)) drift.push({ artifact, reason: "missing" });
+    else if (readFileSync(artifact, "utf8") !== content)
+      drift.push({ artifact, reason: "differs" });
   }
-  if (drift.length)
+  if (drift.length) {
+    const report = drift.map(
+      ({ artifact, reason }) =>
+        `${artifact} ${reason === "missing" ? "is missing" : "differs"}`,
+    );
     throw new RpcConfigurationError(
       "contract-drift",
-      `Generated artifact drift: ${drift.join(", ")}; run generate`,
+      `Generated artifact drift: ${report.join(", ")}; run generate`,
+      undefined,
+      drift,
     );
+  }
 }
 
 function addExternalFiles(

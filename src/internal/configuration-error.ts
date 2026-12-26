@@ -9,6 +9,10 @@ export class RpcConfigurationError extends Error {
     readonly kind: RpcConfigurationErrorKind,
     message: string,
     readonly issue?: { readonly where: string; readonly reason: string },
+    readonly drift?: readonly {
+      readonly artifact: string;
+      readonly reason: "missing" | "differs";
+    }[],
   ) {
     super(message);
   }

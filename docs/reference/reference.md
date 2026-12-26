@@ -56,10 +56,17 @@ empty and the other artifacts are unchanged.
 `generateContractFiles({ mode, spec, out })` reads the catalog at `spec`,
 generates it with `basename(spec)` as the source, and either writes every
 artifact into `out` (`mode: "generate"`, creating the directory) or checks them
-without writing (`mode: "check"`). A check fails if any artifact is missing or
-differs, with a message that names each file and ends `run generate`. Any other
-`mode` throws before reading or writing. It uses only Node.js 22 `node:fs` and
-`node:path` APIs and works from ESM and CommonJS consumers.
+without writing (`mode: "check"`). If any artifacts are missing or differ,
+check throws an `RpcConfigurationError` with `kind: "contract-drift"` and a
+read-only `drift` list of `{ artifact, reason }` entries. `artifact` is the
+output path and `reason` is `"missing"` or `"differs"`. The message still names
+each affected file and ends `run generate`. Other sources of contract drift
+(such as a supplied web policy mismatch) do not populate `drift`.
+
+An invalid catalog throws `catalog-invalid` in either mode, before checking or
+writing artifacts. Any other `mode` throws `config-invalid` before reading or
+writing files. The generator uses only Node.js 22 `node:fs` and `node:path` APIs
+and works from ESM and CommonJS consumers.
 
 `createExecutor(options)` returns `execute(method, params, trustedContext)`,
 a promise of `@forge-ahead/errors` `Result` whose failure is an

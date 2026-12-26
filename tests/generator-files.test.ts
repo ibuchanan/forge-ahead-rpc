@@ -1,5 +1,6 @@
 // The generator owns its artifact file names and the generate-or-check workflow.
 import { expect, test } from "bun:test";
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   mkdtempSync,
@@ -10,8 +11,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { generateContract, generateContractFiles } from "../src/generator";
+import { RpcConfigurationError } from "../src/index";
 
 const spec = "examples/tracer/openrpc.json";
 const catalog = JSON.parse(readFileSync(spec, "utf8"));
@@ -44,33 +46,59 @@ test("generate writes the committed artifacts and check then passes", () => {
   });
 });
 
-test("check fails on a missing artifact without writing it", () => {
+test("check reports every missing or differing artifact without modifying it", () => {
   withOutput((out) => {
     generateContractFiles({ mode: "generate", spec, out });
-    unlinkSync(join(out, "remediation.ts"));
-    expect(() => generateContractFiles({ mode: "check", spec, out })).toThrow(
-      `Generated artifact drift: ${join(out, "remediation.ts")} is missing; run generate`,
+    const missing = join(out, "validators.d.ts");
+    const differs = join(out, "remediation.ts");
+    unlinkSync(missing);
+    writeFileSync(differs, "edited");
+
+    assert.throws(
+      () => generateContractFiles({ mode: "check", spec, out }),
+      (error) => {
+        assert.ok(error instanceof RpcConfigurationError);
+        expect(error.kind).toBe("contract-drift");
+        expect(error.drift).toEqual([
+          { artifact: missing, reason: "missing" },
+          { artifact: differs, reason: "differs" },
+        ]);
+        expect(error.message).toBe(
+          `Generated artifact drift: ${missing} is missing, ${differs} differs; run generate`,
+        );
+        return true;
+      },
     );
-    expect(readdirSync(out)).not.toContain("remediation.ts");
+    expect(readdirSync(out)).not.toContain("validators.d.ts");
+    expect(readFileSync(differs, "utf8")).toBe("edited");
   });
 });
 
-test("check fails on differing content without overwriting it", () => {
+test("an unknown mode is rejected before reading the catalog or writing output", () => {
   withOutput((out) => {
-    generateContractFiles({ mode: "generate", spec, out });
-    writeFileSync(join(out, "remediation.ts"), "edited");
-    expect(() => generateContractFiles({ mode: "check", spec, out })).toThrow(
-      `Generated artifact drift: ${join(out, "remediation.ts")} differs; run generate`,
-    );
-    expect(readFileSync(join(out, "remediation.ts"), "utf8")).toBe("edited");
+    const spec = join(out, "missing.json");
+    assert.throws(() => generateContractFiles({ mode: "write", spec, out }), {
+      name: RpcConfigurationError.name,
+      kind: "config-invalid",
+      message: 'Expected mode "generate" or "check", got write',
+    });
+    expect(() => readdirSync(out)).toThrow();
   });
 });
 
-test("an unknown mode is rejected before touching the output", () => {
+test.each([
+  ["generate", "{}"],
+  ["check", "{}"],
+  ["generate", "{"],
+  ["check", "{"],
+])("%s rejects catalog %s before touching artifacts", (mode, source) => {
   withOutput((out) => {
-    expect(() => generateContractFiles({ mode: "write", spec, out })).toThrow(
-      'Expected mode "generate" or "check", got write',
-    );
+    const spec = join(dirname(out), "openrpc.json");
+    writeFileSync(spec, source);
+    assert.throws(() => generateContractFiles({ mode, spec, out }), {
+      name: RpcConfigurationError.name,
+      kind: "catalog-invalid",
+    });
     expect(() => readdirSync(out)).toThrow();
   });
 });
