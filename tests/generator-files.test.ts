@@ -1,5 +1,6 @@
 // The generator owns its artifact file names and the generate-or-check workflow.
 import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import {
   mkdtempSync,
   readdirSync,
@@ -46,26 +47,22 @@ test("generate writes the committed artifacts and check then passes", () => {
 test("check fails on a missing artifact without writing it", () => {
   withOutput((out) => {
     generateContractFiles({ mode: "generate", spec, out });
-    unlinkSync(join(out, "validators.d.ts"));
+    unlinkSync(join(out, "remediation.ts"));
     expect(() => generateContractFiles({ mode: "check", spec, out })).toThrow(
-      `Generated artifact drift: ${join(out, "validators.d.ts")} is missing; run generate`,
+      `Generated artifact drift: ${join(out, "remediation.ts")} is missing; run generate`,
     );
-    expect(readdirSync(out).sort()).toEqual([
-      "contract.ts",
-      "validators.js",
-      "web-policy.ts",
-    ]);
+    expect(readdirSync(out)).not.toContain("remediation.ts");
   });
 });
 
 test("check fails on differing content without overwriting it", () => {
   withOutput((out) => {
     generateContractFiles({ mode: "generate", spec, out });
-    writeFileSync(join(out, "web-policy.ts"), "edited");
+    writeFileSync(join(out, "remediation.ts"), "edited");
     expect(() => generateContractFiles({ mode: "check", spec, out })).toThrow(
-      `Generated artifact drift: ${join(out, "web-policy.ts")} differs; run generate`,
+      `Generated artifact drift: ${join(out, "remediation.ts")} differs; run generate`,
     );
-    expect(readFileSync(join(out, "web-policy.ts"), "utf8")).toBe("edited");
+    expect(readFileSync(join(out, "remediation.ts"), "utf8")).toBe("edited");
   });
 });
 
@@ -85,12 +82,48 @@ test("generation returns artifacts keyed by the file names their imports use", (
     "validators.js",
     "validators.d.ts",
     "web-policy.ts",
+    "remediation.ts",
   ]);
+  expect(
+    files["remediation.ts"],
+  ).toBe(`// Generated from openrpc.json; do not edit.
+export const remediationActions = {
+  "greeting.hello": [
+    "correct_input",
+    "retry_later"
+  ]
+} as const;
+`);
   const imports = [
     ...files["validators.d.ts"].matchAll(/from "\.\/([\w-]+)"/g),
   ].map((match) => match[1]);
   expect(imports).toEqual(["contract"]);
   expect(Object.keys(files)).toContain("contract.ts");
+});
+
+test("a hidden Command named __proto__ has an own entry in the remediation map", () => {
+  const hidden = {
+    ...catalog.methods[0],
+    name: "__proto__",
+    "x-forge-ahead": undefined,
+  };
+  const files = generateContract(
+    { ...catalog, methods: [hidden] },
+    "fixture.json",
+  );
+  const result = spawnSync(
+    "node",
+    [
+      "--input-type=module",
+      "--eval",
+      `${files["remediation.ts"].replace(" as const;", ";")}\nconsole.log(JSON.stringify(Object.entries(remediationActions)));`,
+    ],
+    { encoding: "utf8" },
+  );
+  expect(result.status, result.stderr).toBe(0);
+  expect(JSON.parse(result.stdout)).toEqual([
+    ["__proto__", ["correct_input", "retry_later"]],
+  ]);
 });
 
 test("the reviewed web policy is a pretty-printed JSON literal held as const", () => {

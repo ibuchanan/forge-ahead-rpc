@@ -18,10 +18,15 @@ Only these entry-point exports are supported; other source modules and generated
 
 `generateContract(document, source)` validates an OpenRPC document against the
 [supported profile](openrpc-profile.md) and returns its artifacts keyed by file
-name: `contract.ts`, `validators.js`, `validators.d.ts`, and `web-policy.ts`.
-The names match the imports inside the generated files (`validators.d.ts`
-imports `./contract`), so write each entry under its key in one directory.
-`source` names the catalog in each file's "do not edit" heading.
+name: `contract.ts`, `validators.js`, `validators.d.ts`, `web-policy.ts`, and
+`remediation.ts`. Write each entry under its key in one directory so generated
+imports resolve. `source` names the catalog in each file's "do not edit" heading.
+
+`remediation.ts` exports `remediationActions` as a read-only map of declaring
+Commands to their action names. When at least one Command declares remediation,
+`contract.ts` exports `RemediationAction<M>`, the union of the action names for
+Command `M`, or `never` if `M` declares none. With no declarations, the map is
+empty and the other artifacts are unchanged.
 
 `generateContractFiles({ mode, spec, out })` reads the catalog at `spec`,
 generates it with `basename(spec)` as the source, and either writes every

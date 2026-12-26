@@ -73,7 +73,9 @@ for (const profile of ["dist", "dist-development"]) {
           const response = await trigger({ method: "POST", headers: { authorization: ["Basic fixture"], "content-type": ["application/json"] }, body: JSON.stringify(discover) }, { installation: { id: "trusted" } });
           deepStrictEqual(response.statusCode, 200);
           deepStrictEqual(JSON.parse(response.body), { jsonrpc: "2.0", id: 1, result: expected });
-          deepStrictEqual(typeof generateContract(catalog, "fixture.json")["contract.ts"], "string");
+          const generated = generateContract(catalog, "fixture.json");
+          deepStrictEqual(typeof generated["contract.ts"], "string");
+          deepStrictEqual(generated["remediation.ts"].includes('"correct_input"'), true);
           for (const metadata of [{ errors: [{ code: 1.5, message: "Invalid" }] }, { "x-retryable-errors": [-32005] }]) {
             const invalid = { ...catalog, methods: [{ ...method, ...metadata }] };
             throws(() => generateContract(invalid, "fixture.json"), /export.document/);

@@ -6,7 +6,10 @@
       "name": "greeting.hello",
       "x-error-remediation": {
         "description": "Next steps after a greeting error.",
-        "actions": { "correct_input": "Provide a name as a string and retry." }
+        "actions": {
+          "correct_input": "Provide a name as a string and retry.",
+          "retry_later": "Try greeting again later."
+        }
       },
       "x-forge-ahead": {
         "web": true,

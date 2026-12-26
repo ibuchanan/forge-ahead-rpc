@@ -139,6 +139,7 @@ test("drift check compares without changing artifacts", () => {
     expect(run("generate")).not.toThrow();
     expect(readdirSync(out).sort()).toEqual([
       "contract.ts",
+      "remediation.ts",
       "validators.d.ts",
       "validators.js",
       "web-policy.ts",

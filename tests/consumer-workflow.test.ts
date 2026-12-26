@@ -19,6 +19,7 @@ test("consumer generator has a read-only drift check and deterministic artifacts
     "validators.js",
     "validators.d.ts",
     "web-policy.ts",
+    "remediation.ts",
   ];
   const before = files.map((name) =>
     readFileSync(join(fixture, "generated", name), "utf8"),

@@ -123,8 +123,16 @@ test("discovery publishes only the visible Commands' remediation declarations", 
       ({ "x-error-remediation": _, ...method }) => method,
     ),
   };
-  expect(generateContract(document, "fixture.json")).toEqual(
-    generateContract(withoutRemediation, "fixture.json"),
+  const generated = generateContract(document, "fixture.json");
+  const baseline = generateContract(withoutRemediation, "fixture.json");
+  for (const file of [
+    "validators.js",
+    "validators.d.ts",
+    "web-policy.ts",
+  ] as const)
+    expect(generated[file]).toBe(baseline[file]);
+  expect(baseline["remediation.ts"]).toBe(
+    "// Generated from fixture.json; do not edit.\nexport const remediationActions = {} as const;\n",
   );
   const policy = options.webPolicy["export.document"];
   const web = createWebDispatcher({
