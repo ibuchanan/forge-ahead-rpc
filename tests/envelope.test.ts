@@ -50,6 +50,7 @@ test("invalid envelopes retain only valid ids in their responses", async () => {
     [{ ...request, extra: true }, 1],
     [{ ...request, jsonrpc: "1.0" }, 1],
     [{ ...request, method: "" }, 1],
+    [{ jsonrpc: "2.0", method: "example", params: {} }, null],
     [{ ...request, id: null }, null],
     [{ ...request, id: Number.NaN }, null],
     [{ ...request, params: [] }, 1],

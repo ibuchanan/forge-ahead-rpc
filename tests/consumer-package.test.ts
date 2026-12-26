@@ -110,6 +110,7 @@ test("Node 22-targeted package resolves ESM and CommonJS entries", async () => {
       "createAuditSession",
       "createDispatcher",
       "createExecutor",
+      "createNotifier",
       "createTestProfileSelection",
       "createWebDispatcher",
       "publishedDocument",

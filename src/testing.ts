@@ -41,3 +41,14 @@ export function createRpcTestHarness<ForgeContext>(
 }
 
 export { createRpcPeerFake } from "./testing-peer";
+
+/** Record outbound notification deliveries in call order. */
+export function createRecordingSend<Envelope = unknown>() {
+  const envelopes: Envelope[] = [];
+  return {
+    envelopes: envelopes as readonly Envelope[],
+    send(envelope: Envelope): void {
+      envelopes.push(envelope);
+    },
+  };
+}

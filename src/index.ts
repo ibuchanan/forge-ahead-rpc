@@ -14,6 +14,7 @@ export { checkDiscovery } from "./discovery-check";
 export { createDispatcher } from "./dispatcher";
 export { rpcErrorCatalog } from "./errors";
 export { createExecutor, type ExecutionFailure } from "./executor";
+export { createNotifier } from "./notifier";
 export type { OpenRpcDocument } from "./openrpc";
 export type { WebOptions } from "./web";
 export { createTestProfileSelection } from "./test-profile";

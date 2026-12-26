@@ -118,8 +118,19 @@ test("built Node entry points emit usable notification declarations and check mo
           "-e",
           `${load}
         generateContractFiles(${JSON.stringify({ mode: "generate", spec, out })});
-        import(${JSON.stringify(`./${join(out, "validators.js")}`)}).then(({ notificationValidators }) => {
-          if (!notificationValidators[${JSON.stringify(name)}]({ jsonrpc: "2.0", method: ${JSON.stringify(name)}, params: { title: "ok" } })) process.exitCode = 1;
+        import(${JSON.stringify(`./${join(out, "validators.js")}`)}).then(async ({ notificationValidators }) => {
+          const { deepStrictEqual } = await import("node:assert/strict");
+          const { createNotifier } = ${format === "module" ? 'await import("forge-ahead-rpc")' : 'require("forge-ahead-rpc")'};
+          const { createRecordingSend } = ${format === "module" ? 'await import("forge-ahead-rpc/testing")' : 'require("forge-ahead-rpc/testing")'};
+          const { send, envelopes } = createRecordingSend();
+          const notify = createNotifier({ catalog: ${JSON.stringify(catalog)}, validators: notificationValidators, send });
+          const name = ${JSON.stringify(name)};
+          const valid = await notify(name, { title: "ok" });
+          deepStrictEqual(valid.isOk(), true);
+          deepStrictEqual(valid.value, undefined);
+          deepStrictEqual((await notify(name, { title: "x" })).error, { name: "invalid-params" });
+          deepStrictEqual((await notify("toString", {})).error, { name: "method-not-found" });
+          deepStrictEqual(envelopes, [{ jsonrpc: "2.0", method: name, params: { title: "ok" } }]);
         });
       `,
         ],
@@ -132,8 +143,16 @@ test("built Node entry points emit usable notification declarations and check mo
     writeFileSync(
       consumer,
       `
+import { createNotifier } from "forge-ahead-rpc";
 import type { Notifications } from "./contract";
 import { notificationValidators } from "./validators.js";
+const notify = createNotifier({ catalog: {}, validators: notificationValidators, send: (envelope) => envelope.params.title.length });
+const result = notify("publication.published", { title: "ok" });
+result.then((outcome) => { if (outcome.isOk()) { const receipt: number = outcome.value; } });
+// @ts-expect-error name must be declared
+notify("publication.missing", { title: "ok" });
+// @ts-expect-error payload must match the name
+notify("publication.published", { title: 7 });
 const ok: Notifications["publication.published"] = { title: "ok" };
 // @ts-expect-error a title is a string
 const invalid: Notifications["publication.published"] = { title: 7 };

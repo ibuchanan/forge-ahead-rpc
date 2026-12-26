@@ -1,7 +1,7 @@
 # In-memory command and JSON-RPC reference
 
 <!-- markdownlint-disable MD013 -->
-<!-- cspell:words mypermissions webtrigger specversion -->
+<!-- cspell:words mypermissions specversion unroutable webtrigger -->
 
 ## Package exports
 
@@ -11,6 +11,10 @@
 | `forge-ahead-rpc/webtrigger` | `createWebtrigger`                                                                                                                                                        | `WebtriggerOptions`, `WebtriggerRequest`, `WebtriggerResponse`                                                                                                            |
 | `forge-ahead-rpc/generator`  | `generateContract`, `generateContractFiles` (build-time only)                                                                                                             | None                                                                                                                                                                      |
 | `forge-ahead-rpc/client`     | `createRpcClient`, `fetchTransport`, `webtriggerTransport`                                                                                                                | `RpcClientFailure`, `RpcError`, `RpcTransport`                                                                                                                            |
+
+The core entry point also exports [`createNotifier`](#outbound-notifications).
+`forge-ahead-rpc/testing` exports `createRpcPeerFake`, `createRpcTestHarness`,
+and `createRecordingSend`.
 
 Only these entry-point exports are supported; other source modules and generated fixture helpers are internal. The Jira-admin authenticator lives in the consumer fixture, not the package.
 
@@ -128,6 +132,39 @@ Error calls return `{ "jsonrpc": "2.0", "id": …, "error": { "code": …,
 An output validation failure can occur **after a handler's side effect**;
 the dispatcher neither rolls it back nor retries it. IDs correlate responses
 only; they do not provide idempotency or replay protection.
+
+## Outbound notifications
+
+`createNotifier` uses the authoritative OpenRPC catalog and its generated
+`notificationValidators`. Construction throws unless the map has exactly one
+callable validator for each `x-notifications` declaration and no extra entries.
+The generated validators supply the notification names and payload types.
+
+```ts
+import { createNotifier } from "forge-ahead-rpc";
+import { notificationValidators } from "./generated/validators.js";
+
+const notify = createNotifier({
+  catalog,
+  validators: notificationValidators,
+  send,
+});
+const result = await notify("publication.published", {
+  title: "Release notes",
+});
+```
+
+`notify` validates `{ jsonrpc: "2.0", method, params }` before calling `send`
+once. The envelope has no `id`. The result is `ok` with the value returned or
+resolved by `send`. An unknown name returns `err({ name: "method-not-found" })`;
+invalid payloads return `err({ name: "invalid-params" })`. Neither calls `send`.
+A throw or rejection from `send` rejects `notify` with the same error. The app
+owns delivery, retry, and deduplication policies; the notifier does not queue
+or retry. Inbound dispatch still rejects envelopes without an `id`.
+
+For tests, `createRecordingSend()` from `forge-ahead-rpc/testing` returns
+`{ send, envelopes }`. Pass `send` to `createNotifier` and read `envelopes` to
+inspect deliveries in order. The recording callback returns `undefined`.
 
 ## Web-scoped in-memory dispatch
 
