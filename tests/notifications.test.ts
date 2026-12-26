@@ -1,0 +1,223 @@
+import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseCatalog } from "../src/catalog";
+import { generateContract, generateContractFiles } from "../src/generator";
+import { publishedDocument } from "../src/web";
+
+const name = "publication.published";
+const payload = {
+  type: "object",
+  properties: { title: { type: "string", minLength: 2 } },
+  required: ["title"],
+  additionalProperties: false,
+} as const;
+const declaration = {
+  name,
+  summary: "A document was published.",
+  description: "Carries the document title.",
+  payload: { $ref: "#/components/schemas/Publication" },
+};
+const base = {
+  openrpc: "1.3.2",
+  info: { title: "Publishing", version: "1" },
+  methods: [
+    {
+      name: "publication.read",
+      paramStructure: "by-name",
+      params: [],
+      result: { name: "value", schema: { type: "string" } },
+      "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+    },
+  ],
+  components: { schemas: { Publication: payload } },
+};
+const catalog = { ...base, "x-notifications": [declaration] };
+
+test("generated notification validators accept only the complete matching envelope", () => {
+  const artifacts = generateContract(
+    {
+      ...catalog,
+      "x-notifications": [declaration, { ...declaration, name: "__proto__" }],
+    },
+    "openrpc.json",
+  );
+  const envelope = { jsonrpc: "2.0", method: name, params: { title: "ok" } };
+  const invalid = [
+    { ...envelope, id: 1 },
+    { ...envelope, extra: true },
+    { ...envelope, method: "publication.read" },
+    { ...envelope, jsonrpc: "1.0" },
+    { jsonrpc: "2.0", method: name },
+    { ...envelope, params: { title: "x" } },
+    { ...envelope, params: { title: "ok", extra: true } },
+    { ...envelope, params: [] },
+    { ...envelope, params: null },
+  ];
+  const result = spawnSync("node", ["--input-type=module"], {
+    input: `${artifacts["validators.js"]}
+const envelope = ${JSON.stringify(envelope)};
+const validate = notificationValidators[envelope.method];
+console.log(JSON.stringify({
+  names: Object.keys(notificationValidators),
+  valid: validate(envelope),
+  prototypeName: notificationValidators.__proto__({ ...envelope, method: "__proto__" }),
+  invalid: ${JSON.stringify(invalid)}.map(value => validate(value)),
+}));`,
+    encoding: "utf8",
+  });
+  expect(result.stderr).toBe("");
+  expect(result.status).toBe(0);
+  expect(JSON.parse(result.stdout)).toEqual({
+    names: [name, "__proto__"],
+    valid: true,
+    prototypeName: true,
+    invalid: invalid.map(() => false),
+  });
+});
+
+test("notifications stay out of discovery and empty declarations leave artifacts unchanged", () => {
+  expect(publishedDocument(catalog)).toEqual(publishedDocument(base));
+  expect(publishedDocument(catalog).components).toBeUndefined();
+  expect(
+    generateContract({ ...base, "x-notifications": [] }, "openrpc.json"),
+  ).toEqual(generateContract(base, "openrpc.json"));
+});
+
+test("component aliases cannot use the reserved Notifications name", () => {
+  const document = {
+    ...catalog,
+    components: {
+      schemas: { ...base.components.schemas, Notifications: payload },
+    },
+  };
+  expect(() =>
+    generateContract(document, "openrpc.json", {
+      components: ["Notifications"],
+    }),
+  ).toThrow("reserved component name Notifications");
+});
+
+test("built Node entry points emit usable notification declarations and check mode detects drift", async () => {
+  const dir = mkdtempSync("tmp_rovo_notifications_");
+  try {
+    const spec = join(dir, "openrpc.json");
+    const out = join(dir, "generated");
+    writeFileSync(spec, JSON.stringify(catalog));
+    for (const format of ["module", "commonjs"]) {
+      const load =
+        format === "module"
+          ? 'import { generateContractFiles } from "forge-ahead-rpc/generator";'
+          : 'const { generateContractFiles } = require("forge-ahead-rpc/generator");';
+      const result = spawnSync(
+        "node",
+        [
+          "--input-type",
+          format,
+          "-e",
+          `${load}
+        generateContractFiles(${JSON.stringify({ mode: "generate", spec, out })});
+        import(${JSON.stringify(`./${join(out, "validators.js")}`)}).then(({ notificationValidators }) => {
+          if (!notificationValidators[${JSON.stringify(name)}]({ jsonrpc: "2.0", method: ${JSON.stringify(name)}, params: { title: "ok" } })) process.exitCode = 1;
+        });
+      `,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(0);
+    }
+    const consumer = join(out, "consumer.ts");
+    writeFileSync(
+      consumer,
+      `
+import type { Notifications } from "./contract";
+import { notificationValidators } from "./validators.js";
+const ok: Notifications["publication.published"] = { title: "ok" };
+// @ts-expect-error a title is a string
+const invalid: Notifications["publication.published"] = { title: 7 };
+declare const value: unknown;
+if (notificationValidators["publication.published"](value)) {
+  const method: "publication.published" = value.method;
+  const title: string = value.params.title;
+  // @ts-expect-error notification envelopes have no id
+  value.id;
+}
+`,
+    );
+    const checkTypes = spawnSync(
+      "node",
+      [
+        "node_modules/typescript/bin/tsc",
+        "--noEmit",
+        "--strict",
+        "--skipLibCheck",
+        "--module",
+        "ESNext",
+        "--moduleResolution",
+        "bundler",
+        consumer,
+      ],
+      { encoding: "utf8" },
+    );
+    expect(checkTypes.stdout + checkTypes.stderr).toBe("");
+    expect(checkTypes.status).toBe(0);
+    const options = { mode: "check", spec, out };
+    generateContractFiles(options);
+    writeFileSync(
+      spec,
+      JSON.stringify({
+        ...base,
+        "x-notifications": [{ ...declaration, name: "publication.updated" }],
+      }),
+    );
+    expect(() => generateContractFiles(options)).toThrow("contract.ts differs");
+    expect(() => generateContractFiles(options)).toThrow(
+      "validators.js differs",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("generation and catalog construction reject invalid notification declarations with context", () => {
+  const invalid = [
+    [null, /x-notifications: expected array/],
+    [[null], /x-notifications\[0\]: expected object/],
+    [[declaration, declaration], /publication\.published.*name.*duplicate/],
+    [
+      [{ ...declaration, name: "publication.read" }],
+      /publication\.read.*name.*collides/,
+    ],
+    [[{ ...declaration, name: "rpc.other" }], /rpc\.other.*name.*reserved/],
+    [
+      [{ ...declaration, name: "bad name" }],
+      /x-notifications\[0\].*name.*bad name/,
+    ],
+    [[{ ...declaration, summary: 7 }], /publication\.published.*summary/],
+    [
+      [{ ...declaration, unexpected: true }],
+      /publication\.published.*unexpected/,
+    ],
+    [
+      [{ ...declaration, payload: { type: "string" } }],
+      /publication\.published.*payload.*object/,
+    ],
+    [
+      [{ ...declaration, payload: { type: ["object", "null"] } }],
+      /publication\.published.*payload.*object/,
+    ],
+    [
+      [{ ...declaration, payload: { $ref: "#/components/schemas/Missing" } }],
+      /publication\.published.*payload.*unresolved/,
+    ],
+  ] as const;
+  for (const [notifications, diagnostic] of invalid) {
+    const document = { ...base, "x-notifications": notifications };
+    expect(() => generateContract(document, "openrpc.json")).toThrow(
+      diagnostic,
+    );
+    expect(() => parseCatalog(document)).toThrow(diagnostic);
+  }
+});

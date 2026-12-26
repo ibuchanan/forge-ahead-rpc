@@ -141,4 +141,10 @@ export type OpenRpcDocument = {
   info: { title: string; version: string };
   methods: OpenRpcMethod[];
   components?: { schemas?: Record<string, OpenRpcSchema> };
+  "x-notifications"?: {
+    name: string;
+    summary?: string;
+    description?: string;
+    payload: OpenRpcSchema;
+  }[];
 };

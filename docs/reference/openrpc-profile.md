@@ -74,6 +74,35 @@ schemas do not appear in `rpc.discover`.
 Pass the same options in `check` mode to report missing or changed external
 output files without writing them.
 
+## Outbound notifications
+
+Declare outbound JSON-RPC notifications in an optional top-level
+`x-notifications` array:
+
+```json
+{
+  "x-notifications": [
+    {
+      "name": "publication.published",
+      "summary": "A document was published.",
+      "payload": { "$ref": "#/components/schemas/PublicationPublished" }
+    }
+  ]
+}
+```
+
+Names follow the method-name syntax, must be unique, cannot match a method,
+and cannot start with `rpc.`. The optional `summary` and `description` are
+strings. `payload` is a non-nullable object schema in the bounded profile and
+may reference components. Unknown fields are rejected.
+
+For a nonempty array, generation adds `Notifications` to `contract.ts` and
+`notificationValidators` to `validators.js` and `validators.d.ts`. Each
+validator requires exactly `jsonrpc: "2.0"`, the declared `method`, and `params`
+matching the payload schema. It rejects `id` and other envelope fields.
+Notifications are not published by `rpc.discover` and are not accepted as
+inbound requests.
+
 ## Public error metadata
 
 Methods may declare `errors`: an array of inline objects with a finite integer

@@ -130,6 +130,7 @@ export type Catalog = {
   }[];
   reviewed: ReadonlyMap<string, ReviewedPolicy>;
   componentSchemas: ReadonlyMap<string, OpenRpcSchema>;
+  notifications: readonly { name: string; payload: OpenRpcSchema }[];
 };
 
 const methodName = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/;
@@ -265,6 +266,51 @@ function schemaReferences(doc: Record<string, unknown>) {
   };
 }
 
+function parseNotifications(
+  doc: Record<string, unknown>,
+  refs: Map<string, Record<string, unknown>>,
+  methods: ReadonlySet<string>,
+): Catalog["notifications"] {
+  const field = "x-notifications";
+  if (!Object.hasOwn(doc, field)) return [];
+  const names = new Set<string>();
+  return list(doc[field], field).map((value, index) => {
+    const entry = object(value, `${field}[${index}]`);
+    const name = entry["name"];
+    if (typeof name !== "string" || !methodName.test(name))
+      fail(
+        `${field}[${index}].name`,
+        `invalid notification name ${String(name)}`,
+      );
+    const where = `${field}.${name}`;
+    if (name.startsWith("rpc.")) fail(`${where}.name`, "reserved rpc. prefix");
+    if (methods.has(name)) fail(`${where}.name`, "collides with a method");
+    if (names.has(name)) fail(`${where}.name`, "duplicate notification name");
+    names.add(name);
+    for (const [key, member] of Object.entries(entry)) {
+      if (key === "summary" || key === "description") {
+        if (typeof member !== "string")
+          fail(`${where}.${key}`, "expected string");
+      } else if (key !== "name" && key !== "payload") {
+        fail(`${where}.${key}`, "unknown member");
+      }
+    }
+    const payload = validateSchema(entry["payload"], `${where}.payload`, refs);
+    if (!isObjectPayload(payload))
+      fail(`${where}.payload`, "expected object schema");
+    return { name, payload };
+  });
+}
+
+function isObjectPayload(schema: OpenRpcSchema): boolean {
+  return schema.oneOf
+    ? schema.oneOf.every(isObjectPayload)
+    : schema.type === "object" ||
+        (Array.isArray(schema.type) &&
+          schema.type.length === 1 &&
+          schema.type[0] === "object");
+}
+
 /** Check one method's name and annotations before parsing its profile. */
 function parseMethod(
   value: unknown,
@@ -345,5 +391,12 @@ export function parseCatalog(document: unknown): Catalog {
     methods: methods.map(({ method }) => method),
     ...(Object.keys(schemas).length ? { components: { schemas } } : {}),
   };
-  return { document: parsedDocument, methods, reviewed, componentSchemas };
+  const notifications = parseNotifications(doc, refs, names);
+  return {
+    document: parsedDocument,
+    methods,
+    reviewed,
+    componentSchemas,
+    notifications,
+  };
 }

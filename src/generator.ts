@@ -14,6 +14,7 @@ type FileValidatorOptions = ValidatorOptions & {
 // Contract exports, imports, and utility types referenced by emitted aliases.
 const reservedComponentNames = new Set([
   "Commands",
+  "Notifications",
   "HandlerMap",
   "Caller",
   "RemediationAction",
@@ -37,7 +38,12 @@ export function generateContract(
 }
 
 function emitContract(
-  { methods, reviewed, componentSchemas }: ReturnType<typeof parseCatalog>,
+  {
+    methods,
+    reviewed,
+    componentSchemas,
+    notifications,
+  }: ReturnType<typeof parseCatalog>,
   source: string,
   validatorsOption?: ValidatorOptions,
 ) {
@@ -58,6 +64,20 @@ function emitContract(
     ({ name, input, output }) =>
       `${JSON.stringify(name)}: { params: ${emitSchemaType(input)}; result: ${emitSchemaType(output)} };`,
   );
+  const notificationSchemas = notifications.map(({ name, payload }, index) => ({
+    name: `notification${index}`,
+    key: `rpc-notification-${index}`,
+    schema: {
+      type: "object",
+      required: ["jsonrpc", "method", "params"],
+      additionalProperties: false,
+      properties: {
+        jsonrpc: { const: "2.0" },
+        method: { const: name },
+        params: payload,
+      },
+    },
+  }));
   const validators = buildValidatorModule(
     [
       ...methods.flatMap(({ input, output }, index) => [
@@ -69,6 +89,7 @@ function emitContract(
         key: `rpc-component-${name}`,
         schema,
       })),
+      ...notificationSchemas,
     ],
     [
       ...(
@@ -85,6 +106,15 @@ function emitContract(
         name: validator,
         type: `Validate<Contract.${name}>`,
       })),
+      ...(notifications.length
+        ? [
+            {
+              name: "notificationValidators",
+              type: '{ [N in keyof Notifications]: Validate<{ jsonrpc: "2.0"; method: N; params: Notifications[N] }> }',
+              value: `{ ${notifications.map(({ name }, i) => `[${JSON.stringify(name)}]: notification${i}`).join(", ")} }`,
+            },
+          ]
+        : []),
     ],
   );
   const descriptions = methods.flatMap(({ name, method }) => {
@@ -124,6 +154,17 @@ function emitContract(
     ...components.map(
       ({ name, schema }) => `export type ${name} = ${emitSchemaType(schema)};`,
     ),
+    ...(notifications.length
+      ? [
+          "",
+          "export interface Notifications {",
+          ...notifications.map(
+            ({ name, payload }) =>
+              `  ${JSON.stringify(name)}: ${emitSchemaType(payload)};`,
+          ),
+          "}",
+        ]
+      : []),
     "",
   ].join("\n");
   const componentImport = components.length
@@ -132,7 +173,7 @@ function emitContract(
   return {
     "contract.ts": contract,
     "validators.js": `${heading}${validators.code}`,
-    "validators.d.ts": `${heading}import type { Commands } from "./contract";\n${componentImport}type Validate<T> = (value: unknown) => value is T;\n${validators.declarations}`,
+    "validators.d.ts": `${heading}import type { Commands${notifications.length ? ", Notifications" : ""} } from "./contract";\n${componentImport}type Validate<T> = (value: unknown) => value is T;\n${validators.declarations}`,
     "web-policy.ts": `${heading}export const webPolicy = ${JSON.stringify(Object.fromEntries(reviewed), null, 2)} as const;\n`,
     "remediation.ts": `${heading}export const remediationActions = ${remediationLiteral(actionNames)} as const;\n${descriptions.length ? `export const remediationDescriptions = ${remediationLiteral(descriptions)} as const;\n` : ""}`,
   };
