@@ -128,6 +128,10 @@ export type OpenRpcMethod = {
   result: { name: string; schema: OpenRpcSchema };
   errors?: OpenRpcError[];
   "x-retryable-errors"?: number[];
+  "x-error-remediation"?: {
+    description: string;
+    actions: Record<string, string>;
+  };
   "x-forge-ahead"?: unknown;
 };
 

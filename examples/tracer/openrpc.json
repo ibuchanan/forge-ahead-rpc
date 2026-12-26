@@ -4,6 +4,10 @@
   "methods": [
     {
       "name": "greeting.hello",
+      "x-error-remediation": {
+        "description": "Next steps after a greeting error.",
+        "actions": { "correct_input": "Provide a name as a string and retry." }
+      },
       "x-forge-ahead": {
         "web": true,
         "execution": "asUser",

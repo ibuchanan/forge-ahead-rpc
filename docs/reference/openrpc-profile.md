@@ -31,9 +31,15 @@ list, unlisted errors are not classified as retryable by this extension. An
 omitted list means classification is unspecified. Explicit empty arrays remain
 empty; omitted fields remain absent.
 
-Both fields are preserved in `publicDocument` and context-selected
-`rpc.discover` for exposed methods only. Only inline `code`, `message`, and
-`data` are projected; arbitrary extensions and `x-forge-ahead` policy remain
+A Command may declare `x-error-remediation` whether or not it is web-exposed.
+The declaration contains exactly a nonempty string `description` and a nonempty
+`actions` object mapping action names to nonempty descriptions. Names must match
+`^[a-z][a-z0-9_]*$`, for example `correct_input`. Generation and web dispatcher
+construction reject malformed declarations with method/field diagnostics.
+
+All three fields are preserved in `publicDocument` and context-selected
+`rpc.discover` for exposed methods only. Inline errors are projected with only
+`code`, `message`, and `data`; arbitrary extensions and `x-forge-ahead` policy remain
 private. Declare only metadata intended for public discovery. These declarations
 are separate from the executable error catalog and do not alter runtime error
 sanitization, authorization, auditing, HTTP statuses, or generated success

@@ -96,6 +96,29 @@ function validateErrorMetadata(method: Record<string, unknown>): void {
   }
 }
 
+function validateRemediation(method: Record<string, unknown>, name: string) {
+  const field = "x-error-remediation";
+  if (!Object.hasOwn(method, field)) return;
+  const where = `${name}.${field}`;
+  const declaration = object(method[field], where);
+  const { description, actions } = declaration;
+  for (const key of Object.keys(declaration)) {
+    if (key !== "description" && key !== "actions")
+      fail(`${where}.${key}`, "unexpected member");
+  }
+  if (typeof description !== "string" || description.length === 0)
+    fail(`${where}.description`, "expected nonempty string");
+  const entries = Object.entries(object(actions, `${where}.actions`));
+  if (entries.length === 0)
+    fail(`${where}.actions`, "expected nonempty object");
+  for (const [action, message] of entries) {
+    const path = `${where}.actions.${action}`;
+    if (!/^[a-z][a-z0-9_]*$/.test(action)) fail(path, "invalid action name");
+    if (typeof message !== "string" || message.length === 0)
+      fail(path, "expected nonempty string");
+  }
+}
+
 /** An OpenRPC document checked once, plus each web method's normalized schemas. */
 export type Catalog = {
   document: OpenRpcDocument;
@@ -254,6 +277,7 @@ function parseMethod(
     fail(where, `invalid or duplicate method name ${String(name)}`);
   if (name === "rpc.discover") fail(where, "reserved method name rpc.discover");
   names.add(name);
+  validateRemediation(method, name);
   for (const [field, limit] of Object.entries(methodAnnotationLimits))
     if (Object.hasOwn(method, field))
       boundedString(name, field, method[field], limit);
@@ -286,6 +310,7 @@ function typedMethod(
     ...copyDefined(method as Partial<OpenRpcMethod>, [
       "errors",
       "x-retryable-errors",
+      "x-error-remediation",
       "x-forge-ahead",
     ]),
   };

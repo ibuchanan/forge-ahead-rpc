@@ -19,6 +19,10 @@ const typedCatalog: OpenRpcDocument = {
         },
       ],
       "x-retryable-errors": [-32004],
+      "x-error-remediation": {
+        description: "Next steps after an error",
+        actions: { correct_input: "Fix the input" },
+      },
     },
   ],
 };
@@ -43,9 +47,10 @@ for (const profile of ["dist", "dist-development"]) {
         ${load("deepStrictEqual, throws", "node:assert/strict")}
         (async () => {
           const errors = [{ code: -32004, message: "Unreadable", data: { public: [null, true] } }];
+          const remediation = { description: "Next steps after an error", actions: { correct_input: "Fix the input" } };
           const method = {
             name: "export.document", paramStructure: "by-name", params: [], result: { name: "document", schema: { type: "string" } },
-            errors, "x-retryable-errors": [-32004],
+            errors, "x-retryable-errors": [-32004], "x-error-remediation": remediation,
             "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
           };
           const catalog = { openrpc: "1.3.2", info: { title: "Metadata", version: "1" }, methods: [method] };
@@ -55,7 +60,7 @@ for (const profile of ["dist", "dist-development"]) {
             inputValidators: { "export.document": () => true }, outputValidators: { "export.document": () => true },
             selection: () => ({ "export.document": "asApp" }),
           };
-          const expected = { ...catalog, methods: [{ name: "export.document", params: [], result: method.result, paramStructure: "by-name", errors, "x-retryable-errors": [-32004] }] };
+          const expected = { ...catalog, methods: [{ name: "export.document", params: [], result: method.result, paramStructure: "by-name", errors, "x-retryable-errors": [-32004], "x-error-remediation": remediation }] };
           const discover = { jsonrpc: "2.0", id: 1, method: "rpc.discover", params: {} };
           const web = createWebDispatcher(options);
           deepStrictEqual(web.publicDocument, expected);

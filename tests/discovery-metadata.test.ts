@@ -65,6 +65,93 @@ test("public discovery preserves author-declared inline errors and static JSON d
   });
 });
 
+test("generation and web construction reject malformed remediation on a hidden Command", () => {
+  const valid = {
+    description: "Next steps",
+    actions: { correct_input: "Fix the input" },
+  };
+  const cases: [unknown, string][] = [
+    [undefined, ""],
+    [null, ""],
+    [{ actions: valid.actions }, ".description"],
+    [{ ...valid, description: "" }, ".description"],
+    [{ description: valid.description }, ".actions"],
+    [{ ...valid, actions: [] }, ".actions"],
+    [{ ...valid, actions: {} }, ".actions"],
+    [{ ...valid, extra: true }, ".extra"],
+    [
+      { ...valid, actions: { "correct-input": "Fix it" } },
+      ".actions.correct-input",
+    ],
+    [{ ...valid, actions: { correct_input: "" } }, ".actions.correct_input"],
+  ];
+  for (const [value, field] of cases) {
+    const hidden = withMetadata({
+      "x-forge-ahead": undefined,
+      "x-error-remediation": value,
+    });
+    const path = `export.document.x-error-remediation${field}:`;
+    expect(() => generateContract(hidden, "fixture.json")).toThrow(path);
+    expect(() =>
+      createWebDispatcher({ ...options, catalog: hidden, webPolicy: {} }),
+    ).toThrow(path);
+  }
+});
+
+test("discovery publishes only the visible Commands' remediation declarations", async () => {
+  const remediation = {
+    description: "Next steps after an error",
+    actions: { correct_input: "Fix the input", retry_2: "Retry later" },
+  };
+  const exposed = withMetadata({
+    "x-error-remediation": remediation,
+    "x-retryable-errors": [-32004],
+  });
+  const source = exposed.methods[0];
+  if (!source) throw new Error("Missing catalog fixture method");
+  const document = {
+    ...exposed,
+    methods: [
+      source,
+      { ...source, name: "unselected" },
+      { ...source, name: "hidden", "x-forge-ahead": undefined },
+    ],
+  };
+  const withoutRemediation = {
+    ...document,
+    methods: document.methods.map(
+      ({ "x-error-remediation": _, ...method }) => method,
+    ),
+  };
+  expect(generateContract(document, "fixture.json")).toEqual(
+    generateContract(withoutRemediation, "fixture.json"),
+  );
+  const policy = options.webPolicy["export.document"];
+  const web = createWebDispatcher({
+    ...options,
+    catalog: document,
+    webPolicy: { ...options.webPolicy, unselected: policy },
+    handlers: { ...options.handlers, unselected: async () => ok("document") },
+    inputValidators: { ...options.inputValidators, unselected: () => true },
+    outputValidators: { ...options.outputValidators, unselected: () => true },
+  });
+  const { "x-forge-ahead": _review, ...published } = source;
+  const expected = { ...published, "x-error-remediation": remediation };
+  expect(web.publicDocument.methods).toEqual([
+    expected,
+    { ...expected, name: "unselected" },
+  ]);
+  const publishedActions =
+    web.publicDocument.methods[0]?.["x-error-remediation"]?.actions;
+  if (!publishedActions) throw new Error("Missing published remediation");
+  publishedActions["correct_input"] = "Changed in the public view";
+  expect(await web.dispatch(discover, {})).toEqual({
+    jsonrpc: "2.0",
+    id: 1,
+    result: { ...document, methods: [expected] },
+  });
+});
+
 const cycle: Record<string, unknown> = {};
 cycle["self"] = cycle;
 const invalidErrors: unknown[] = [

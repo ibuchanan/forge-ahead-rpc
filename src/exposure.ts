@@ -69,8 +69,9 @@ export function webDocument(
             })),
           }
         : {}),
-      ...copyDefined(method, ["x-retryable-errors"], {
+      ...copyDefined(method, ["x-retryable-errors", "x-error-remediation"], {
         "x-retryable-errors": (errors) => [...(errors ?? [])],
+        "x-error-remediation": (remediation) => structuredClone(remediation),
       }),
       paramStructure: "by-name" as const,
       params: method.params.map((param) => ({
