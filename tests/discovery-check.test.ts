@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { errAsync, ok, type ResultAsync } from "@forge-ahead/errors";
+import { errAsync, ok } from "@forge-ahead/errors";
 import {
   createRpcClient,
   type RpcClientFailure,
@@ -7,8 +7,8 @@ import {
 } from "../src/client-entry";
 import {
   checkDiscovery,
-  type DiscoveryMismatch,
   type OpenRpcDocument,
+  RpcConfigurationError,
 } from "../src/index";
 import { createWebtrigger } from "../src/webtrigger";
 
@@ -110,19 +110,6 @@ function deployed(deployedCatalog: OpenRpcDocument) {
   );
 }
 
-test("discovery check throws before calling a client for an invalid selection", () => {
-  expect(() =>
-    checkDiscovery(
-      {
-        call: () =>
-          expect.unreachable("invalid selection must not send a request"),
-      },
-      catalog,
-      { "issue.read": "asApp" },
-    ),
-  ).toThrow(/mode/i);
-});
-
 test("a deployment serving the catalog's published view passes with a stable digest", async () => {
   const first = await checkDiscovery(deployed(catalog), catalog);
   const reordered = {
@@ -147,9 +134,35 @@ test("the digest is sha256 over the canonical expected view", async () => {
   );
 });
 
-async function mismatchFrom(
-  check: ResultAsync<{ digest: string }, DiscoveryMismatch | RpcClientFailure>,
-) {
+test.each([
+  {
+    kind: "catalog-invalid",
+    input: document([issueRead, issueRead]),
+  },
+  {
+    kind: "selection-invalid",
+    input: catalog,
+    selection: { "issue.read": "asApp" as const },
+  },
+])(
+  "returns $kind without calling the client",
+  async ({ kind, input, selection }) => {
+    const result = await checkDiscovery(
+      {
+        call: () =>
+          expect.unreachable("invalid configuration must not send a request"),
+      },
+      input,
+      selection,
+    );
+    if (result.isOk())
+      return expect.unreachable("expected a configuration failure");
+    expect(result.error).toBeInstanceOf(RpcConfigurationError);
+    expect(result.error.kind).toBe(kind);
+  },
+);
+
+async function mismatchFrom(check: ReturnType<typeof checkDiscovery>) {
   const result = await check;
   if (result.isOk() || result.error.kind !== "discovery-mismatch")
     return expect.unreachable("deployment should not match the catalog");

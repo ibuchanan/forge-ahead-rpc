@@ -21,7 +21,8 @@ Only these entry-point exports are supported; other source modules and generated
 ## Configuration errors
 
 The package root exports `RpcConfigurationError` and its `RpcConfigurationErrorKind` type.
-Configuration checks throw this error synchronously rather than returning a `Result`.
+Configuration checks throw this error synchronously, except `checkDiscovery`,
+which returns it as a `Result` failure.
 Use `instanceof RpcConfigurationError` and branch on `error.kind`:
 
 - `catalog-invalid`: The OpenRPC or application error catalog is invalid.
@@ -328,7 +329,7 @@ The view keeps `summary`, `description`, declared `errors`, `x-retryable-errors`
 
 `checkDiscovery(client, catalog, selection?)` calls `rpc.discover` through a Result-returning client, such as one from `createRpcClient` in `forge-ahead-rpc/client`. It compares the result with `publishedDocument(catalog, selection)`. Pass the installation's `selection` map when the deployment serves a per-installation view; omit it for the reviewed maximum.
 
-The return type is `ResultAsync<{ digest: string }, DiscoveryMismatch | RpcClientFailure>`. Await it and use `isOk()` or `isErr()` to narrow the result. Invalid catalog or selection configuration throws before any request is sent.
+The return type is `ResultAsync<{ digest: string }, DiscoveryMismatch | RpcClientFailure | RpcConfigurationError>`. Await it and use `isOk()` or `isErr()` to narrow the result. Invalid catalog or selection configuration returns an `RpcConfigurationError` in the Result without sending a request. Unexpected exceptions are not converted to Result errors.
 
 - **Match:** the success value is `{ digest }`, where `digest` is `sha256:` plus the hex SHA-256 of the expected view serialized with sorted object keys. Key order does not change it; record it with deployed runs.
 - **Mismatch:** the error value is a `DiscoveryMismatch`: `kind: "discovery-mismatch"`, the same `digest`, and `differences`:

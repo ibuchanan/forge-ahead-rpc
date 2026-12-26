@@ -13,9 +13,10 @@ All notable changes to this project are documented here.
 ### Discovery check migration
 
 - **Breaking:** `checkDiscovery` now returns a Result. Use `result.value.digest`
-  on success and narrow `result.error.kind` to distinguish a discovery mismatch
-  from an unchanged RPC client failure. Invalid catalog or selection
-  configuration still throws, now before returning a Result.
+  on success and narrow `result.error.kind` to distinguish a discovery mismatch,
+  an unchanged RPC client failure, or invalid local configuration. Invalid
+  catalog or selection now returns `Err(RpcConfigurationError)` without sending
+  a request; handle it in the Result instead of catching a synchronous throw.
 
 ### RPC client migration
 
