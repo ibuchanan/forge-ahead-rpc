@@ -57,8 +57,30 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
   const { document, reviewed } = parseCatalog(options.catalog);
   if (canonical(Object.fromEntries(reviewed)) !== canonical(options.webPolicy))
     throw new Error("reviewed web policy drift; regenerate contract");
+  const remediationActions = Object.fromEntries(
+    document.methods.flatMap((method) => {
+      const remediation = method["x-error-remediation"];
+      return remediation
+        ? [[method.name, Object.keys(remediation.actions)]]
+        : [];
+    }),
+  );
+  const supplied = options.remediationActions;
+  if (
+    supplied !== undefined &&
+    (Object.keys(supplied).length !== Object.keys(remediationActions).length ||
+      Object.entries(remediationActions).some(([method, actions]) => {
+        const names = Object.hasOwn(supplied, method) && supplied[method];
+        return (
+          !Array.isArray(names) ||
+          names.length !== actions.length ||
+          actions.some((action) => !names.includes(action))
+        );
+      }))
+  )
+    throw new Error("reviewed remediation actions drift; regenerate contract");
   const errors = resolveErrors(options.errorCatalog);
-  const { execute, routable } = executor(options);
+  const { execute, routable } = executor({ ...options, remediationActions });
   const states = exposureStates(reviewed, routable, {});
   const publicDocument = webDocument(document, states.served);
   const selected = (context: Context) =>

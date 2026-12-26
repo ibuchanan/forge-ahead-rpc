@@ -31,6 +31,8 @@ export type Options<Context> = {
   errorCatalog?: Record<string, CatalogProblemDefinition>;
   inputValidators: Record<string, Validator>;
   outputValidators: Record<string, Validator>;
+  /** Declared remediation action names by Command. Omission declares none. */
+  remediationActions?: Readonly<Record<string, readonly string[]>>;
   critical?: (method: string) => boolean;
 };
 
@@ -55,10 +57,51 @@ export function createExecutor<
   return executor<Context, Catalog>(options).execute;
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (!isPlainObject(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the hint contract excludes C0 and C1 controls.
+const controlCharacter = /[\x00-\x1f\x7f-\x9f]/;
+
+function validHint(hint: unknown, actions: readonly string[]): boolean {
+  if (!isPlainRecord(hint) || Reflect.ownKeys(hint).length !== 2) return false;
+  const action = Object.getOwnPropertyDescriptor(hint, "action")?.value;
+  const message = Object.getOwnPropertyDescriptor(hint, "message")?.value;
+  return (
+    Object.prototype.propertyIsEnumerable.call(hint, "action") &&
+    Object.prototype.propertyIsEnumerable.call(hint, "message") &&
+    typeof action === "string" &&
+    actions.includes(action) &&
+    typeof message === "string" &&
+    message.length >= 1 &&
+    message.length <= 500 &&
+    !controlCharacter.test(message)
+  );
+}
+
+function checkHandlerHint(data: unknown, actions: readonly string[]): unknown {
+  if (!isPlainRecord(data)) return data;
+  const hint = Object.getOwnPropertyDescriptor(data, "remediation");
+  if (
+    !hint ||
+    (hint.enumerable && actions.length && validHint(hint.value, actions))
+  )
+    return data;
+  return Object.fromEntries(
+    Object.keys(data)
+      .filter((key) => key !== "remediation")
+      .map((key) => [key, data[key]]),
+  );
+}
+
 /** Accept only a catalog name, optionally with plain JSON data; never copy anything else. */
 function handlerFailure<ApplicationName extends string>(
   error: unknown,
   definitions: Record<string, CatalogProblemDefinition> | undefined,
+  actions: readonly string[],
 ): ErrorFailure<ReportableErrorName<ApplicationName>> {
   const explicit = isPlainObject(error) ? error : undefined;
   const reported = explicit ? explicit["name"] : error;
@@ -68,7 +111,7 @@ function handlerFailure<ApplicationName extends string>(
       : undefined;
   if (!name) return { name: "command-failed" };
   if (!explicit || !Object.hasOwn(explicit, "data")) return { name };
-  const data = explicit["data"];
+  const data = checkHandlerHint(explicit["data"], actions);
   return isJsonValue(data) ? { name, data } : { name: "internal-error" };
 }
 
@@ -120,10 +163,18 @@ export function executor<
     try {
       if (!input(params)) return failure("invalid-params");
       const result = await handler(params as never, context);
-      if (result.isErr())
+      if (result.isErr()) {
+        const actions = options.remediationActions;
         return err(
-          handlerFailure<ApplicationName>(result.error, options.errorCatalog),
+          handlerFailure<ApplicationName>(
+            result.error,
+            options.errorCatalog,
+            actions && Object.hasOwn(actions, method)
+              ? (actions[method] ?? [])
+              : [],
+          ),
         );
+      }
       return output(result.value)
         ? ok(result.value)
         : failure("internal-error");

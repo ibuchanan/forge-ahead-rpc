@@ -39,6 +39,19 @@ test("executor returns semantic outcomes with trusted context separate from inpu
   ).toEqual(err({ name: "invalid-params" }));
 });
 
+test("an undeclared handler hint is stripped without changing the failure", async () => {
+  const data = Object.freeze({ remediation: "Reconnect", detail: "Offline" });
+  const execute = createExecutor({
+    ...options,
+    handlers: {
+      "account.rename": async () => err({ name: "command-failed", data }),
+    },
+  });
+  expect(
+    await execute("account.rename", { name: "Ada" }, { prefix: "" }),
+  ).toEqual(err({ name: "command-failed", data: { detail: "Offline" } }));
+});
+
 test("executor routes the commands configured at construction", async () => {
   type Handler = (typeof options.handlers)["account.rename"];
   const handlers: Record<string, Handler> = { ...options.handlers };

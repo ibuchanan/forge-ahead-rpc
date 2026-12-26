@@ -496,8 +496,9 @@ test("invalid output after a write reports internal failure without repeating th
   expect(writes).toEqual(["invalid-output"]);
 });
 
-const dataApp = (data: () => unknown) =>
+const dataApp = (data: () => unknown, remediationActions = {}) =>
   createDispatcher({
+    remediationActions,
     handlers: {
       export: async ({ name }: { name: string }) => err({ name, data: data() }),
     },
@@ -514,8 +515,24 @@ const exportCall = (name: string) => ({
   params: { name },
 });
 
-test("a handler failure can carry explicit JSON data", async () => {
-  const data = { remediation: "Reconnect", steps: [1, 2.5, true, null] };
+test("a handler failure carries a declared hint unchanged at the UTF-16 limit", async () => {
+  const data = {
+    remediation: { action: "reconnect", message: "🔌".repeat(250) },
+    steps: [1, 2.5, true, null],
+  };
+  const dispatch = dataApp(() => data, { export: ["reconnect"] } as const);
+  expect(await dispatch(exportCall("export-blocked"), {})).toEqual({
+    jsonrpc: "2.0",
+    id: 3,
+    error: { code: -32003, message: "Export blocked", data },
+  });
+});
+
+test.each(
+  [null, [1, { remediation: "Nested" }], "Offline", 42, false].map(
+    (data) => [data] as const,
+  ),
+)("non-object handler data is unchanged: %j", async (data) => {
   expect(await dataApp(() => data)(exportCall("export-blocked"), {})).toEqual({
     jsonrpc: "2.0",
     id: 3,
@@ -523,11 +540,46 @@ test("a handler failure can carry explicit JSON data", async () => {
   });
 });
 
-test("a handler failure can carry null data", async () => {
-  expect(await dataApp(() => null)(exportCall("export-blocked"), {})).toEqual({
+test.each([
+  ["a different action", { action: "retry", message: "Try again" }],
+  [
+    "an extra member",
+    { action: "reconnect", message: "Try again", extra: true },
+  ],
+  ["a missing message", { action: "reconnect" }],
+  ["an empty message", { action: "reconnect", message: "" }],
+  [
+    "more than 500 UTF-16 code units",
+    { action: "reconnect", message: "🔌".repeat(251) },
+  ],
+  ["a newline", { action: "reconnect", message: "Try\nagain" }],
+  ["a C1 control", { action: "reconnect", message: "Try\u009fagain" }],
+  ["a non-JSON hint", () => "Try again"],
+  [
+    "a non-plain hint",
+    Object.create({ action: "reconnect", message: "Try again" }) as unknown,
+  ],
+])(
+  "a handler hint with %s is omitted without replacing the failure",
+  async (_label, remediation) => {
+    const dispatch = dataApp(() => ({ remediation, attempts: 2 }), {
+      export: ["reconnect"],
+      other: ["retry"],
+    });
+    expect(await dispatch(exportCall("export-blocked"), {})).toEqual({
+      jsonrpc: "2.0",
+      id: 3,
+      error: { code: -32003, message: "Export blocked", data: { attempts: 2 } },
+    });
+  },
+);
+
+test("stripping the only data member leaves an empty object", async () => {
+  const data = { remediation: { action: "retry", message: "Try again" } };
+  expect(await dataApp(() => data)(exportCall("export-blocked"), {})).toEqual({
     jsonrpc: "2.0",
     id: 3,
-    error: { code: -32003, message: "Export blocked", data: null },
+    error: { code: -32003, message: "Export blocked", data: {} },
   });
 });
 

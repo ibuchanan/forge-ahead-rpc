@@ -62,14 +62,25 @@ successful output become `internal-error`; rejected input becomes
 `invalid-params`.
 
 A handler fails with `err(name)` or `err({ name, data })`. The second form adds
-explicit public JSON `data` to the JSON-RPC error (and to `invoke` failures),
-for example remediation guidance. `data` must be a plain JSON value, checked
-like declared error metadata: null, booleans, strings, finite numbers, arrays,
-and plain objects, with no cycles, functions, class instances, or `undefined`.
-Invalid `data` fails the call as `internal-error` without `data`. Reserved
-names, unregistered names, and thrown exceptions never produce `data`; the
-library never copies exception or request content. `createExecutor`
-failures carry the same `data` as `{ name, data }`.
+explicit public JSON `data` to the JSON-RPC error (and to `invoke` failures).
+`data.remediation` is reserved on every Command. A hint must be a plain object
+with exactly `action` and `message`: the action must be declared for that
+Command, and the message must be 1–500 UTF-16 code units with no control
+characters (U+0000–U+001F and U+007F–U+009F). An invalid or undeclared hint is
+removed without changing the error or the remaining `data`. An emptied object
+stays `{}`. Audit events never include hints.
+
+Pass the generated `remediationActions` map to `createExecutor` or
+`createDispatcher`; without it, no Command has declared actions. The web
+dispatcher and webtrigger use the catalog's `x-error-remediation` declarations
+instead. If you also supply a map, it must match those declarations.
+
+The remaining `data` must be a plain JSON value: null, booleans, strings,
+finite numbers, arrays, and plain objects, with no cycles, functions, class
+instances, or `undefined`. Invalid `data` fails the call as `internal-error`
+without `data`. Reserved names, unregistered names, and thrown exceptions
+never produce `data`; the library never copies exception or request content.
+`createExecutor` failures carry the same `data` as `{ name, data }`.
 
 `createDispatcher(options)` returns `dispatch(request, trustedContext)`, a
 promise of one JSON-RPC response. `request` may be a parsed value or a JSON

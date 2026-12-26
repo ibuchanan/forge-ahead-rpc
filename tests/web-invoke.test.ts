@@ -443,9 +443,25 @@ test("discovery stays a dispatch concern and fails safely when selection throws"
   });
 });
 
-test("invoke and dispatch carry handler failure data", async () => {
-  const data = { remediation: "Reconnect the export target" };
+test("invoke and dispatch carry catalog-declared hints without including them in audit", async () => {
+  const hint = { action: "reconnect", message: "Reconnect the export target" };
+  const data = { remediation: hint };
+  const events = recorder();
   const dispatcher = web({
+    catalog: {
+      ...document,
+      methods: document.methods.map((method) =>
+        method.name === "note.write"
+          ? {
+              ...method,
+              "x-error-remediation": {
+                description: "Next steps after an error",
+                actions: { reconnect: "Reconnect" },
+              },
+            }
+          : method,
+      ),
+    },
     errorCatalog: {
       "export-blocked": { title: "Export blocked", code: -32003 },
     },
@@ -458,16 +474,51 @@ test("invoke and dispatch carry handler failure data", async () => {
   const expected = { code: -32003, message: "Export blocked", data };
   expect(
     await failure(
-      dispatcher.invoke("note.write", { text: "x" }, {}, recorder().audit),
+      dispatcher.invoke("note.write", { text: "x" }, {}, events.audit),
     ),
   ).toEqual(expected);
   expect(
     await dispatcher.dispatch(
       { jsonrpc: "2.0", id: 4, method: "note.write", params: { text: "x" } },
       {},
-      recorder().audit,
+      events.audit,
     ),
   ).toEqual({ jsonrpc: "2.0", id: 4, error: expected });
+  expect(events.events).toHaveLength(6);
+  expect(JSON.stringify(events.events)).not.toContain(hint.message);
+  expect(JSON.stringify(events.events)).not.toContain(hint.action);
+});
+
+test("a supplied web remediation vocabulary must match the catalog", () => {
+  const catalog = {
+    ...document,
+    methods: document.methods.map((method) =>
+      method.name === "note.read"
+        ? {
+            ...method,
+            "x-error-remediation": {
+              description: "Next steps after an error",
+              actions: { reconnect: "Reconnect", retry: "Retry" },
+            },
+          }
+        : method,
+    ),
+  };
+  expect(() =>
+    web({
+      catalog,
+      remediationActions: { "note.read": ["retry", "reconnect"] },
+    }),
+  ).not.toThrow();
+  for (const remediationActions of [
+    {},
+    { "note.read": ["reconnect", "undeclared"] },
+    { "note.read": ["reconnect", "retry"], "note.write": ["retry"] },
+  ]) {
+    expect(() => web({ catalog, remediationActions })).toThrow(
+      "reviewed remediation actions drift; regenerate contract",
+    );
+  }
 });
 
 test("web criticality comes only from the reviewed policy, not a critical option", () => {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { ok } from "@forge-ahead/errors";
+import { err, ok } from "@forge-ahead/errors";
 import { createWebtrigger } from "../src/webtrigger";
 import { createJiraAdminAuthenticator } from "../examples/tracer/jira-admin-authenticator";
 
@@ -63,6 +63,54 @@ const fixture = () => {
 };
 type Options = ReturnType<typeof fixture>["options"];
 const forgeContext = { installation: { id: "trusted" } };
+
+test("webtrigger keeps only handler hints allowed by the catalog", async () => {
+  const { options } = fixture();
+  const handle = createWebtrigger({
+    ...options,
+    catalog: {
+      ...catalog,
+      methods: catalog.methods.map((method) => ({
+        ...method,
+        "x-error-remediation": {
+          description: "Next steps after an error",
+          actions: { reconnect: "Reconnect" },
+        },
+      })),
+    },
+    handlers: {
+      "write.one": async ({ action }: { action: string }) =>
+        err({
+          name: "command-failed",
+          data: {
+            detail: "Offline",
+            remediation: { action, message: "Try again" },
+          },
+        }),
+    },
+  });
+  for (const [action, data] of [
+    [
+      "reconnect",
+      {
+        detail: "Offline",
+        remediation: { action: "reconnect", message: "Try again" },
+      },
+    ],
+    ["undeclared", { detail: "Offline" }],
+  ] as const) {
+    const response = await handle(
+      request({ body: body("write.one", { action }) }),
+      forgeContext,
+    );
+    expect(response.statusCode).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({
+      jsonrpc: "2.0",
+      id: 7,
+      error: { code: -32000, message: "Command failed", data },
+    });
+  }
+});
 
 const jiraSite = { jiraSiteUrl: "https://trusted.atlassian.net" };
 const basicAuth = (credentials: string) =>
