@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { ok } from "@forge-ahead/errors";
 import { generateContract } from "../src/generator";
@@ -102,6 +103,38 @@ test.each([
       "fixture.json",
     ),
   ).toThrow(`methods[0].params.properties.value: ${message}`);
+});
+
+test("generated validators preserve literals that resemble exports", () => {
+  const literal = "export const example =";
+  const artifacts = generateContract(
+    catalog({ type: "string", const: literal }, { type: "boolean" }),
+    "fixture.json",
+  );
+  const result = spawnSync(
+    "node",
+    [
+      "--input-type=module",
+      "--eval",
+      `${artifacts["validators.js"]}
+const validate = inputValidators["sample.run"];
+console.log(JSON.stringify([validate({ value: ${JSON.stringify(literal)} }), validate({ value: "const example =" })]));`,
+    ],
+    { encoding: "utf8" },
+  );
+  expect(result.status, result.stderr).toBe(0);
+  expect(JSON.parse(result.stdout)).toEqual([true, false]);
+});
+
+test("generation names an unsupported Ajv runtime helper", () => {
+  // Ajv uses its deep-equality helper for enums with 200 or more values.
+  const values = Array.from({ length: 200 }, (_, index) => `value-${index}`);
+  expect(() =>
+    generateContract(
+      catalog({ type: "string", enum: values }, { type: "boolean" }),
+      "fixture.json",
+    ),
+  ).toThrow(/unsupported Ajv runtime helper.*ajv\/dist\/runtime\/equal/);
 });
 
 test("a bounded string pattern is enforced by the generated validators", () => {
