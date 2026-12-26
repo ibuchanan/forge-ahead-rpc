@@ -1,3 +1,4 @@
+import { err, ok, type Result } from "@forge-ahead/errors";
 import { isPlainObject } from "./shapes";
 import type { WebtriggerRequest } from "./webtrigger-types";
 
@@ -30,21 +31,21 @@ function headerValues(entries: [string, string[]][], name: string): string[] {
 /** Validate untrusted HTTP input before authentication; JSON-RPC parsing stays in dispatch. */
 export function validateWebtriggerRequest(
   request: WebtriggerRequest,
-): { authorization: string | undefined; body: string } | number {
-  if (request.method !== "POST") return 405;
-  if (!validHeaders(request.headers)) return 400;
+): Result<{ authorization: string | undefined; body: string }, number> {
+  if (request.method !== "POST") return err(405);
+  if (!validHeaders(request.headers)) return err(400);
   const headerEntries = Object.entries(request.headers ?? {});
   const contentTypes = headerValues(headerEntries, "content-type");
   const authorizations = headerValues(headerEntries, "authorization");
-  if (contentTypes.length > 1 || authorizations.length > 1) return 400;
+  if (contentTypes.length > 1 || authorizations.length > 1) return err(400);
   if (
     !/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(contentTypes[0] ?? "")
   )
-    return 415;
-  if (typeof request.body !== "string") return 400;
-  if (Buffer.byteLength(request.body, "utf8") > 65_536) return 413;
+    return err(415);
+  if (typeof request.body !== "string") return err(400);
+  if (Buffer.byteLength(request.body, "utf8") > 65_536) return err(413);
   if (request.queryParameters && Object.keys(request.queryParameters).length)
-    return 400;
+    return err(400);
   try {
     const parsed: unknown = JSON.parse(request.body);
     if (
@@ -53,12 +54,12 @@ export function validateWebtriggerRequest(
       "params" in parsed &&
       containsCredentials(parsed.params)
     )
-      return 400;
+      return err(400);
   } catch (error) {
     // Malformed JSON reaches dispatch after authentication; inspection failures do not.
-    if (!(error instanceof SyntaxError)) return 400;
+    if (!(error instanceof SyntaxError)) return err(400);
   }
-  return { authorization: authorizations[0], body: request.body };
+  return ok({ authorization: authorizations[0], body: request.body });
 }
 
 /** Default a JSON Content-Type unless the caller supplied one in any letter case. */

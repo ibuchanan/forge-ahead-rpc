@@ -11,12 +11,28 @@ const request = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+test("webtrigger request validation returns a Result", () => {
+  const valid = validateWebtriggerRequest(request());
+  expect(valid.isOk()).toBe(true);
+  if (valid.isOk())
+    expect(valid.value).toEqual({
+      authorization: "Basic secret",
+      body: request().body,
+    });
+
+  const invalid = validateWebtriggerRequest(request({ method: "GET" }));
+  expect(invalid.isErr()).toBe(true);
+  if (invalid.isErr()) expect(invalid.error).toBe(405);
+});
+
 test("validates webtrigger ingress without authenticating or interpreting JSON-RPC", () => {
-  expect(validateWebtriggerRequest(request())).toEqual({
+  expect(validateWebtriggerRequest(request())._unsafeUnwrap()).toEqual({
     authorization: "Basic secret",
     body: request().body,
   });
-  expect(validateWebtriggerRequest(request({ body: "{" }))).toEqual({
+  expect(
+    validateWebtriggerRequest(request({ body: "{" }))._unsafeUnwrap(),
+  ).toEqual({
     authorization: "Basic secret",
     body: "{",
   });
@@ -65,12 +81,12 @@ test("rejects ingress with the existing status precedence", () => {
       400,
     ],
   ] as const) {
-    expect(validateWebtriggerRequest(input)).toBe(status);
+    expect(validateWebtriggerRequest(input)._unsafeUnwrapErr()).toBe(status);
   }
   expect(
     validateWebtriggerRequest(
       request({ headers: { "Content-Type": ["application/json"] } }),
-    ),
+    )._unsafeUnwrap(),
   ).toEqual({
     authorization: undefined,
     body: request().body,

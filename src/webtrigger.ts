@@ -1,4 +1,12 @@
 import {
+  err,
+  errAsync,
+  fromPromise,
+  ok,
+  okAsync,
+  type Result,
+} from "@forge-ahead/errors";
+import {
   type AuditPort,
   type AuditReason,
   assertAuditPort,
@@ -21,8 +29,8 @@ type OutcomeRow = {
 };
 
 /**
- * The one table from each classified authentication outcome to its HTTP status,
- * authentication audit reason, and direct failure report. No status is decided elsewhere.
+ * Authentication decisions map here; ingress validation decides 400/405/413/415,
+ * and missing runtime/handler context or unexpected adapter errors decide 503.
  */
 const authenticationOutcomes = {
   /** Installation lookup threw or returned nothing, and a credential was sent. */
@@ -38,8 +46,6 @@ const authenticationOutcomes = {
   /** Authenticated, but a configured port could not open the request's audit session. */
   unaudited: { status: 503 },
 } as const satisfies Record<string, OutcomeRow>;
-type Outcome = keyof typeof authenticationOutcomes;
-
 type Authentication<Principal> =
   | { kind: "authenticated"; principal: Principal }
   | { kind: "unauthorized" | "forbidden" | "unavailable" };
@@ -153,11 +159,11 @@ export function createWebtrigger<
   const authenticate = async (
     authorization: string | undefined,
     forgeContext: ForgeContext,
-  ): Promise<Authenticated<Installation, Principal> | number> => {
+  ): Promise<Result<Authenticated<Installation, Principal>, number>> => {
     const classified = await classify(authorization, forgeContext);
     const row: OutcomeRow = authenticationOutcomes[classified.outcome];
     if (row.reportsFailure) reportFailure();
-    if (!("installation" in classified)) return row.status;
+    if (!("installation" in classified)) return err(row.status);
     const principal =
       classified.outcome === "authenticated" ? classified.principal : undefined;
     let audit: DispatchAudit | undefined;
@@ -168,40 +174,56 @@ export function createWebtrigger<
         auditSession(auditPort, classified.installation, principal);
     } catch {
       reportFailure();
-      const outcome: Outcome =
+      return err(
         classified.outcome === "authenticated"
-          ? "unaudited"
-          : classified.outcome;
-      return authenticationOutcomes[outcome].status;
+          ? authenticationOutcomes.unaudited.status
+          : row.status,
+      );
     }
     // Authentication audit is best-effort; the session reports its own failures.
     if (row.reason) await audit?.emit("authentication", row.reason);
-    if (classified.outcome !== "authenticated") return row.status;
-    return {
+    if (classified.outcome !== "authenticated") return err(row.status);
+    return ok({
       installation: classified.installation,
       principal: classified.principal,
       audit,
-    };
+    });
   };
   return async (
     request: WebtriggerRequest,
     forgeContext?: ForgeContext,
   ): Promise<WebtriggerResponse> => {
     if (forgeContext == null) return failure(503);
-    const validated = validateWebtriggerRequest(request);
-    if (typeof validated === "number") return failure(validated);
-    try {
-      const authenticated = await authenticate(
-        validated.authorization,
-        forgeContext,
-      );
-      if (typeof authenticated === "number") return failure(authenticated);
-      const { installation, principal, audit } = authenticated;
-      const context = options.context(installation, principal);
-      if (context == null) return failure(503);
-      return json(200, await web.dispatch(validated.body, context, audit));
-    } catch {
-      return failure(503);
-    }
+    const ingress = okAsync(validateWebtriggerRequest(request)).andThen(
+      (result) => result,
+    );
+    return ingress
+      .andThen(({ authorization, body }) =>
+        fromPromise(
+          Promise.resolve().then(() =>
+            authenticate(authorization, forgeContext),
+          ),
+          () => 503,
+        )
+          .andThen((result) => result)
+          .andThen(({ installation, principal, audit }) =>
+            fromPromise(
+              Promise.resolve().then(() =>
+                options.context(installation, principal),
+              ),
+              () => 503,
+            ).andThen((context) =>
+              context == null
+                ? errAsync(503)
+                : fromPromise(
+                    Promise.resolve().then(() =>
+                      web.dispatch(body, context, audit),
+                    ),
+                    () => 503,
+                  ),
+            ),
+          ),
+      )
+      .match((response) => json(200, response), failure);
   };
 }

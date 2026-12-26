@@ -5,6 +5,11 @@ const errors = {
   "parse-error": { code: -32700, message: "Parse error" },
   "invalid-request": { code: -32600, message: "Invalid request" },
 };
+const outcome = (value: unknown) =>
+  validateEnvelope(value, errors).match(
+    (request) => ({ request }),
+    (response) => ({ response }),
+  );
 const request = {
   jsonrpc: "2.0" as const,
   method: "example",
@@ -12,14 +17,20 @@ const request = {
   id: 1,
 };
 
+test("validation returns a Result containing the validated request", () => {
+  const result = validateEnvelope(JSON.stringify(request), errors);
+  expect(result.isOk()).toBe(true);
+  if (result.isOk()) expect(result.value).toEqual(request);
+});
+
 test("valid envelope is returned without changing the request", () => {
-  expect(validateEnvelope(JSON.stringify(request), errors)).toEqual({
+  expect(outcome(JSON.stringify(request))).toEqual({
     request,
   });
 });
 
 test("malformed JSON returns a parse error with null id", () => {
-  expect(validateEnvelope("{", errors)).toEqual({
+  expect(outcome("{")).toEqual({
     response: {
       jsonrpc: "2.0",
       id: null,
@@ -39,7 +50,7 @@ test("invalid envelopes retain only valid ids in their responses", () => {
     [{ ...request, params: [] }, 1],
     [{ method: "example", params: {}, id: 1 }, 1],
   ] as const) {
-    expect(validateEnvelope(value, errors)).toEqual({
+    expect(outcome(value)).toEqual({
       response: {
         jsonrpc: "2.0",
         id,

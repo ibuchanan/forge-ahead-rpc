@@ -24,8 +24,8 @@ export function createDispatchFrame<Context>(
 ) => Promise<Response> {
   return async (request, context, audit) => {
     const validated = validateEnvelope(request, errors);
-    if ("response" in validated) return validated.response;
-    const { method, params, id } = validated.request;
+    if (validated.isErr()) return validated.error;
+    const { method, params, id } = validated.value;
     return respond(
       id,
       await route(method, params, context, auditEmitter(audit)),

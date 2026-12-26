@@ -1,4 +1,4 @@
-import type { Result } from "@forge-ahead/errors";
+import { err, ok, type Result } from "@forge-ahead/errors";
 import { isPlainObject, isRequestId, type ErrorMember } from "./shapes";
 
 export type Request = {
@@ -19,19 +19,17 @@ export type Response =
 export function validateEnvelope(
   request: unknown,
   errors: Readonly<Record<"parse-error" | "invalid-request", ErrorMember>>,
-): { request: Request } | { response: Response } {
+): Result<Request, Response> {
   let parsed: unknown = request;
   if (typeof request === "string") {
     try {
       parsed = JSON.parse(request);
     } catch {
-      return {
-        response: {
-          jsonrpc: "2.0",
-          id: null,
-          error: errors["parse-error"],
-        },
-      };
+      return err({
+        jsonrpc: "2.0",
+        id: null,
+        error: errors["parse-error"],
+      });
     }
   }
   const value = isPlainObject(parsed) ? parsed : null;
@@ -47,15 +45,13 @@ export function validateEnvelope(
     id === null ||
     !isPlainObject(value["params"])
   ) {
-    return {
-      response: {
-        jsonrpc: "2.0",
-        id,
-        error: errors["invalid-request"],
-      },
-    };
+    return err({
+      jsonrpc: "2.0",
+      id,
+      error: errors["invalid-request"],
+    });
   }
-  return { request: value as Request };
+  return ok(value as Request);
 }
 
 /** Frame a Command outcome as the response to a validated call. */

@@ -2,6 +2,12 @@ import { expect, test } from "bun:test";
 import * as fc from "fast-check";
 import { validateEnvelope } from "../src/envelope";
 
+const outcome = (input: unknown) =>
+  validateEnvelope(input, errors).match(
+    (request) => ({ request }),
+    (response) => ({ response }),
+  );
+
 const errors = {
   "parse-error": { code: -32700, message: "Parse error" },
   "invalid-request": { code: -32600, message: "Invalid request" },
@@ -41,9 +47,8 @@ test("any input yields exactly one of a well-formed request or a JSON-RPC error 
   fc.assert(
     fc.property(fc.oneof(fc.anything(), fc.string(), fc.json()), (input) => {
       const result = validateEnvelope(input, errors);
-      expect("request" in result).not.toBe("response" in result);
-      if ("request" in result) {
-        const { request } = result;
+      if (result.isOk()) {
+        const request = result.value;
         expect(request.jsonrpc).toBe("2.0");
         expect(request.method).not.toBe("");
         expect(isObjectLike(request.params)).toBe(true);
@@ -52,11 +57,11 @@ test("any input yields exactly one of a well-formed request or a JSON-RPC error 
           Object.keys(request).every((k) => envelopeKeys.includes(k)),
         ).toBe(true);
       } else {
-        expect(result.response.jsonrpc).toBe("2.0");
-        expect("error" in result.response).toBe(true);
-        expect(
-          result.response.id === null || isValidId(result.response.id),
-        ).toBe(true);
+        expect(result.error.jsonrpc).toBe("2.0");
+        expect("error" in result.error).toBe(true);
+        expect(result.error.id === null || isValidId(result.error.id)).toBe(
+          true,
+        );
       }
     }),
   );
@@ -65,9 +70,9 @@ test("any input yields exactly one of a well-formed request or a JSON-RPC error 
 test("a valid envelope is accepted unchanged, as an object or as JSON text", () => {
   fc.assert(
     fc.property(validRequest, (request) => {
-      expect(validateEnvelope(request, errors)).toEqual({ request });
+      expect(outcome(request)).toEqual({ request });
       // JSON text cannot carry -0, so compare against what JSON actually round-trips.
-      expect(validateEnvelope(JSON.stringify(request), errors)).toEqual({
+      expect(outcome(JSON.stringify(request))).toEqual({
         request: JSON.parse(JSON.stringify(request)),
       });
     }),
@@ -125,7 +130,7 @@ test("one defect in an otherwise valid envelope is an invalid request that keeps
       validRequest,
       fc.oneof(...defects.map(([, defect]) => defect)),
       (request, defect) => {
-        expect(validateEnvelope(defect(request), errors)).toEqual({
+        expect(outcome(defect(request))).toEqual({
           response: {
             jsonrpc: "2.0",
             id: request.id,
@@ -149,10 +154,10 @@ test("an unusable id is reported as a null id, never echoed", () => {
   );
   fc.assert(
     fc.property(validRequest, unusableId, (request, id) => {
-      expect(validateEnvelope({ ...request, id }, errors)).toEqual({
+      expect(outcome({ ...request, id })).toEqual({
         response: { jsonrpc: "2.0", id: null, error: invalidRequest },
       });
-      expect(validateEnvelope(without(request, "id"), errors)).toEqual({
+      expect(outcome(without(request, "id"))).toEqual({
         response: { jsonrpc: "2.0", id: null, error: invalidRequest },
       });
     }),

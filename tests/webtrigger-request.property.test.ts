@@ -91,8 +91,8 @@ test("arbitrary request-like input never throws and only ever fails closed with 
   fc.assert(
     fc.property(requestLike, (input) => {
       const result = validateWebtriggerRequest(input as WebtriggerRequest);
-      if (typeof result === "number") expect(rejections).toContain(result);
-      else expect(typeof result.body).toBe("string");
+      if (result.isErr()) expect(rejections).toContain(result.error);
+      else expect(typeof result.value.body).toBe("string");
     }),
   );
 });
@@ -114,7 +114,7 @@ test("header names and the media type are matched case-insensitively", () => {
             [recase("authorization", authMask)]: [authorization],
           },
         });
-        expect(validateWebtriggerRequest(request)).toEqual({
+        expect(validateWebtriggerRequest(request)._unsafeUnwrap()).toEqual({
           authorization,
           body: request.body as string,
         });
@@ -146,7 +146,7 @@ test("repeating Content-Type or Authorization is rejected however the names are 
         expect(
           validateWebtriggerRequest(
             base({ headers: { ...other, ...headers } }),
-          ),
+          )._unsafeUnwrapErr(),
         ).toBe(400);
       },
     ),
@@ -156,9 +156,11 @@ test("repeating Content-Type or Authorization is rejected however the names are 
 test("a credential key anywhere inside params is rejected, in any case and at any depth", () => {
   fc.assert(
     fc.property(paramsWithCredential, (params) => {
-      expect(validateWebtriggerRequest(base({ body: envelope(params) }))).toBe(
-        400,
-      );
+      expect(
+        validateWebtriggerRequest(
+          base({ body: envelope(params) }),
+        )._unsafeUnwrapErr(),
+      ).toBe(400);
     }),
   );
 });
@@ -172,10 +174,12 @@ test("params without credential keys are accepted untouched", () => {
   fc.assert(
     fc.property(params, (value) => {
       const body = envelope(value);
-      expect(validateWebtriggerRequest(base({ body }))).toEqual({
-        authorization: undefined,
-        body,
-      });
+      expect(validateWebtriggerRequest(base({ body }))._unsafeUnwrap()).toEqual(
+        {
+          authorization: undefined,
+          body,
+        },
+      );
     }),
   );
 });
@@ -193,8 +197,12 @@ test("the body limit is exactly 65,536 UTF-8 bytes, whatever mix of character wi
         const bytes = new TextEncoder().encode(body).length;
         expect(bytes).toBe(target);
         const result = validateWebtriggerRequest(base({ body }));
-        if (bytes > bodyLimit) expect(result).toBe(413);
-        else expect(result).toEqual({ authorization: undefined, body });
+        if (bytes > bodyLimit) expect(result._unsafeUnwrapErr()).toBe(413);
+        else
+          expect(result._unsafeUnwrap()).toEqual({
+            authorization: undefined,
+            body,
+          });
       },
     ),
   );
