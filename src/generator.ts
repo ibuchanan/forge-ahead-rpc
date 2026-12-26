@@ -1,11 +1,15 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parseCatalog } from "./catalog";
+import { generateExternalSchema } from "./external-schema";
 import { emitSchemaType } from "./generator-schema";
 import { fail } from "./shapes";
 import { buildValidatorModule } from "./validator-module";
 
 type ValidatorOptions = { components?: readonly string[] };
+type FileValidatorOptions = ValidatorOptions & {
+  schemas?: Readonly<Record<string, { path: string; out: string }>>;
+};
 
 // Contract exports, imports, and utility types referenced by emitted aliases.
 const reservedComponentNames = new Set([
@@ -29,7 +33,14 @@ export function generateContract(
   source: string,
   validatorsOption?: ValidatorOptions,
 ) {
-  const { methods, reviewed, componentSchemas } = parseCatalog(document);
+  return emitContract(parseCatalog(document), source, validatorsOption);
+}
+
+function emitContract(
+  { methods, reviewed, componentSchemas }: ReturnType<typeof parseCatalog>,
+  source: string,
+  validatorsOption?: ValidatorOptions,
+) {
   const selected = new Set<string>();
   const components = (validatorsOption?.components ?? []).map((name) => {
     const where = "validators.components";
@@ -135,25 +146,25 @@ export function generateContractFiles(options: {
   mode: string | undefined;
   spec: string;
   out: string;
-  validators?: ValidatorOptions;
+  validators?: FileValidatorOptions;
 }) {
   const { mode, spec, out, validators } = options;
   if (mode !== "generate" && mode !== "check")
     throw new Error(`Expected mode "generate" or "check", got ${mode}`);
-  const files = generateContract(
-    JSON.parse(readFileSync(spec, "utf8")),
-    basename(spec),
-    validators,
-  );
+  const catalog = parseCatalog(JSON.parse(readFileSync(spec, "utf8")));
+  const files = Object.entries(
+    emitContract(catalog, basename(spec), validators),
+  ).map(([file, content]) => [join(out, file), content] as const);
+  addExternalFiles(files, catalog.componentSchemas, validators?.schemas);
   if (mode === "generate") {
-    mkdirSync(out, { recursive: true });
-    for (const [file, content] of Object.entries(files))
-      writeFileSync(join(out, file), content);
+    for (const [path, content] of files) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, content);
+    }
     return;
   }
   const drift: string[] = [];
-  for (const [file, content] of Object.entries(files)) {
-    const path = join(out, file);
+  for (const [path, content] of files) {
     if (!existsSync(path)) drift.push(`${path} is missing`);
     else if (readFileSync(path, "utf8") !== content)
       drift.push(`${path} differs`);
@@ -162,4 +173,35 @@ export function generateContractFiles(options: {
     throw new Error(
       `Generated artifact drift: ${drift.join(", ")}; run generate`,
     );
+}
+
+function addExternalFiles(
+  files: (readonly [string, string])[],
+  componentSchemas: ReturnType<typeof parseCatalog>["componentSchemas"],
+  schemas: FileValidatorOptions["schemas"],
+) {
+  const paths = new Set(files.map(([path]) => resolve(path)));
+  for (const [name, entry] of Object.entries(schemas ?? {})) {
+    const where = "validators.schemas";
+    if (!/^[A-Za-z_$][\w$]*$/.test(name) || invalidTypeName.test(name))
+      fail(where, `invalid external schema name ${name}`);
+    if (reservedComponentNames.has(name) || name === "Notifications")
+      fail(where, `reserved external schema name ${name}`);
+    if (componentSchemas.has(name))
+      fail(where, `external schema name collides with component ${name}`);
+    const { code, declarations } = generateExternalSchema(
+      JSON.parse(readFileSync(entry.path, "utf8")),
+      entry.path,
+      name,
+    );
+    for (const [path, content] of [
+      [`${entry.out}.js`, code],
+      [`${entry.out}.d.ts`, declarations],
+    ] as const) {
+      if (paths.has(resolve(path)))
+        fail("validators.schemas", `duplicate output path ${path}`);
+      paths.add(resolve(path));
+      files.push([path, content]);
+    }
+  }
 }

@@ -286,28 +286,35 @@ export function validateSchema(
 /** Emit TypeScript from a previously validated, normalized schema. */
 export function emitSchemaType(schema: OpenRpcSchema): string {
   if (schema.oneOf) return schema.oneOf.map(emitSchemaType).join(" | ");
-  if (schema.type === "object") {
-    const properties = schema.properties ?? {};
-    return Object.keys(properties).length === 0
-      ? "Record<string, never>"
-      : `{ ${Object.entries(properties)
-          .map(
-            ([key, item]) =>
-              `${JSON.stringify(key)}${schema.required?.includes(key) ? "" : "?"}: ${emitSchemaType(item)}`,
-          )
-          .join("; ")} }`;
-  }
-  const kind = Array.isArray(schema.type) ? kindOf(schema.type) : schema.type;
+  if ("const" in schema) return JSON.stringify(schema.const);
+  if (schema.enum)
+    return schema.enum.map((item) => JSON.stringify(item)).join(" | ");
+  const { type } = schema;
+  const kind =
+    typeof type === "string" || type === undefined ? type : kindOf(type);
   let ts =
-    kind === "array" && schema.items
-      ? `Array<${emitSchemaType(schema.items)}>`
-      : "const" in schema
-        ? JSON.stringify(schema.const)
-        : Array.isArray(schema.enum)
-          ? schema.enum.map((item) => JSON.stringify(item)).join(" | ")
-          : kind === "integer"
-            ? "number"
-            : (kind as string);
+    kind === "object"
+      ? emitObjectType(schema)
+      : kind === "array"
+        ? `Array<${schema.items ? emitSchemaType(schema.items) : "unknown"}>`
+        : kind === "integer"
+          ? "number"
+          : (kind ?? "unknown");
   if (Array.isArray(schema.type) && schema.type.length === 2) ts += " | null";
   return ts;
+}
+
+function emitObjectType(schema: OpenRpcSchema) {
+  const properties = schema.properties ?? {};
+  const fields = Object.entries(properties).map(
+    ([key, item]) =>
+      `${JSON.stringify(key)}${schema.required?.includes(key) ? "" : "?"}: ${emitSchemaType(item)}`,
+  );
+  for (const key of schema.required ?? []) {
+    if (!Object.hasOwn(properties, key))
+      fields.push(`${JSON.stringify(key)}: unknown`);
+  }
+  if (schema.additionalProperties !== false)
+    fields.push("[key: string]: unknown");
+  return fields.length ? `{ ${fields.join("; ")} }` : "Record<string, never>";
 }

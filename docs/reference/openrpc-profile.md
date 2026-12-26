@@ -1,7 +1,7 @@
 # Supported OpenRPC contract profile
 
 <!-- markdownlint-disable MD013 -->
-<!-- cspell:words openrpc webtrigger unanchored -->
+<!-- cspell:words frontmatter openrpc webtrigger unanchored -->
 
 The generator and runtime catalog construction enforce OpenRPC `1.3.2` and JSON Schema draft-07 semantics (Ajv 8 default) through the same parser and diagnostics. Runtime construction rejects catalogs outside the same bounded profile as generation. This is a bounded subset, not general OpenRPC or JSON Schema support.
 
@@ -35,6 +35,44 @@ used by the generator (such as `Commands`) fail generation.
 
 Pass the same `validators` option in `check` mode to detect drift in these
 artifacts. Omitting the option leaves generated artifacts unchanged.
+
+## External schema validators
+
+Use `validators.schemas` with `generateContractFiles` to generate a separate
+validator module from a JSON Schema file outside the OpenRPC catalog:
+
+```ts
+generateContractFiles({
+  mode: "generate",
+  spec: "openrpc.json",
+  out: "src/generated",
+  validators: {
+    schemas: {
+      Frontmatter: {
+        path: "src/frontmatter.schema.json",
+        out: "src/generated/frontmatter",
+      },
+    },
+  },
+});
+```
+
+This writes `frontmatter.js` and `frontmatter.d.ts`, exporting the
+`Frontmatter` type and the `validateFrontmatter(value)` type guard. The output
+module path has no extension and, like the input path, is relative to the
+working directory unless absolute. Names must be usable as TypeScript type
+aliases and cannot collide with catalog components or generated names.
+
+External schemas are checked by strict Ajv using draft-07, not the bounded
+OpenRPC profile. They keep their own `$id` and `definitions`; `$ref` may only
+point within the same document. The generator rejects keywords it cannot
+translate into a type. Constraints such as `minLength` are enforced by the
+validator, not encoded in the TypeScript type. The standalone ESM validator
+does not coerce data, insert defaults, or strip extra properties. External
+schemas do not appear in `rpc.discover`.
+
+Pass the same options in `check` mode to report missing or changed external
+output files without writing them.
 
 ## Public error metadata
 
