@@ -169,6 +169,11 @@ void typedFailureNames;
 
 const require = createRequire(import.meta.url);
 
+test("consumer bundlers can discard unused package imports", () => {
+  const manifest = JSON.parse(readFileSync("package.json", "utf8"));
+  expect(manifest.sideEffects).toBe(false);
+});
+
 test("consumer build-time entry generates the reviewed contract", () => {
   const spec = JSON.parse(readFileSync("examples/tracer/openrpc.json", "utf8"));
   expect(generateContract(spec, "openrpc.json")["contract.ts"]).toContain(
@@ -205,6 +210,11 @@ test("Node 22-targeted package resolves ESM and CommonJS entries", async () => {
       "createRpcClient",
       "fetchTransport",
       "webtriggerTransport",
+    ],
+    "forge-ahead-rpc/testing": [
+      "createRecordingSend",
+      "createRpcPeerFake",
+      "createRpcTestHarness",
     ],
   };
   for (const [entry, names] of Object.entries(runtime)) {

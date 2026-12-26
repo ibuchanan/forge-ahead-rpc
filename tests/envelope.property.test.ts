@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import * as fc from "fast-check";
 import { ok } from "@forge-ahead/errors";
-import { createDispatcher } from "../src/dispatcher";
+import { createDispatcher } from "../src/index";
 
 const dispatch = createDispatcher({
   handlers: { example: async (params: Record<string, unknown>) => ok(params) },

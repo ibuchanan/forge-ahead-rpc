@@ -6,7 +6,7 @@ import {
   type OpenRpcDocument,
   publishedDocument,
 } from "../src/index";
-import type { OpenRpcSchema } from "../src/openrpc";
+import type { OpenRpcSchema } from "./contract-types";
 
 const catalog = (
   params: OpenRpcSchema,

@@ -2,8 +2,11 @@ import {
   createRpcClient,
   jsonContentType,
   webtriggerTransport,
-} from "./client";
-import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
+} from "./internal/client";
+import type {
+  WebtriggerRequest,
+  WebtriggerResponse,
+} from "./internal/webtrigger-types";
 
 /** Bind a webtrigger to test context without replacing its ingress or dispatch. */
 export function createRpcTestHarness<ForgeContext>(
@@ -40,7 +43,7 @@ export function createRpcTestHarness<ForgeContext>(
   };
 }
 
-export { createRpcPeerFake } from "./testing-peer";
+export { createRpcPeerFake } from "./internal/testing-peer";
 
 /** Record outbound notification deliveries in call order. */
 export function createRecordingSend<Envelope = unknown>() {

@@ -30,8 +30,8 @@ names in "Replaces" refer to the Workdown repository.
 ## Corrections to the original request
 
 - The library's `invoke` already runs selection, `authorize` (deny by
-  default), and `canActAsUser` (`src/web.ts`). The "any path can reach any
-  Command" gap comes from Workdown's `invokeCommand` passing
+  default), and `canActAsUser` (`src/internal/web.ts`). The "any path can reach
+  any Command" gap comes from Workdown's `invokeCommand` passing
   `authorize: () => true`, not from the library skipping authorization.
 - The generator already replaces Ajv's `ucs2length` helper, rejects leftover
   `require(`, generates types, and checks drift.

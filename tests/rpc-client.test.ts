@@ -4,10 +4,10 @@ import {
   createRpcClient,
   fetchTransport,
   webtriggerTransport,
-} from "../src/client";
+} from "../src/client-entry";
 import { createRpcPeerFake } from "../src/testing";
 import { createWebtrigger } from "../src/webtrigger";
-import type { WebtriggerRequest } from "../src/webtrigger-types";
+import type { WebtriggerRequest } from "../src/webtrigger";
 
 type Context = { installation: string };
 

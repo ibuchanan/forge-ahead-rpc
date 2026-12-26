@@ -4,29 +4,29 @@ export type {
   AuditPort,
   AuditReason,
   DispatchAudit,
-} from "./audit";
-export { createAuditSession } from "./audit";
+} from "./internal/audit";
+export { createAuditSession } from "./internal/audit";
 export type {
   DiscoveryDifferences,
   DiscoveryMismatch,
-} from "./discovery-check";
+} from "./internal/discovery-check";
 export type {
   Mode as ExecutionMode,
   Policy as ReviewedPolicyTable,
   ReviewedPolicy,
-} from "./catalog";
-export { checkDiscovery } from "./discovery-check";
-export type { Response as JsonRpcResponse } from "./dispatch";
-export { createDispatcher, createExecutor } from "./dispatcher";
-export { rpcErrorCatalog } from "./errors";
+} from "./internal/catalog";
+export { checkDiscovery } from "./internal/discovery-check";
+export type { Response as JsonRpcResponse } from "./internal/dispatch";
+export { createDispatcher, createExecutor } from "./internal/dispatcher";
+export { rpcErrorCatalog } from "./internal/errors";
 export type {
   ExecutionFailure,
   Options as DispatcherOptions,
-} from "./executor";
-export { createNotifier } from "./notifier";
-export type { OpenRpcDocument } from "./openrpc";
-export type { PreHandlerFailure } from "./remediation";
-export { publishedDocument } from "./reviewed-catalog";
-export { createTestProfileSelection } from "./test-profile";
-export type { WebDispatcher, WebOptions } from "./web";
-export { createWebDispatcher } from "./web";
+} from "./internal/executor";
+export { createNotifier } from "./internal/notifier";
+export type { OpenRpcDocument } from "./internal/openrpc";
+export type { PreHandlerFailure } from "./internal/remediation";
+export { publishedDocument } from "./internal/reviewed-catalog";
+export { createTestProfileSelection } from "./internal/test-profile";
+export type { WebDispatcher, WebOptions } from "./internal/web";
+export { createWebDispatcher } from "./internal/web";

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
-import { createRpcClient, webtriggerTransport } from "../src/client";
+import { createRpcClient, webtriggerTransport } from "../src/client-entry";
 import {
   checkDiscovery,
   type DiscoveryMismatch,

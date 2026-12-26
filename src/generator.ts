@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { type Catalog, parseCatalog } from "./catalog";
-import { generateExternalSchema } from "./external-schema";
-import { emitSchemaType } from "./generator-schema";
-import { checkTypeName } from "./schema-profile";
-import { fail } from "./shapes";
-import { buildValidatorModule } from "./validator-module";
+import { type Catalog, parseCatalog } from "./internal/catalog";
+import { generateExternalSchema } from "./internal/external-schema";
+import { emitSchemaType } from "./internal/generator-schema";
+import { checkTypeName } from "./internal/schema-profile";
+import { fail } from "./internal/shapes";
+import { buildValidatorModule } from "./internal/validator-module";
 
 type ValidatorOptions = { components?: readonly string[] };
 type FileValidatorOptions = ValidatorOptions & {

@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
-import { emitSchemaType } from "../src/generator-schema";
-import { catalogSchemas } from "../src/schema-profile";
+// fallow-ignore-next-line boundary-violation -- Exercises the schema type emitter interface.
+import { emitSchemaType } from "../src/internal/generator-schema";
+// fallow-ignore-next-line boundary-violation -- Exercises the schema profile interface.
+import { catalogSchemas } from "../src/internal/schema-profile";
 
 const validateSchema = catalogSchemas({});
 

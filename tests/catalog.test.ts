@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { parseCatalog } from "../src/catalog";
+// fallow-ignore-next-line boundary-violation -- Exercises the catalog parser interface.
+import { parseCatalog } from "../src/internal/catalog";
 
 const command = {
   paramStructure: "by-name",

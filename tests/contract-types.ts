@@ -10,7 +10,11 @@ import type {
   AuditPort,
   AuditReason,
   DispatchAudit,
+  OpenRpcDocument,
 } from "../src/index";
+
+export type OpenRpcSchema =
+  OpenRpcDocument["methods"][number]["result"]["schema"];
 
 const handlers = {
   "greeting.hello": async ({ name }) => ok({ message: name }),

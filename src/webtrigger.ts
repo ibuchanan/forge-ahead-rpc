@@ -1,8 +1,15 @@
-import { type AuditPort, type AuditReason, openAuditPort } from "./audit";
-import { reviewedCatalog } from "./reviewed-catalog";
-import { type WebOptions, webDispatcher } from "./web";
-import { validateWebtriggerRequest } from "./webtrigger-request";
-import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
+import {
+  type AuditPort,
+  type AuditReason,
+  openAuditPort,
+} from "./internal/audit";
+import { reviewedCatalog } from "./internal/reviewed-catalog";
+import { type WebOptions, webDispatcher } from "./internal/web";
+import { validateWebtriggerRequest } from "./internal/webtrigger-request";
+import type {
+  WebtriggerRequest,
+  WebtriggerResponse,
+} from "./internal/webtrigger-types";
 
 export type { WebtriggerRequest, WebtriggerResponse };
 

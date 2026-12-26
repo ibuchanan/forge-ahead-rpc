@@ -1,6 +1,10 @@
-export { createRpcClient, fetchTransport, webtriggerTransport } from "./client";
+export {
+  createRpcClient,
+  fetchTransport,
+  webtriggerTransport,
+} from "./internal/client";
 export type {
   RpcClientFailure,
   RpcError,
   RpcTransport,
-} from "./client";
+} from "./internal/client";

@@ -66,7 +66,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution process.
 ## Repository layout
 
 - `.atlassian/`: Repository ownership metadata.
-- `src/`: TypeScript source code.
+- `src/`: The five public package entry modules.
+- `src/internal/`: Implementation modules. Import through the public entries
+  unless a test intentionally exercises an internal module's interface.
 - `docs/`: Diataxis guides, reference, explanations, and tutorials.
 - `specs/`: Specifications and reference material; excluded from Biome checks.
 - `dist/`: Build output; ignored by Git and excluded from Biome checks.

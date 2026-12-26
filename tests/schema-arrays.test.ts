@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { ok } from "@forge-ahead/errors";
 import { generateContract } from "../src/generator";
 import { createDispatcher, createWebDispatcher } from "../src/index";
-import type { OpenRpcSchema } from "../src/openrpc";
+import type { OpenRpcSchema } from "./contract-types";
 
 type Validators = Record<string, (value: unknown) => boolean>;
 

@@ -1,9 +1,6 @@
 import { expect, test } from "bun:test";
 import { createRpcPeerFake } from "../src/testing";
-import type {
-  WebtriggerRequest,
-  WebtriggerResponse,
-} from "../src/webtrigger-types";
+import type { WebtriggerRequest, WebtriggerResponse } from "../src/webtrigger";
 
 const endpoint = "https://peer.example.test/rpc";
 

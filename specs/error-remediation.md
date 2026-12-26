@@ -20,9 +20,9 @@ library gives that declaration no meaning:
   [the reference](../docs/reference/reference.md) suggests remediation
   guidance as one use. Nothing checks a hint against the method's declaration.
 - Pre-handler failures carry no `data`. `invalid-params` comes from
-  `src/executor.ts` and `forbidden` from `src/web.ts`; neither accepts app
-  input. An app that wants a hint on those failures must rewrite serialized
-  responses.
+  `src/internal/executor.ts` and `forbidden` from `src/internal/web.ts`;
+  neither accepts app input. An app that wants a hint on those failures must
+  rewrite serialized responses.
 
 The only known consumer (Workdown) rewrites webtrigger responses inside
 `AsyncLocalStorage` and recomputes hints for its Rovo Action. Both workarounds

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import * as fc from "fast-check";
 import type { WebtriggerRequest } from "../src/webtrigger";
-import { validateWebtriggerRequest } from "../src/webtrigger-request";
+// fallow-ignore-next-line boundary-violation -- Exercises the request validation interface.
+import { validateWebtriggerRequest } from "../src/internal/webtrigger-request";
 
 const bodyLimit = 65_536;
 const rejections = [400, 405, 413, 415];

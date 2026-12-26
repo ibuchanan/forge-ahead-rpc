@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
 import { generateContract } from "../src/generator";
 import { createWebDispatcher, publishedDocument } from "../src/index";
-import { parseCatalog } from "../src/catalog";
+// fallow-ignore-next-line boundary-violation -- Exercises the catalog parser interface.
+import { parseCatalog } from "../src/internal/catalog";
 
 const ref = "#/components/schemas/Public";
 const document = {

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { createRemediation } from "../src/remediation";
+// fallow-ignore-next-line boundary-violation -- Exercises the remediation interface.
+import { createRemediation } from "../src/internal/remediation";
 
 const method = "note.read";
 const action = "retry";

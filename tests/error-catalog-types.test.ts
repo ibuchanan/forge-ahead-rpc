@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { resolveErrors } from "../src/errors";
+// fallow-ignore-next-line boundary-violation -- Exercises the error resolution interface.
+import { resolveErrors } from "../src/internal/errors";
 
 const errors = resolveErrors({
   "custom-error": { title: "Custom error", code: -32002 },

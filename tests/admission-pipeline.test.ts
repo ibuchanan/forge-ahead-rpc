@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
-import { admissionPipeline } from "../src/dispatch";
+// fallow-ignore-next-line boundary-violation -- Exercises the admission pipeline interface.
+import { admissionPipeline } from "../src/internal/dispatch";
 
 const request = { jsonrpc: "2.0", id: 1, method: "write", params: {} };
 

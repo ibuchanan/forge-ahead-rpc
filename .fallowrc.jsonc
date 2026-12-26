@@ -3,6 +3,23 @@
   "ignorePatterns": ["scripts/**"],
   // Shell syntax misidentified as executable names in package.json scripts.
   "ignoreBinaries": ["if", "then", "elif", "fi", "(lefthook", "true)"],
+  "boundaries": {
+    "zones": [
+      {
+        "name": "package",
+        "patterns": ["src/**"],
+        "publicFiles": [
+          "src/index.ts",
+          "src/webtrigger.ts",
+          "src/generator.ts",
+          "src/client-entry.ts",
+          "src/testing.ts"
+        ]
+      },
+      { "name": "consumers", "patterns": ["**/*"] }
+    ],
+    "rules": [{ "from": "consumers", "allow": ["consumers", "package"] }]
+  },
   "health": {
     "coverage": "coverage/coverage-final.json",
     "maxCognitive": 20,

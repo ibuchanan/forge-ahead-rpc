@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { validateWebtriggerRequest } from "../src/webtrigger-request";
+// fallow-ignore-next-line boundary-violation -- Exercises the request validation interface.
+import { validateWebtriggerRequest } from "../src/internal/webtrigger-request";
 
 const request = (overrides: Record<string, unknown> = {}) => ({
   method: "POST",

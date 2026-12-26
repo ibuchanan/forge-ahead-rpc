@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
 import * as fc from "fast-check";
-import type { OpenRpcDocument, OpenRpcSchema } from "../src/openrpc";
-import { reviewedCatalog } from "../src/reviewed-catalog";
-import { keywordRule } from "../src/schema-profile";
+import type { OpenRpcDocument } from "../src/index";
+import type { OpenRpcSchema } from "./contract-types";
+// fallow-ignore-next-line boundary-violation -- Exercises the reviewed catalog interface.
+import { reviewedCatalog } from "../src/internal/reviewed-catalog";
+// fallow-ignore-next-line boundary-violation -- Exercises the schema profile interface.
+import { keywordRule } from "../src/internal/schema-profile";
 
 /** Planted in private extensions and schema examples; never published. */
 const secret = "PRIVATE-MARKER";

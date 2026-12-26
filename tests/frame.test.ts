@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { err, ok } from "@forge-ahead/errors";
-import { createDispatcher } from "../src/dispatcher";
+import { createDispatcher } from "../src/index";
 
 const request = {
   jsonrpc: "2.0",

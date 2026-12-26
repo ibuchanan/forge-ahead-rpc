@@ -30,6 +30,17 @@ tsc="$PWD/node_modules/typescript/bin/tsc"
 (
   cd "$consumer"
   node "$tsc" --noEmit --strict --exactOptionalPropertyTypes --skipLibCheck --target ES2022 --module NodeNext ./*.test.mts
-  node -e 'if (typeof require("forge-ahead-rpc/testing").createRpcTestHarness !== "function") process.exit(1)'
+  node --input-type=module <<'JS'
+import { deepStrictEqual } from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+
+const require = createRequire(`${process.cwd()}/pack-check.mjs`);
+const manifest = JSON.parse(readFileSync("node_modules/forge-ahead-rpc/package.json", "utf8"));
+for (const subpath of Object.keys(manifest.exports)) {
+  const entry = `forge-ahead-rpc${subpath.slice(1)}`;
+  deepStrictEqual(Object.keys(await import(entry)).sort(), Object.keys(require(entry)).sort(), entry);
+}
+JS
   node "$vitest" run
 )
