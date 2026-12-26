@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseCatalog } from "../src/catalog";
 import { generateContract, generateContractFiles } from "../src/generator";
-import { publishedDocument } from "../src/web";
+import { publishedDocument } from "../src/index";
 
 const name = "publication.published";
 const payload = {

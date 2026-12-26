@@ -1,24 +1,18 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
 import { auditEmitter, type DispatchAudit } from "./audit";
+import type { Mode, Policy, ReviewedPolicy } from "./catalog";
+import { commandRunner, createDispatchFrame } from "./dispatch";
 import {
-  parseCatalog,
-  type Mode,
-  type Policy,
-  type ReviewedPolicy,
-} from "./catalog";
-import {
-  errorMember,
-  resolveErrors,
   type BuiltinErrorName,
   type ErrorFailure,
   type ErrorMember,
+  errorMember,
+  resolveErrors,
 } from "./errors";
-import { createDispatchFrame, commandRunner } from "./dispatch";
 import { executor, type Options } from "./executor";
-import { exposureStates, webDocument } from "./exposure";
 import type { OpenRpcDocument } from "./openrpc";
 import { createRemediation } from "./remediation";
-import { canonical } from "./shapes";
+import { reviewedCatalog } from "./reviewed-catalog";
 
 /** Criticality comes only from the reviewed policy, so the core `critical` callback is not accepted. */
 export type WebOptions<Context> = Omit<Options<Context>, "critical"> & {
@@ -39,70 +33,26 @@ export type WebOptions<Context> = Omit<Options<Context>, "critical"> & {
   authorizeDiscovery?: boolean;
 };
 
-/**
- * The OpenRPC document `rpc.discover` publishes for this catalog.
- * Without `selection`, the reviewed maximum: every reviewed web method.
- * With an installation `selection`, only reviewed methods selected at their reviewed mode.
- */
-export function publishedDocument(
-  catalog: OpenRpcDocument,
-  selection?: Record<string, Mode>,
-): OpenRpcDocument {
-  const { document, reviewed } = parseCatalog(catalog);
-  const states = exposureStates(reviewed, () => true, selection ?? {});
-  return webDocument(document, selection ? states.selected : states.reviewed);
-}
-
 /** Create views and a web-scoped in-memory dispatcher; caller authenticates before invoking dispatch. */
 export function createWebDispatcher<Context>(options: WebOptions<Context>) {
-  const { document, methods, reviewed } = parseCatalog(options.catalog);
-  if (canonical(Object.fromEntries(reviewed)) !== canonical(options.webPolicy))
-    throw new Error("reviewed web policy drift; regenerate contract");
-  const remediationDescriptions = Object.fromEntries(
-    methods.flatMap(({ name, remediation }) =>
-      remediation ? [[name, remediation] as const] : [],
-    ),
-  );
-  const remediationActions = Object.fromEntries(
-    Object.entries(remediationDescriptions).map(([method, actions]) => [
-      method,
-      Object.keys(actions),
-    ]),
-  );
-  const supplied = options.remediationActions;
-  if (
-    supplied !== undefined &&
-    (Object.keys(supplied).length !== Object.keys(remediationActions).length ||
-      Object.entries(remediationActions).some(([method, actions]) => {
-        const names = Object.hasOwn(supplied, method) && supplied[method];
-        return (
-          !Array.isArray(names) ||
-          names.length !== actions.length ||
-          actions.some((action) => !names.includes(action))
-        );
-      }))
-  )
-    throw new Error("reviewed remediation actions drift; regenerate contract");
-  if (
-    options.remediationDescriptions !== undefined &&
-    canonical(options.remediationDescriptions) !==
-      canonical(remediationDescriptions)
-  )
-    throw new Error(
-      "reviewed remediation descriptions drift; regenerate contract",
-    );
+  return webDispatcher(options, reviewedCatalog(options.catalog, options));
+}
+
+export function webDispatcher<Context>(
+  options: WebOptions<Context>,
+  view: ReturnType<typeof reviewedCatalog>,
+) {
   const errors = resolveErrors(options.errorCatalog);
+  const advise = options.remediation;
   const remediation = createRemediation({
-    ...options,
-    remediationActions,
-    remediationDescriptions,
+    ...(advise === undefined ? {} : { remediation: advise }),
+    remediationActions: view.remediationActions,
+    remediationDescriptions: view.remediationDescriptions,
   });
   const { execute, routable } = executor(options, remediation);
-  const states = exposureStates(reviewed, routable, {});
-  const publicDocument = webDocument(document, states.served);
-  const selected = (context: Context) =>
-    exposureStates(reviewed, routable, options.selection?.(context) ?? {})
-      .selected;
+  const served = view.serve(routable);
+  const publicDocument = served.publish();
+  const selection = (context: Context) => options.selection?.(context) ?? {};
   const authorize = async (
     method: string,
     mode: Mode,
@@ -130,7 +80,7 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
   ): Promise<Result<ReviewedPolicy, ErrorFailure<BuiltinErrorName>>> => {
     let policy: ReviewedPolicy | undefined;
     try {
-      policy = selected(context).get(method);
+      policy = served.select(selection(context)).get(method);
     } catch {
       return err({ name: "internal-error" });
     }
@@ -150,10 +100,7 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
           }),
         );
   };
-  const run = commandRunner(
-    execute,
-    (name) => states.served.get(name)?.audit === "critical",
-  );
+  const run = commandRunner(execute, view.critical);
   /** Run one web Command through selection, authorization, validation, and audit. */
   const invokeWith = async (
     method: string,
@@ -199,7 +146,7 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     if (Object.keys(params).length !== 0)
       return err({ name: "invalid-params" });
     try {
-      return ok(webDocument(document, selected(context)));
+      return ok(served.publish(selection(context)));
     } catch {
       return err({ name: "internal-error" });
     }

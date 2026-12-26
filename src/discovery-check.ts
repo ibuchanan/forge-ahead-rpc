@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import type { Mode } from "./catalog";
 import type { OpenRpcDocument } from "./openrpc";
+import { publishedDocument } from "./reviewed-catalog";
 import { canonical, isPlainObject } from "./shapes";
-import { publishedDocument } from "./web";
 
 /** Which parts of the deployed view differ; names only, never response content. */
 export type DiscoveryDifferences = {

@@ -84,6 +84,29 @@ test.each([
   expect(handler).not.toHaveBeenCalled();
 });
 
+test("webtrigger uses the reviewed criticality snapshot after policy validation", () => {
+  const policy = { execution: "asApp" as const, audit: "critical" as const };
+  let reads = 0;
+  expect(() =>
+    createWebtrigger({
+      catalog: catalog(command(method, "critical")),
+      webPolicy: {
+        get [method]() {
+          return reads++ === 0
+            ? policy
+            : { ...policy, audit: "standard" as const };
+        },
+      },
+      handlers: {},
+      inputValidators: {},
+      outputValidators: {},
+      installation: () => ({}),
+      authenticate: async () => ({ kind: "authenticated", principal: {} }),
+      context: () => ({}),
+    }),
+  ).toThrow("critical web methods require an audit publisher");
+});
+
 test.each([
   { audit: "standard", routable: true, needsPublisher: false, attempts: [] },
   {

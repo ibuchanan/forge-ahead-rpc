@@ -9,8 +9,8 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { webDocument } from "../src/exposure";
 import { generateContract, generateContractFiles } from "../src/generator";
+import { publishedDocument } from "../src/index";
 import {
   keywordRule,
   type OpenRpcDocument,
@@ -118,11 +118,12 @@ test("every published schema keyword survives public discovery", () => {
           paramStructure: "by-name",
           params: [],
           result: { name: "value", schema },
+          "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
         },
       ],
     };
     expect(() => generateContract(catalog, "fixture.json")).not.toThrow();
-    const published = webDocument(catalog, new Set(["sample.read"]));
+    const published = publishedDocument(catalog);
     expect(published.methods[0]?.result.schema).toEqual(schema);
   }
 });

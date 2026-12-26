@@ -1,5 +1,6 @@
 import { type AuditPort, type AuditReason, openAuditPort } from "./audit";
-import { createWebDispatcher, type WebOptions } from "./web";
+import { reviewedCatalog } from "./reviewed-catalog";
+import { type WebOptions, webDispatcher } from "./web";
 import { validateWebtriggerRequest } from "./webtrigger-request";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
@@ -87,14 +88,10 @@ export function createWebtrigger<
   Installation,
   Principal,
 >(options: WebtriggerOptions<Context, ForgeContext, Installation, Principal>) {
-  const web = createWebDispatcher(options);
+  const view = reviewedCatalog(options.catalog, options);
+  const web = webDispatcher(options, view);
   const auditPort = options.audit && openAuditPort(options.audit);
-  if (
-    Object.values(options.webPolicy).some(
-      (policy) => policy.audit === "critical",
-    ) &&
-    !auditPort
-  )
+  if (view.hasCritical && !auditPort)
     throw new Error("critical web methods require an audit publisher");
 
   return async (

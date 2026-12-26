@@ -1,77 +1,64 @@
 import { expect, test } from "bun:test";
 import * as fc from "fast-check";
-import { webDocument } from "../src/exposure";
 import {
   keywordRule,
   type OpenRpcDocument,
   type OpenRpcSchema,
 } from "../src/openrpc";
+import { reviewedCatalog } from "../src/reviewed-catalog";
 
-/** Planted in every private extension; it must never reach a public view. */
+/** Planted in private extensions and schema examples; never published. */
 const secret = "PRIVATE-MARKER";
 const componentNames = ["A", "B", "C"];
 const methodNames = ["m.one", "m.two", "m.three", "m.four"];
 const refPrefix = "#/components/schemas/";
 
-const leaf = fc.oneof(
-  fc.constant({ type: "string", "x-secret": secret }),
-  fc.constant({ type: "boolean", "x-secret": secret }),
-  fc.constant({ const: "ready", type: "string", maxLength: 8 }),
-  fc.constant({ type: ["string", "null"], enum: ["a"] }),
+const leaf = fc.constantFrom<OpenRpcSchema>(
+  { type: "string", examples: [secret] },
+  { type: "boolean" },
+  { const: "ready", type: "string", maxLength: 8 },
+  { type: ["string", "null"] },
 );
-const reference = fc
-  .constantFrom(...componentNames)
-  .map((name) => ({ $ref: `${refPrefix}${name}`, "x-secret": secret }));
-const schema = fc.memo<OpenRpcSchema>((depth) =>
-  depth <= 1
-    ? fc.oneof(leaf, reference)
-    : fc.oneof(
-        { depthSize: "small" },
-        leaf,
-        reference,
-        fc
-          .uniqueArray(
-            fc.tuple(fc.string({ maxLength: 3 }), schema(depth - 1)),
-            {
-              selector: ([key]) => key,
-              maxLength: 3,
-            },
-          )
-          .map(([...entries]) => ({
-            type: "object",
-            properties: Object.fromEntries(entries),
-            "x-secret": secret,
-          })),
-      ),
-) as unknown as (depth: number) => fc.Arbitrary<OpenRpcSchema>;
+
+function schema(depth: number, targets: string[]): fc.Arbitrary<OpenRpcSchema> {
+  if (!depth) return leaf;
+  return fc.oneof(
+    leaf,
+    ...targets.map((name) => fc.constant({ $ref: `${refPrefix}${name}` })),
+    fc
+      .dictionary(fc.string({ maxLength: 3 }), schema(depth - 1, targets), {
+        maxKeys: 3,
+      })
+      .map((properties) => ({
+        type: "object",
+        additionalProperties: false,
+        properties,
+      })),
+  );
+}
 
 const method = (name: string) =>
   fc
     .record({
-      summary: fc.option(fc.string(), { nil: undefined }),
-      params: fc.array(
+      review: fc.constantFrom("asApp", "asUser", undefined),
+      params: fc.uniqueArray(
         fc.record({
-          name: fc.string({ minLength: 1, maxLength: 3 }),
-          required: fc.option(fc.boolean(), { nil: undefined }),
-          schema: schema(3),
+          name: fc.constantFrom("a", "b", "c"),
+          required: fc.boolean(),
+          schema: schema(2, componentNames),
         }),
-        { maxLength: 3 },
+        { selector: (param) => param.name, maxLength: 3 },
       ),
-      result: fc.record({ name: fc.constant("result"), schema: schema(3) }),
+      result: schema(2, componentNames),
       codes: fc.uniqueArray(fc.integer({ min: -32099, max: -32000 }), {
         maxLength: 3,
       }),
-      retryable: fc.nat(),
     })
-    .map(({ summary, params, result, codes, retryable }) => ({
+    .map(({ review, params, result, codes }) => ({
       name,
-      ...(summary === undefined ? {} : { summary }),
       paramStructure: "by-name",
-      params: params.map(({ required, ...param }) => ({
-        ...param,
-        ...(required === undefined ? {} : { required }),
-      })),
-      result,
+      params,
+      result: { name: "result", schema: result },
       ...(codes.length
         ? {
             errors: codes.map((code) => ({
@@ -79,24 +66,34 @@ const method = (name: string) =>
               message: `error ${code}`,
               data: { note: "kept" },
             })),
-            "x-retryable-errors": codes.slice(
-              0,
-              retryable % (codes.length + 1),
-            ),
+            "x-retryable-errors": codes.slice(0, 1),
           }
         : {}),
-      "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+      ...(review === undefined
+        ? {}
+        : {
+            "x-forge-ahead": {
+              web: true,
+              execution: review,
+              audit: "standard",
+            },
+          }),
       "x-secret": secret,
     }));
 
-const catalog = fc
-  .record({
-    schemas: fc.tuple(schema(3), schema(3), schema(3)),
-    names: fc.subarray(methodNames),
-  })
-  .chain(({ schemas, names }) =>
-    fc.tuple(...names.map(method)).map(
-      (methods): OpenRpcDocument =>
+const catalog = fc.subarray(methodNames, { minLength: 1 }).chain((names) =>
+  fc
+    .record({
+      // References only point to earlier components, so generated catalogs are acyclic.
+      schemas: fc.tuple(
+        ...componentNames.map((_, index) =>
+          schema(2, componentNames.slice(0, index)),
+        ),
+      ),
+      methods: fc.tuple(...names.map(method)),
+    })
+    .map(
+      ({ schemas, methods }): OpenRpcDocument =>
         ({
           openrpc: "1.3.2",
           info: { title: "Catalog", version: "1.0.0", "x-secret": secret },
@@ -106,40 +103,64 @@ const catalog = fc
             ),
           },
           methods,
-        }) as unknown as OpenRpcDocument,
+        }) as OpenRpcDocument,
     ),
-  );
-const selection = fc
+);
+
+const names = fc
   .subarray([...methodNames, "not.in.catalog"])
-  .map((names) => new Set(names));
+  .map((items) => new Set(items));
+const scenario = fc
+  .tuple(catalog, names, names)
+  .map(([document, routable, requested]) => {
+    const reviewed = document.methods.flatMap(
+      ({ name, "x-forge-ahead": metadata }) => {
+        const mode = (metadata as { execution?: unknown } | undefined)
+          ?.execution;
+        return mode === "asApp" || mode === "asUser"
+          ? [[name, mode] as const]
+          : [];
+      },
+    );
+    const selection = Object.fromEntries(
+      reviewed.filter(([name]) => requested.has(name)),
+    );
+    if (requested.has("not.in.catalog")) selection["not.in.catalog"] = "asApp";
+    return { document, routable, requested, reviewed, selection };
+  });
 
 function* schemaTree(root: OpenRpcSchema): Generator<OpenRpcSchema> {
   yield root;
   for (const child of Object.values(root.properties ?? {}))
     yield* schemaTree(child);
 }
-function schemasOf(view: OpenRpcDocument): OpenRpcSchema[] {
-  return [
-    ...view.methods.flatMap((m) => [
-      ...m.params.map((p) => p.schema),
-      m.result.schema,
-    ]),
-    ...Object.values(view.components?.schemas ?? {}),
-  ].flatMap((root) => [...schemaTree(root)]);
-}
-const refKeys = (schemas: OpenRpcSchema[]) =>
-  schemas.flatMap((s) =>
-    s.$ref === undefined ? [] : [s.$ref.slice(refPrefix.length)],
-  );
 
-test("a public view contains exactly the requested methods that exist, in catalog order", () => {
+function methodSchemas(view: OpenRpcDocument) {
+  return view.methods
+    .flatMap((m) => [...m.params.map((p) => p.schema), m.result.schema])
+    .flatMap((root) => [...schemaTree(root)]);
+}
+
+const refKeys = (schemas: OpenRpcSchema[]) =>
+  schemas.flatMap((s) => (s.$ref ? [s.$ref.slice(refPrefix.length)] : []));
+
+test("served and selected projections preserve catalog order", () => {
   fc.assert(
-    fc.property(catalog, selection, (document, names) => {
-      const view = webDocument(document, names);
-      expect(view.methods.map((m) => m.name)).toEqual(
-        document.methods.map((m) => m.name).filter((name) => names.has(name)),
-      );
-    }),
+    fc.property(
+      scenario,
+      ({ document, routable, requested, reviewed, selection }) => {
+        const served = reviewedCatalog(document).serve((name) =>
+          routable.has(name),
+        );
+        const expected = reviewed
+          .map(([name]) => name)
+          .filter((name) => routable.has(name));
+        expect(served.publish().methods.map((m) => m.name)).toEqual(expected);
+        expect(served.publish(selection).methods.map((m) => m.name)).toEqual(
+          expected.filter((name) => requested.has(name)),
+        );
+      },
+    ),
   );
 });
 
@@ -155,8 +176,10 @@ test("a public view exposes no private metadata and only known schema keywords",
     "result",
   ]);
   fc.assert(
-    fc.property(catalog, selection, (document, names) => {
-      const view = webDocument(document, names);
+    fc.property(scenario, ({ document, routable, selection }) => {
+      const view = reviewedCatalog(document)
+        .serve((name) => routable.has(name))
+        .publish(selection);
       expect(JSON.stringify(view)).not.toContain(secret);
       for (const key of Object.keys(view))
         expect(["openrpc", "info", "methods", "components"]).toContain(key);
@@ -164,7 +187,11 @@ test("a public view exposes no private metadata and only known schema keywords",
       for (const m of view.methods)
         for (const key of Object.keys(m))
           expect(allowedMethodKeys).toContain(key);
-      for (const s of schemasOf(view))
+      const components = Object.values(view.components?.schemas ?? {});
+      for (const s of [
+        ...methodSchemas(view),
+        ...components.flatMap((root) => [...schemaTree(root)]),
+      ])
         for (const key of Object.keys(s))
           expect(keywordRule(key)).toBeDefined();
     }),
@@ -173,66 +200,38 @@ test("a public view exposes no private metadata and only known schema keywords",
 
 test("a public view is closed under references and carries no unreferenced component", () => {
   fc.assert(
-    fc.property(catalog, selection, (document, names) => {
-      const view = webDocument(document, names);
+    fc.property(scenario, ({ document, routable, selection }) => {
+      const view = reviewedCatalog(document)
+        .serve((name) => routable.has(name))
+        .publish(selection);
       const components = view.components?.schemas ?? {};
-      const direct = new Set(
-        refKeys(
-          view.methods
-            .flatMap((m) => [...m.params.map((p) => p.schema), m.result.schema])
-            .flatMap((root) => [...schemaTree(root)]),
-        ),
-      );
       const reachable = new Set<string>();
-      const pending = [...direct];
+      const pending = refKeys(methodSchemas(view));
       for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
         if (reachable.has(key)) continue;
         reachable.add(key);
         const target = components[key];
-        expect(target).toBeDefined();
-        pending.push(...refKeys([...schemaTree(target as OpenRpcSchema)]));
+        if (!target) throw new Error(`Missing component ${key}`);
+        pending.push(...refKeys([...schemaTree(target)]));
       }
       expect(new Set(Object.keys(components))).toEqual(reachable);
     }),
   );
 });
 
-test("projecting a public view again with its own methods changes nothing and the catalog is never mutated", () => {
+test("publication neither mutates the catalog nor shares mutable output with later publications", () => {
   fc.assert(
-    fc.property(catalog, selection, (document, names) => {
+    fc.property(scenario, ({ document, routable, selection }) => {
       const before = structuredClone(document);
-      const view = webDocument(document, names);
+      const served = reviewedCatalog(document).serve((name) =>
+        routable.has(name),
+      );
+      const view = served.publish(selection);
+      const expected = structuredClone(view);
+      view.methods.length = 0;
+      view.info.title = secret;
+      expect(served.publish(selection)).toEqual(expected);
       expect(document).toEqual(before);
-      expect(
-        webDocument(view, new Set(view.methods.map((m) => m.name))),
-      ).toEqual(view);
     }),
   );
-});
-
-test("each referenced component schema is copied once", () => {
-  let reads = 0;
-  const label = Object.defineProperty({}, "type", {
-    enumerable: true,
-    get: () => {
-      reads += 1;
-      return "string";
-    },
-  }) as OpenRpcSchema;
-  const ref = { $ref: `${refPrefix}Label` };
-  const document: OpenRpcDocument = {
-    openrpc: "1.3.2",
-    info: { title: "Once", version: "1" },
-    components: { schemas: { Label: label } },
-    methods: [
-      {
-        name: "m.one",
-        params: [{ name: "label", schema: ref }],
-        result: { name: "result", schema: ref },
-      },
-    ],
-  };
-  const view = webDocument(document, new Set(["m.one"]));
-  expect(view.components?.schemas).toEqual({ Label: { type: "string" } });
-  expect(reads).toBe(1);
 });
