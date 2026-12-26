@@ -221,9 +221,16 @@ and outcome, shares one generated `data.correlationId`, and separate requests
 get separate IDs. A rejected request (401, 403, or 503) emits only its
 authentication event. Data includes
 trusted installation/environment, verified account ID when configured, a
-reviewed method name where applicable, and a safe `reason` category:
-`authenticated`, `invalid-credentials`, `not-admin`, `unavailable`,
-`allowed`, `denied`, `unknown`, `started`, `succeeded`, or `failed`.
+reviewed method name where applicable, and a safe `reason` category tied to
+the CloudEvents phase:
+
+| Phase            | Allowed reasons                                                    |
+| ---------------- | ------------------------------------------------------------------ |
+| `authentication` | `authenticated`, `invalid-credentials`, `not-admin`, `unavailable` |
+| `authorization`  | `allowed`, `denied`, `unavailable`, `unknown`                      |
+| `attempt`        | `started`                                                          |
+| `outcome`        | `succeeded`, `failed`                                              |
+
 Raw requests, credentials, email, params, headers, unverified claims, and
 exception details are not copied to events or the operator callback. The
 app's identity and account-ID extractors must return only trusted, safe IDs.

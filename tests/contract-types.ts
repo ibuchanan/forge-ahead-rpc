@@ -1,5 +1,12 @@
 import { ok } from "@forge-ahead/errors";
 import type { Caller, HandlerMap } from "../examples/tracer/generated/contract";
+import type {
+  AuditEvent,
+  AuditPhase,
+  AuditPort,
+  AuditReason,
+  DispatchAudit,
+} from "../src/index";
 
 const handlers = {
   "greeting.hello": async ({ name }) => ok({ message: name }),
@@ -29,3 +36,62 @@ void call("greeting.ping", { extra: true });
 void call("greeting.hello", { name: 42 });
 // @ts-expect-error unknown method
 void call("greeting.unknown", {});
+
+declare const emitAudit: DispatchAudit["emit"];
+
+void emitAudit("authentication", "authenticated");
+void emitAudit("authentication", "invalid-credentials");
+void emitAudit("authentication", "not-admin");
+void emitAudit("authentication", "unavailable");
+void emitAudit("authorization", "allowed");
+void emitAudit("authorization", "denied");
+void emitAudit("authorization", "unavailable");
+void emitAudit("authorization", "unknown");
+void emitAudit("attempt", "started");
+void emitAudit("outcome", "succeeded");
+void emitAudit("outcome", "failed");
+
+// @ts-expect-error reasons belong to their audit phase
+void emitAudit("attempt", "authenticated");
+
+const legacyEmit: (
+  phase: AuditPhase,
+  reason: AuditReason,
+  method?: string,
+) => Promise<boolean> = async () => true;
+const legacyDispatchAudit: DispatchAudit = { emit: legacyEmit };
+void legacyDispatchAudit;
+
+const legacyAuditEvent: AuditEvent = {
+  specversion: "1.0",
+  id: "event-id",
+  source: "urn:example:audit",
+  type: "com.forge-ahead.rpc.authentication",
+  time: "2026-01-01T00:00:00.000Z",
+  data: {
+    correlationId: "correlation-id",
+    installationId: "installation-id",
+    environment: "development",
+    reason: "authenticated",
+  },
+};
+void legacyAuditEvent;
+
+// @ts-expect-error event reason must match its CloudEvents phase
+const mismatchedAuditEvent: AuditEvent = {
+  specversion: "1.0",
+  id: "event-id",
+  source: "urn:example:audit",
+  type: "com.forge-ahead.rpc.attempt",
+  time: "2026-01-01T00:00:00.000Z",
+  data: {
+    correlationId: "correlation-id",
+    installationId: "installation-id",
+    environment: "development",
+    reason: "authenticated",
+  },
+};
+void mismatchedAuditEvent;
+
+declare const auditPort: AuditPort<{ id: string }, { accountId: string }>;
+void auditPort;

@@ -1,33 +1,67 @@
 import { randomUUID } from "node:crypto";
 
-export type AuditReason =
-  | "authenticated"
-  | "invalid-credentials"
-  | "not-admin"
-  | "unavailable"
-  | "allowed"
-  | "denied"
-  | "unknown"
-  | "started"
-  | "succeeded"
-  | "failed";
-export type AuditPhase =
-  "authentication" | "authorization" | "attempt" | "outcome";
-export type AuditEvent = {
+type AuditReasonsByPhase = {
+  authentication:
+    | "authenticated"
+    | "invalid-credentials"
+    | "not-admin"
+    | "unavailable";
+  authorization: "allowed" | "denied" | "unavailable" | "unknown";
+  attempt: "started";
+  outcome: "succeeded" | "failed";
+};
+export type AuditPhase = keyof AuditReasonsByPhase;
+export type AuditReason = AuditReasonsByPhase[AuditPhase];
+type AuditEmitter = {
+  bivarianceHack<Phase extends AuditPhase>(
+    phase: Phase,
+    reason: AuditReasonsByPhase[NoInfer<Phase>],
+    method?: string,
+  ): Promise<boolean>;
+}["bivarianceHack"];
+type AuditEventFor<Phase extends AuditPhase> = {
   specversion: "1.0";
   id: string;
   source: string;
-  type: `com.forge-ahead.rpc.${AuditPhase}`;
+  type: `com.forge-ahead.rpc.${Phase}`;
   time: string;
   data: {
     correlationId: string;
     installationId: string;
     environment: string;
-    reason: AuditReason;
+    reason: AuditReasonsByPhase[Phase];
     accountId?: string;
     method?: string;
   };
 };
+
+function createAuditEvent<Phase extends AuditPhase>(
+  phase: Phase,
+  reason: AuditReasonsByPhase[Phase],
+  source: string,
+  identity: { installationId: string; environment: string },
+  correlationId: string,
+  accountId?: string,
+  method?: string,
+): AuditEventFor<Phase> {
+  return {
+    specversion: "1.0",
+    id: randomUUID(),
+    source,
+    type: `com.forge-ahead.rpc.${phase}`,
+    time: new Date().toISOString(),
+    data: {
+      ...identity,
+      correlationId,
+      reason,
+      ...(accountId ? { accountId } : {}),
+      ...(method ? { method } : {}),
+    },
+  };
+}
+export type AuditEvent = {
+  [Phase in AuditPhase]: AuditEventFor<Phase>;
+}[AuditPhase];
 export type AuditPort<Installation, Principal> = {
   source: string;
   identity: (installation: Installation) => {
@@ -43,11 +77,7 @@ export type AuditPort<Installation, Principal> = {
 
 /** The per-call audit session that dispatch emits through; `true` only on acknowledged publication. */
 export type DispatchAudit = {
-  emit: (
-    phase: AuditPhase,
-    reason: AuditReason,
-    method?: string,
-  ) => Promise<boolean>;
+  emit: AuditEmitter;
 };
 
 /**
@@ -101,32 +131,27 @@ export function auditSession<Installation, Principal>(
   const identity = port.identity(installation);
   const correlationId = randomUUID();
   return {
-    async emit(
-      phase: AuditPhase,
-      reason: AuditReason,
+    async emit<Phase extends AuditPhase>(
+      phase: Phase,
+      reason: AuditReasonsByPhase[NoInfer<Phase>],
       method?: string,
     ): Promise<boolean> {
       try {
         const accountId =
           principal === undefined ? undefined : port.accountId?.(principal);
-        const event: AuditEvent = {
-          specversion: "1.0",
-          id: randomUUID(),
-          source: port.source,
-          type: `com.forge-ahead.rpc.${phase}`,
-          time: new Date().toISOString(),
-          data: {
-            ...identity,
-            correlationId,
-            reason,
-            ...(accountId ? { accountId } : {}),
-            ...(method ? { method } : {}),
-          },
-        };
+        const event = createAuditEvent(
+          phase,
+          reason,
+          port.source,
+          identity,
+          correlationId,
+          accountId,
+          method,
+        );
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
           await Promise.race([
-            Promise.resolve().then(() => port.publish(event)),
+            Promise.resolve().then(() => port.publish(event as AuditEvent)),
             new Promise<never>((_, reject) => {
               timer = setTimeout(
                 () => reject(new Error("audit timeout")),

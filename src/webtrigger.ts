@@ -23,7 +23,10 @@ type OutcomeRow = {
   /** HTTP status; 200 lets the request reach dispatch. */
   status: number;
   /** Safe reason for the authentication event; absent when no session can exist. */
-  reason?: AuditReason;
+  reason?: Extract<
+    AuditReason,
+    "authenticated" | "invalid-credentials" | "not-admin" | "unavailable"
+  >;
   /** Whether `onFailure("authentication")` is called directly for this outcome. */
   reportsFailure?: true;
 };
