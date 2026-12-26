@@ -51,7 +51,11 @@ const incorrect: HandlerMap<object, string> = {
 void incorrect;
 
 declare const call: Caller;
-void call("greeting.hello", { name: "Ada" });
+void call("greeting.hello", { name: "Ada" }).match(
+  (value): string => value.message,
+  (failure): number | undefined =>
+    failure.kind === "rpc" ? failure.code : undefined,
+);
 void call("greeting.ping", {});
 // @ts-expect-error empty named params reject unknown fields
 void call("greeting.ping", { extra: true });

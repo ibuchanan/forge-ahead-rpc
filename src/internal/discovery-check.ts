@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import type { ResultAsync } from "@forge-ahead/errors";
 import type { Mode } from "./catalog";
+import type { RpcClientFailure } from "./client";
 import type { OpenRpcDocument } from "./openrpc";
 import { publishedDocument } from "./reviewed-catalog";
 import { canonical, isPlainObject } from "./shapes";
@@ -30,13 +32,15 @@ export type DiscoveryMismatch = Error & {
  * Resolves with the expected view's digest; rejects with a `DiscoveryMismatch` otherwise.
  */
 export async function checkDiscovery(
-  client: { call(method: string): Promise<unknown> },
+  client: { call(method: string): ResultAsync<unknown, RpcClientFailure> },
   catalog: OpenRpcDocument,
   selection?: Record<string, Mode>,
 ): Promise<{ digest: string }> {
   const expected = publishedDocument(catalog, selection);
   const digest = `sha256:${createHash("sha256").update(canonical(expected)).digest("hex")}`;
-  const differences = compare(expected, await client.call("rpc.discover"));
+  const result = await client.call("rpc.discover");
+  if (result.isErr()) throw result.error;
+  const differences = compare(expected, result.value);
   if (Object.values(differences).some((names) => names.length > 0))
     throw Object.assign(new Error(describe(differences)), {
       kind: "discovery-mismatch" as const,

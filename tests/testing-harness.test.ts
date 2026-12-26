@@ -59,14 +59,15 @@ test.each([
     "Invalid or uncorrelated JSON-RPC response",
   ],
 ] as const)(
-  "call rejects %s with the client's failure",
+  "call returns %s with the client's failure",
   async (_, status, body, fields, message) => {
     const { handle } = recorder(status, () => body);
-    const failure = await createRpcTestHarness(handle, { installation: "a" })
-      .call("greeting.clear")
-      .catch((error: unknown) => error);
-    expect(failure).toMatchObject(fields);
-    expect((failure as Error).message).toBe(message);
+    const result = await createRpcTestHarness(handle, {
+      installation: "a",
+    }).call("greeting.clear");
+    if (!result.isErr()) throw new Error("Expected a call failure");
+    expect(result.error).toMatchObject(fields);
+    expect(result.error.message).toBe(message);
   },
 );
 
@@ -77,11 +78,11 @@ test("call posts the shared headers, counted IDs, and bound context, and returns
     { installation: "a" },
     { headers: { Authorization: ["Bearer synthetic"] } },
   );
-  expect(await rpc.call("greeting.clear")).toBeNull();
+  expect(await rpc.call("greeting.clear")).toMatchObject({ value: null });
   expect(
     await rpc.call("greeting.hello", { name: "Ada" }, { id: "x" }),
-  ).toBeNull();
-  expect(await rpc.call("greeting.clear")).toBeNull();
+  ).toMatchObject({ value: null });
+  expect(await rpc.call("greeting.clear")).toMatchObject({ value: null });
   expect(seen).toEqual([
     {
       request: {

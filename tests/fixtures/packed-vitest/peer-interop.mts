@@ -1,3 +1,4 @@
+import { createRpcClient, fetchTransport } from "forge-ahead-rpc/client";
 import { createRpcPeerFake } from "forge-ahead-rpc/testing";
 import { expect, test, vi } from "vitest";
 import { createHttpRpcClient } from "./client.support.mjs";
@@ -30,19 +31,21 @@ test("stays pending until the client aborts on its own deadline", async () => {
 
 test("distinguishes a peer HTTP failure from decode and transport failures", async () => {
   const peer = createRpcPeerFake();
-  const client = createHttpRpcClient(peer.fetch, endpoint, {});
+  const client = createRpcClient(
+    fetchTransport({ endpoint, fetch: peer.fetch }),
+  );
   peer.raw(endpoint, { status: 503, body: "Maintenance" });
-  await expect(client.request("greeting.hello", {}, undefined)).rejects.toThrow(
-    "Peer HTTP 503",
-  );
+  expect(await client.call("greeting.hello")).toMatchObject({
+    error: { kind: "http", status: 503 },
+  });
   peer.raw(endpoint, { body: "Not JSON" });
-  await expect(client.request("greeting.hello", {}, undefined)).rejects.toThrow(
-    "Peer response was not JSON",
-  );
+  expect(await client.call("greeting.hello")).toMatchObject({
+    error: { kind: "invalid-response" },
+  });
   peer.disconnect(endpoint);
-  await expect(client.request("greeting.hello", {}, undefined)).rejects.toThrow(
-    "RPC peer disconnected",
-  );
+  expect(await client.call("greeting.hello")).toMatchObject({
+    error: { kind: "transport", cause: { message: "RPC peer disconnected" } },
+  });
 });
 
 test("returns no RPC response object for a peer notification", async () => {

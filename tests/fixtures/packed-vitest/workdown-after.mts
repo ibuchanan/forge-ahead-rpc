@@ -20,7 +20,9 @@ const rpc = createRpcTestHarness(handle, destination, {
 
 // Comparison test bodies start below; format both versions with the same formatter.
 test("reads retained Workdown at destination ingress", async () => {
-  expect(await rpc.call("document.get", params)).toEqual(retained);
+  expect(await rpc.call("document.get", params)).toMatchObject({
+    value: retained,
+  });
 });
 
 test("reports an unavailable document from a scripted peer", async () => {

@@ -210,7 +210,14 @@ test("a deployment serving a changed shared schema fails, naming the document pa
 });
 
 test("a discovery result without a method list fails without quoting it", async () => {
-  const echoing = { call: async () => ({ openrpc: "1.3.2", secret: "token" }) };
+  const echoing = createRpcClient(async (body) => ({
+    status: 200,
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: JSON.parse(body).id,
+      result: { openrpc: "1.3.2", secret: "token" },
+    }),
+  }));
   const failure = await checkDiscovery(echoing, catalog).then(
     () => expect.unreachable("a malformed result should not match"),
     (error: unknown) => error as DiscoveryMismatch,

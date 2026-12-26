@@ -88,32 +88,36 @@ const rpc = createRpcTestHarness(
 );
 
 test("runs a Command through the packed webtrigger and returns its result", async () => {
-  expect(await rpc.call("greeting.hello", { name: "Ada" })).toBe(
-    "Hello Ada from test-site",
-  );
+  expect(await rpc.call("greeting.hello", { name: "Ada" })).toMatchObject({
+    value: "Hello Ada from test-site",
+  });
 });
 
 test("omits params in the test call and returns a valid null result", async () => {
-  expect(await rpc.call("greeting.clear")).toBeNull();
+  expect(await rpc.call("greeting.clear")).toMatchObject({ value: null });
 });
 
 test("reports HTTP rejection without decoding it as an RPC response", async () => {
   const unauthenticated = createRpcTestHarness(handle, {
     installation: "test-site",
   });
-  await expect(unauthenticated.call("greeting.clear")).rejects.toMatchObject({
-    kind: "http",
-    status: 401,
-    message: "RPC endpoint rejected the request (HTTP 401)",
+  expect(await unauthenticated.call("greeting.clear")).toMatchObject({
+    error: {
+      kind: "http",
+      status: 401,
+      message: "RPC endpoint rejected the request (HTTP 401)",
+    },
   });
 });
 
 test("reports an RPC error separately from HTTP rejection", async () => {
-  await expect(rpc.call("greeting.hello", { name: 7 })).rejects.toMatchObject({
-    kind: "rpc",
-    code: -32602,
-    message: "JSON-RPC call failed (code -32602)",
-    error: { code: -32602, message: "Invalid params" },
+  expect(await rpc.call("greeting.hello", { name: 7 })).toMatchObject({
+    error: {
+      kind: "rpc",
+      code: -32602,
+      message: "JSON-RPC call failed (code -32602)",
+      error: { code: -32602, message: "Invalid params" },
+    },
   });
 });
 
@@ -128,7 +132,9 @@ test("correlates a caller-supplied ID through the webtrigger", async () => {
     { installation: "test-site" },
     { headers: { Authorization: ["Bearer synthetic-fixture"] } },
   );
-  expect(await observed.call("greeting.clear", {}, { id })).toBeNull();
+  expect(await observed.call("greeting.clear", {}, { id })).toMatchObject({
+    value: null,
+  });
 });
 
 test.each([
@@ -149,9 +155,11 @@ test.each([
     }),
     {},
   );
-  await expect(invalid.call("greeting.clear")).rejects.toMatchObject({
-    kind: "invalid-response",
-    message: "Invalid or uncorrelated JSON-RPC response",
+  expect(await invalid.call("greeting.clear")).toMatchObject({
+    error: {
+      kind: "invalid-response",
+      message: "Invalid or uncorrelated JSON-RPC response",
+    },
   });
 });
 

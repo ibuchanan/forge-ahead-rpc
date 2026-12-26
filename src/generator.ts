@@ -110,7 +110,8 @@ function emitContract(
   const heading = `// Generated from ${source}; do not edit.\n`;
   const contract = [
     heading.slice(0, -1),
-    'import type { DomainProblemDetails, Result } from "@forge-ahead/errors";',
+    'import type { DomainProblemDetails, Result, ResultAsync } from "@forge-ahead/errors";',
+    'import type { RpcClientFailure } from "forge-ahead-rpc/client";',
     "",
     "export interface Commands {",
     ...entries.map((entry) => `  ${entry}`),
@@ -118,7 +119,7 @@ function emitContract(
     "export type HandlerMap<Context, Failure extends string | { name: string; data?: unknown } | DomainProblemDetails> = {",
     '  [M in keyof Commands]: (params: Commands[M]["params"], context: Context) => Promise<Result<Commands[M]["result"], Failure>>;',
     "};",
-    'export type Caller = <M extends keyof Commands>(method: M, params: Commands[M]["params"]) => Promise<Commands[M]["result"]>;',
+    'export type Caller = <M extends keyof Commands>(method: M, params: Commands[M]["params"]) => ResultAsync<Commands[M]["result"], RpcClientFailure>;',
     ...(descriptions.length
       ? [
           "",

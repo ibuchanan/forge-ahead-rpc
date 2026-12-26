@@ -36,6 +36,7 @@ import type {
 } from "forge-ahead-rpc";
 import type {
   CommonJsAuthenticationResult,
+  CommonJsClientFailure,
   CommonJsDispatcherOptions,
   CommonJsExecutionMode,
   CommonJsJsonRpcResponse,
@@ -47,6 +48,10 @@ import type {
 } from "./consumer-package.types.cjs";
 import { generateContract } from "forge-ahead-rpc/generator";
 import type { createRpcPeerFake } from "forge-ahead-rpc/testing";
+
+const clientFailureMatchesCjs: Same<CommonJsClientFailure, RpcClientFailure> =
+  true;
+void clientFailureMatchesCjs;
 
 type PublicTypes = [
   AuditPhase,

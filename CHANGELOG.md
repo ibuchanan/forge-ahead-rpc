@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 
 ## [unreleased]
 
+### RPC client migration
+
+- **Breaking:** RPC client and test harness calls now return
+  `ResultAsync<unknown, RpcClientFailure>`. Await the call and check
+  `isOk()` or `isErr()` before using `.value` or `.error`; replace catch
+  handlers for call failures with checks on `error.kind`. Regenerate the
+  contract to update its typed `Caller`. `fetchTransport` still throws
+  at construction for a non-HTTPS endpoint.
+
 ### Contract extensions: migration and adoption
 
 - **Breaking:** `data.remediation` is reserved and checked on every Command,

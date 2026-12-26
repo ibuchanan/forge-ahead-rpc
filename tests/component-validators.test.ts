@@ -92,7 +92,6 @@ async function withCatalog(
   try {
     const spec = join(dir, "openrpc.json");
     writeFileSync(spec, JSON.stringify(catalog));
-    writeFileSync(join(dir, "package.json"), '{"type":"module"}');
     await run(spec, join(dir, "generated"));
   } finally {
     rmSync(dir, { recursive: true, force: true });

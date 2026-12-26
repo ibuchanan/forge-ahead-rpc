@@ -39,18 +39,10 @@ test("the executor name and client code identify the same app problem", async ()
   }));
   const execution = await createExecutor(options)("board.read", {}, {});
   if (execution.isOk()) throw new Error("Expected execution failure");
-  const remote: unknown = await client
-    .call("board.read", {})
-    .catch((error: unknown) => error);
-  if (
-    !remote ||
-    typeof remote !== "object" ||
-    !("kind" in remote) ||
-    remote.kind !== "rpc" ||
-    !("code" in remote) ||
-    typeof remote.code !== "number"
-  )
+  const result = await client.call("board.read", {});
+  if (!result.isErr() || result.error.kind !== "rpc")
     throw new Error("Expected client RPC failure");
+  const remote = result.error;
 
   const expected = {
     ...errorCatalog["board-missing"],

@@ -1,7 +1,15 @@
-type Request = { params: Record<string, unknown>; id: string | number };
-import { isPlainObject } from "./shapes";
+import {
+  err,
+  fromPromise,
+  ok,
+  type Result,
+  type ResultAsync,
+} from "@forge-ahead/errors";
 import type { ErrorMember } from "./errors";
+import { isPlainObject } from "./shapes";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
+
+type Request = { params: Record<string, unknown>; id: string | number };
 
 /** Default a JSON Content-Type unless the caller supplied one in any letter case. */
 export function jsonContentType(
@@ -23,20 +31,25 @@ export type RpcTransport = (
 export function createRpcClient(transport: RpcTransport) {
   let next = 1;
   return {
-    async call(
+    call(
       method: string,
       params: Request["params"] = {},
       { id = next++ }: { id?: Request["id"] } = {},
-    ): Promise<unknown> {
-      const reply = await transport(
-        JSON.stringify({ jsonrpc: "2.0", method, params, id }),
-      );
-      if (reply.status !== 200)
-        throw Object.assign(
-          new Error(`RPC endpoint rejected the request (HTTP ${reply.status})`),
-          { kind: "http" as const, status: reply.status },
-        );
-      return decodeResponse(reply.body, id);
+    ): ResultAsync<unknown, RpcClientFailure> {
+      const send = async () =>
+        transport(JSON.stringify({ jsonrpc: "2.0", method, params, id }));
+      return fromPromise(send(), transportFailure).andThen((reply) => {
+        if (reply.status !== 200)
+          return err(
+            Object.assign(
+              new Error(
+                `RPC endpoint rejected the request (HTTP ${reply.status})`,
+              ),
+              { kind: "http" as const, status: reply.status },
+            ),
+          );
+        return decodeResponse(reply.body, id);
+      });
     },
   };
 }
@@ -53,18 +66,30 @@ export type RpcClientFailure = Error &
     | { kind: "transport"; cause: unknown }
   );
 
-function decodeResponse(body: string, id: Request["id"]): unknown {
+function transportFailure(cause: unknown): RpcClientFailure {
+  return Object.assign(
+    new Error("RPC transport failed before a response", { cause }),
+    { kind: "transport" as const, cause },
+  );
+}
+
+function decodeResponse(
+  body: string,
+  id: Request["id"],
+): Result<unknown, RpcClientFailure> {
   const envelope = readJson(body);
   if (
     !isPlainObject(envelope) ||
     envelope["jsonrpc"] !== "2.0" ||
     envelope["id"] !== id
   )
-    throw invalidResponse();
+    return err(invalidResponse());
   const hasResult = Object.hasOwn(envelope, "result");
-  if (hasResult === Object.hasOwn(envelope, "error")) throw invalidResponse();
-  if (hasResult) return envelope["result"];
-  throw rpcFailure(envelope["error"]);
+  if (hasResult === Object.hasOwn(envelope, "error"))
+    return err(invalidResponse());
+  return hasResult
+    ? ok(envelope["result"])
+    : err(rpcFailure(envelope["error"]));
 }
 
 function rpcFailure(error: unknown): RpcClientFailure {
@@ -97,7 +122,7 @@ function readJson(body: string): unknown {
     return JSON.parse(body);
   } catch {
     // Parser errors may quote untrusted response text.
-    throw invalidResponse();
+    return undefined;
   }
 }
 
@@ -141,21 +166,14 @@ export function fetchTransport({
 }): RpcTransport {
   const url = httpsUrl(endpoint);
   return async (body) => {
-    try {
-      const response = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...headers },
-        body,
-        redirect: "error",
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      return { status: response.status, body: await response.text() };
-    } catch (cause) {
-      throw Object.assign(
-        new Error("RPC transport failed before a response", { cause }),
-        { kind: "transport" as const },
-      );
-    }
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body,
+      redirect: "error",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return { status: response.status, body: await response.text() };
   };
 }
 

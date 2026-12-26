@@ -295,7 +295,7 @@ The view keeps `summary`, `description`, declared `errors`, `x-retryable-errors`
 
 ### Deployed discovery check
 
-`checkDiscovery(client, catalog, selection?)` calls `rpc.discover` through any client with a `call(method)` method, such as `createRpcClient` from `forge-ahead-rpc/client`. It compares the result with `publishedDocument(catalog, selection)`. Pass the installation's `selection` map when the deployment serves a per-installation view; omit it for the reviewed maximum.
+`checkDiscovery(client, catalog, selection?)` calls `rpc.discover` through a Result-returning client, such as one from `createRpcClient` in `forge-ahead-rpc/client`. It compares the result with `publishedDocument(catalog, selection)`. Pass the installation's `selection` map when the deployment serves a per-installation view; omit it for the reviewed maximum.
 
 - **Match:** resolves `{ digest }`, where `digest` is `sha256:` plus the hex SHA-256 of the expected view serialized with sorted object keys. Key order does not change it; record it with deployed runs.
 - **Mismatch:** rejects with a `DiscoveryMismatch` error: `kind: "discovery-mismatch"`, the same `digest`, and `differences`:
@@ -482,9 +482,12 @@ this adapter alone does not claim deployed security validation.
 Import from `forge-ahead-rpc/client` to call a Command by name from a test or an
 operator script. `createRpcClient(transport)` returns `call(method, params?,
 { id? })`. Omitted params become `{}`. IDs count up from 1 unless the caller
-supplies one. `call` resolves with the decoded `result` (including `null`) only
-when the reply has HTTP status 200, `jsonrpc: "2.0"`, the request's ID, and
-exactly one of `result` or `error`.
+supplies one. `call` returns `ResultAsync<unknown, RpcClientFailure>`. Await
+it to get a Result. A successful reply carries the decoded `result` (including
+`null`) in `.value`. A successful reply must have HTTP status 200,
+`jsonrpc: "2.0"`, the request's ID, and a `result` member without an `error`
+member. A generated `Caller` uses the same contract with the Command's
+specific result type instead of `unknown`.
 
 Choose a transport:
 
@@ -510,17 +513,25 @@ const rpc = createRpcClient(
     headers: { Authorization: `Bearer ${process.env.RPC_TOKEN}` },
   }),
 );
-await rpc.call("document.get", { document: "issue/10042" });
+const result = await rpc.call("document.get", { document: "issue/10042" });
+if (result.isErr()) {
+  const failure = result.error;
+  if (failure.kind === "rpc") console.error(`RPC error ${failure.code}`);
+  else console.error(failure.message);
+} else {
+  console.log(result.value);
+}
 ```
 
-A failed call rejects with an `RpcClientFailure` whose `kind` says what failed:
+Call failures are Result errors, not Promise rejections. An
+`RpcClientFailure` has a `kind` that says what failed:
 
 | `kind`             | Meaning                                             | Extra fields                              |
 | ------------------ | --------------------------------------------------- | ----------------------------------------- |
 | `http`             | The reply was not HTTP 200                          | `status`                                  |
 | `rpc`              | The Command or dispatcher returned a JSON-RPC error | `code`, `error: { code, message, data? }` |
 | `invalid-response` | The body was not a valid, correlated JSON-RPC reply | None                                      |
-| `transport`        | `fetch` rejected or timed out before a full reply   | `cause`                                   |
+| `transport`        | The transport threw or rejected                     | `cause`                                   |
 
 The error text never quotes the response body. An RPC error's `message` and
 `data` are only available on `error`. The test harness `call` from

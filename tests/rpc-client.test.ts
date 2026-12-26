@@ -60,8 +60,8 @@ const local = webtriggerTransport(
 
 test("calls a Command through a local webtrigger and returns its result", async () => {
   const rpc = createRpcClient(local);
-  expect(await rpc.call("greeting.hello", { name: "Ada" })).toBe(
-    "Hello Ada from test-site",
+  expect(await rpc.call("greeting.hello", { name: "Ada" })).toEqual(
+    ok("Hello Ada from test-site"),
   );
 });
 
@@ -69,37 +69,43 @@ const reply =
   (status: number, body: string) =>
   async (): Promise<{ status: number; body: string }> => ({ status, body });
 
-test("rejects a Command error with its code and message but not in the error text", async () => {
-  const failure = await createRpcClient(local)
-    .call("greeting.hello", { name: "nobody" })
-    .catch((error: unknown) => error);
+test("returns a Command error with its code and message but not in the error text", async () => {
+  const result = await createRpcClient(local).call("greeting.hello", {
+    name: "nobody",
+  });
+  if (!result.isErr()) throw new Error("Expected a call failure");
+  const failure = result.error;
   expect(failure).toMatchObject({
     kind: "rpc",
     code: -32010,
     error: { code: -32010, message: "Nobody home" },
   });
-  expect((failure as Error).message).toBe("JSON-RPC call failed (code -32010)");
+  expect(failure.message).toBe("JSON-RPC call failed (code -32010)");
 });
 
 test("carries JSON-RPC error data from the response", async () => {
   const body =
     '{"jsonrpc":"2.0","id":1,"error":{"code":-32010,"message":"Nobody home","data":{"retryAfter":5}}}';
-  await expect(
-    createRpcClient(reply(200, body)).call("greeting.hello"),
-  ).rejects.toMatchObject({
-    kind: "rpc",
-    error: { code: -32010, message: "Nobody home", data: { retryAfter: 5 } },
+  expect(
+    await createRpcClient(reply(200, body)).call("greeting.hello"),
+  ).toMatchObject({
+    error: {
+      kind: "rpc",
+      error: { code: -32010, message: "Nobody home", data: { retryAfter: 5 } },
+    },
   });
 });
 
 test("reports HTTP rejection without decoding it as an RPC response", async () => {
   const anonymous = webtriggerTransport(handle, { installation: "test-site" });
-  await expect(
-    createRpcClient(anonymous).call("greeting.hello", { name: "Ada" }),
-  ).rejects.toMatchObject({
-    kind: "http",
-    status: 401,
-    message: "RPC endpoint rejected the request (HTTP 401)",
+  expect(
+    await createRpcClient(anonymous).call("greeting.hello", { name: "Ada" }),
+  ).toMatchObject({
+    error: {
+      kind: "http",
+      status: 401,
+      message: "RPC endpoint rejected the request (HTTP 401)",
+    },
   });
 });
 
@@ -119,9 +125,9 @@ test.each([
   ],
   ["a missing error message", '{"jsonrpc":"2.0","id":1,"error":{"code":1}}'],
 ])("rejects %s as an invalid response without quoting it", async (_, body) => {
-  const failure = await createRpcClient(reply(200, body))
-    .call("greeting.hello")
-    .catch((error: unknown) => error);
+  const result = await createRpcClient(reply(200, body)).call("greeting.hello");
+  if (!result.isErr()) throw new Error("Expected a call failure");
+  const failure = result.error;
   expect(failure).toMatchObject({
     kind: "invalid-response",
     message: "Invalid or uncorrelated JSON-RPC response",
@@ -158,8 +164,8 @@ test("calls a Command over fetch with the endpoint's headers", async () => {
       fetch: peer.fetch,
     }),
   );
-  expect(await rpc.call("greeting.hello", { name: "Ada" })).toBe(
-    "Hello Ada from deployed-site",
+  expect(await rpc.call("greeting.hello", { name: "Ada" })).toEqual(
+    ok("Hello Ada from deployed-site"),
   );
   const [request] = peer.requests;
   expect(request?.method).toBe("POST");
@@ -177,7 +183,9 @@ test("refuses redirects instead of following them", async () => {
       return peer.fetch(url, init);
     },
   });
-  expect(await createRpcClient(transport).call("greeting.hello")).toBe("ok");
+  expect(await createRpcClient(transport).call("greeting.hello")).toEqual(
+    ok("ok"),
+  );
   expect(seen[0]?.redirect).toBe("error");
 });
 
@@ -193,37 +201,53 @@ test.each(["http://peer.example.test/rpc", "not a URL"])(
 test("reports a non-200 HTTP reply without quoting its body", async () => {
   const peer = createRpcPeerFake();
   peer.raw(endpoint, { status: 502, body: "private upstream page" });
-  const failure = await createRpcClient(
+  const result = await createRpcClient(
     fetchTransport({ endpoint, fetch: peer.fetch }),
-  )
-    .call("greeting.hello")
-    .catch((error: unknown) => error);
+  ).call("greeting.hello");
+  if (!result.isErr()) throw new Error("Expected a call failure");
+  const failure = result.error;
   expect(failure).toMatchObject({ kind: "http", status: 502 });
   expect(JSON.stringify(failure)).not.toContain("private");
 });
 
+test.each(["throw", "reject"])(
+  "returns a transport failure when a custom transport uses %s",
+  async (mode) => {
+    const cause = new Error("private transport detail");
+    const rpc = createRpcClient(() => {
+      if (mode === "throw") throw cause;
+      return Promise.reject(cause);
+    });
+    const result = await rpc.call("greeting.hello");
+    if (!result.isErr() || result.error.kind !== "transport")
+      throw new Error("Expected a transport failure");
+    expect(result.error.cause).toBe(cause);
+    expect(result.error.message).toBe("RPC transport failed before a response");
+  },
+);
+
 test("times out a pending call as a transport failure", async () => {
   const peer = createRpcPeerFake();
   peer.pendingUntilAbort(endpoint);
-  await expect(
-    createRpcClient(
-      fetchTransport({ endpoint, timeoutMs: 5, fetch: peer.fetch }),
-    ).call("greeting.hello"),
-  ).rejects.toMatchObject({
-    kind: "transport",
-    message: "RPC transport failed before a response",
-    cause: { name: "TimeoutError" },
+  const result = await createRpcClient(
+    fetchTransport({ endpoint, timeoutMs: 5, fetch: peer.fetch }),
+  ).call("greeting.hello");
+  expect(result).toMatchObject({
+    error: {
+      kind: "transport",
+      message: "RPC transport failed before a response",
+      cause: { name: "TimeoutError" },
+    },
   });
 });
 
 test("reports a disconnected peer as a transport failure", async () => {
   const peer = createRpcPeerFake();
   peer.disconnect(endpoint);
-  await expect(
-    createRpcClient(fetchTransport({ endpoint, fetch: peer.fetch })).call(
-      "greeting.hello",
-    ),
-  ).rejects.toMatchObject({ kind: "transport" });
+  const result = await createRpcClient(
+    fetchTransport({ endpoint, fetch: peer.fetch }),
+  ).call("greeting.hello");
+  expect(result).toMatchObject({ error: { kind: "transport" } });
 });
 
 test.each([
