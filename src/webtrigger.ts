@@ -9,8 +9,7 @@ import {
 import {
   type AuditPort,
   type AuditReason,
-  assertAuditPort,
-  auditSession,
+  openAuditPort,
   type DispatchAudit,
 } from "./audit";
 import { createWebDispatcher, type WebOptions } from "./web";
@@ -102,7 +101,7 @@ export function createWebtrigger<
   Principal,
 >(options: WebtriggerOptions<Context, ForgeContext, Installation, Principal>) {
   const web = createWebDispatcher(options);
-  const auditPort = options.audit && { ...options.audit };
+  const auditPort = options.audit && openAuditPort(options.audit);
   if (
     Object.values(options.webPolicy).some(
       (policy) => policy.audit === "critical",
@@ -110,15 +109,6 @@ export function createWebtrigger<
     !auditPort
   )
     throw new Error("critical web methods require an audit publisher");
-  if (auditPort) assertAuditPort(auditPort);
-  /** Report an audit failure; the operator callback cannot change the decision. */
-  const reportFailure = () => {
-    try {
-      auditPort?.onFailure("authentication");
-    } catch {
-      /* Preserve the decided status. */
-    }
-  };
   /** Classify the request's authentication into exactly one outcome. */
   const classify = async (
     authorization: string | undefined,
@@ -165,18 +155,16 @@ export function createWebtrigger<
   ): Promise<Result<Authenticated<Installation, Principal>, number>> => {
     const classified = await classify(authorization, forgeContext);
     const row: OutcomeRow = authenticationOutcomes[classified.outcome];
-    if (row.reportsFailure) reportFailure();
+    if (row.reportsFailure) auditPort?.reportFailure("authentication");
     if (!("installation" in classified)) return err(row.status);
     const principal =
       classified.outcome === "authenticated" ? classified.principal : undefined;
     let audit: DispatchAudit | undefined;
     try {
       // The request's one session; throws when `identity` cannot identify the installation.
-      audit =
-        auditPort &&
-        auditSession(auditPort, classified.installation, principal);
+      audit = auditPort?.createSession(classified.installation, principal);
     } catch {
-      reportFailure();
+      auditPort?.reportFailure("authentication");
       return err(
         classified.outcome === "authenticated"
           ? authenticationOutcomes.unaudited.status

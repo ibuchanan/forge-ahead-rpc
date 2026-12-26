@@ -12,13 +12,6 @@ type AuditReasonsByPhase = {
 };
 export type AuditPhase = keyof AuditReasonsByPhase;
 export type AuditReason = AuditReasonsByPhase[AuditPhase];
-type AuditEmitter = {
-  bivarianceHack<Phase extends AuditPhase>(
-    phase: Phase,
-    reason: AuditReasonsByPhase[NoInfer<Phase>],
-    method?: string,
-  ): Promise<boolean>;
-}["bivarianceHack"];
 type AuditEventFor<Phase extends AuditPhase> = {
   specversion: "1.0";
   id: string;
@@ -35,30 +28,6 @@ type AuditEventFor<Phase extends AuditPhase> = {
   };
 };
 
-function createAuditEvent<Phase extends AuditPhase>(
-  phase: Phase,
-  reason: AuditReasonsByPhase[Phase],
-  source: string,
-  identity: { installationId: string; environment: string },
-  correlationId: string,
-  accountId?: string,
-  method?: string,
-): AuditEventFor<Phase> {
-  return {
-    specversion: "1.0",
-    id: randomUUID(),
-    source,
-    type: `com.forge-ahead.rpc.${phase}`,
-    time: new Date().toISOString(),
-    data: {
-      ...identity,
-      correlationId,
-      reason,
-      ...(accountId ? { accountId } : {}),
-      ...(method ? { method } : {}),
-    },
-  };
-}
 export type AuditEvent = {
   [Phase in AuditPhase]: AuditEventFor<Phase>;
 }[AuditPhase];
@@ -77,7 +46,11 @@ export type AuditPort<Installation, Principal> = {
 
 /** The per-call audit session that dispatch emits through; `true` only on acknowledged publication. */
 export type DispatchAudit = {
-  emit: AuditEmitter;
+  emit<Phase extends AuditPhase>(
+    phase: Phase,
+    reason: AuditReasonsByPhase[NoInfer<Phase>],
+    method?: string,
+  ): Promise<boolean>;
 };
 
 /**
@@ -96,7 +69,7 @@ export function auditEmitter(audit?: DispatchAudit): DispatchAudit["emit"] {
 }
 
 /** Reject an operator-supplied port that could not publish or report failures. */
-export function assertAuditPort<Installation, Principal>(
+function assertAuditPort<Installation, Principal>(
   port: AuditPort<Installation, Principal>,
 ): void {
   if (
@@ -114,19 +87,47 @@ export function assertAuditPort<Installation, Principal>(
  * Create one correlated audit session for a dispatch or invoke outside the webtrigger.
  * The port is validated and copied, so later mutation cannot change its timeout.
  */
+type OpenAuditPort<Installation, Principal> = {
+  createSession: (
+    installation: Installation,
+    principal?: Principal,
+  ) => DispatchAudit;
+  reportFailure: (phase: AuditPhase) => void;
+};
+
+/** Validate and snapshot an audit port once for repeated per-request sessions. */
+export function openAuditPort<Installation, Principal>(
+  candidate: AuditPort<Installation, Principal>,
+): OpenAuditPort<Installation, Principal> {
+  assertAuditPort(candidate);
+  const port = { ...candidate };
+  const reportFailure = (phase: AuditPhase) => {
+    try {
+      port.onFailure(phase);
+    } catch {
+      /* Operator callback cannot mask the decision. */
+    }
+  };
+  return {
+    createSession: (installation, principal) =>
+      auditSession(port, installation, principal, reportFailure),
+    reportFailure,
+  };
+}
+
 export function createAuditSession<Installation, Principal>(
   port: AuditPort<Installation, Principal>,
   installation: Installation,
   principal?: Principal,
 ): DispatchAudit {
-  assertAuditPort(port);
-  return auditSession({ ...port }, installation, principal);
+  return openAuditPort(port).createSession(installation, principal);
 }
 
-export function auditSession<Installation, Principal>(
+function auditSession<Installation, Principal>(
   port: AuditPort<Installation, Principal>,
   installation: Installation,
-  principal?: Principal,
+  principal: Principal | undefined,
+  reportFailure: (phase: AuditPhase) => void,
 ): DispatchAudit {
   const identity = port.identity(installation);
   const correlationId = randomUUID();
@@ -139,15 +140,20 @@ export function auditSession<Installation, Principal>(
       try {
         const accountId =
           principal === undefined ? undefined : port.accountId?.(principal);
-        const event = createAuditEvent(
-          phase,
-          reason,
-          port.source,
-          identity,
-          correlationId,
-          accountId,
-          method,
-        );
+        const event: AuditEventFor<Phase> = {
+          specversion: "1.0",
+          id: randomUUID(),
+          source: port.source,
+          type: `com.forge-ahead.rpc.${phase}`,
+          time: new Date().toISOString(),
+          data: {
+            ...identity,
+            correlationId,
+            reason,
+            ...(accountId ? { accountId } : {}),
+            ...(method ? { method } : {}),
+          },
+        };
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
           await Promise.race([
@@ -164,11 +170,7 @@ export function auditSession<Installation, Principal>(
         }
         return true;
       } catch {
-        try {
-          port.onFailure(phase);
-        } catch {
-          /* Operator callback cannot mask the decision. */
-        }
+        reportFailure(phase);
         return false;
       }
     },

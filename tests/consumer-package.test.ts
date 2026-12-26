@@ -3,6 +3,8 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type {
+  AuditPhase,
+  AuditReason,
   DispatchAudit,
   ExecutionFailure,
   OpenRpcDocument,
@@ -23,6 +25,8 @@ import { generateContract } from "forge-ahead-rpc/generator";
 import type { createRpcPeerFake } from "forge-ahead-rpc/testing";
 
 type PublicTypes = [
+  AuditPhase,
+  AuditReason,
   DispatchAudit,
   ExecutionFailure,
   OpenRpcDocument,
@@ -35,6 +39,11 @@ type PublicTypes = [
   RpcTransport,
 ];
 void (0 as unknown as PublicTypes);
+
+const broadAuditEmitter: DispatchAudit = {
+  emit: async (_phase: AuditPhase, _reason: AuditReason) => true,
+};
+void broadAuditEmitter;
 
 // One JSON-RPC error member shape: the peer fake scripts what the client reports,
 // and catalog entries narrow it to JSON-only data.
