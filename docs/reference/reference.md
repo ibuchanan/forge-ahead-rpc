@@ -5,12 +5,12 @@
 
 ## Package exports
 
-| Entry point                  | Runtime exports                                                                                                                                                           | Type exports                                                                                                                                                                                                                                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `forge-ahead-rpc`            | `checkDiscovery`, `createAuditSession`, `createDispatcher`, `createExecutor`, `createWebDispatcher`, `createTestProfileSelection`, `publishedDocument`, `rpcErrorCatalog` | `AuditEvent`, `AuditPhase`, `AuditPort`, `AuditReason`, `DiscoveryDifferences`, `DiscoveryMismatch`, `DispatchAudit`, `DispatcherOptions`, `ExecutionFailure`, `ExecutionMode`, `JsonRpcResponse`, `OpenRpcDocument`, `PreHandlerFailure`, `ReviewedPolicy`, `ReviewedPolicyTable`, `WebDispatcher`, `WebOptions` |
-| `forge-ahead-rpc/webtrigger` | `createWebtrigger`                                                                                                                                                        | `AuthenticationResult`, `WebtriggerOptions`, `WebtriggerRequest`, `WebtriggerResponse`                                                                                                                                                                                                                            |
-| `forge-ahead-rpc/generator`  | `generateContract`, `generateContractFiles` (build-time only)                                                                                                             | None                                                                                                                                                                                                                                                                                                              |
-| `forge-ahead-rpc/client`     | `createRpcClient`, `fetchTransport`, `webtriggerTransport`                                                                                                                | `RpcClientFailure`, `RpcError`, `RpcTransport`                                                                                                                                                                                                                                                                    |
+| Entry point                  | Runtime exports                                                                                                                                                                                | Type exports                                                                                                                                                                                                                                                                                                      |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `forge-ahead-rpc`            | `checkDiscovery`, `createAuditSession`, `createDispatcher`, `createExecutor`, `createWebDispatcher`, `createTestProfileSelection`, `publishedDocument`, `resolveRpcProblem`, `rpcErrorCatalog` | `AuditEvent`, `AuditPhase`, `AuditPort`, `AuditReason`, `DiscoveryDifferences`, `DiscoveryMismatch`, `DispatchAudit`, `DispatcherOptions`, `ExecutionFailure`, `ExecutionMode`, `JsonRpcResponse`, `OpenRpcDocument`, `PreHandlerFailure`, `ReviewedPolicy`, `ReviewedPolicyTable`, `WebDispatcher`, `WebOptions` |
+| `forge-ahead-rpc/webtrigger` | `createWebtrigger`                                                                                                                                                                             | `AuthenticationResult`, `WebtriggerOptions`, `WebtriggerRequest`, `WebtriggerResponse`                                                                                                                                                                                                                            |
+| `forge-ahead-rpc/generator`  | `generateContract`, `generateContractFiles` (build-time only)                                                                                                                                  | None                                                                                                                                                                                                                                                                                                              |
+| `forge-ahead-rpc/client`     | `createRpcClient`, `fetchTransport`, `webtriggerTransport`                                                                                                                                     | `RpcClientFailure`, `RpcError`, `RpcTransport`                                                                                                                                                                                                                                                                    |
 
 The core entry point also exports [`createNotifier`](#outbound-notifications).
 `forge-ahead-rpc/testing` exports `createRpcPeerFake`, `createRpcTestHarness`,
@@ -135,6 +135,32 @@ Error calls return `{ "jsonrpc": "2.0", "id": …, "error": { "code": …,
 An output validation failure can occur **after a handler's side effect**;
 the dispatcher neither rolls it back nor retries it. IDs correlate responses
 only; they do not provide idempotency or replay protection.
+
+## Projecting RPC failures to Problem Details
+
+`resolveRpcProblem(nameOrCode, errorCatalog?, { detail, instance }?)` returns an
+`@forge-ahead/errors` `DomainProblemDetails` value, or `undefined` if the name or
+code is not registered. Pass the same `errorCatalog` used to configure the
+executor or dispatcher. Use `failure.name` for an executor or notifier failure,
+or `failure.code` for a client failure whose `kind` is `"rpc"`.
+
+Built-in defaults come from `rpcErrorCatalog`. App entries supply their
+registered title, code, and optional `type` and `status`. An omitted type uses
+`urn:forge-ahead:rpc/<name>`; relative types are resolved under the same base.
+Built-in title overrides use the registered code. Invalid catalog definitions
+throw the same configuration error as dispatcher construction.
+
+```ts
+import { resolveRpcProblem } from "forge-ahead-rpc";
+
+const problem = resolveRpcProblem(-32602, undefined, {
+  detail: "Enter a board name.",
+  instance: "/requests/42",
+});
+```
+
+If `detail` is omitted, it defaults to the registered title. The resolver never
+copies failure `data` or a peer's message into Problem Details.
 
 ## Outbound notifications
 

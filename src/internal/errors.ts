@@ -1,6 +1,7 @@
 import {
   type CatalogProblemDefinition,
   createProblemCatalog,
+  type DomainProblemDetails,
 } from "@forge-ahead/errors";
 export type ErrorMember = { code: number; message: string; data?: unknown };
 export type ErrorFailure<Name extends string = string> = {
@@ -17,10 +18,37 @@ const builtinDefinitions = {
   "command-failed": { title: "Command failed", code: -32000 },
   forbidden: { title: "Not permitted", code: -32001 },
 };
+const rpcProblemBase = "urn:forge-ahead:rpc";
 export const rpcErrorCatalog = createProblemCatalog(
-  "urn:forge-ahead:rpc",
+  rpcProblemBase,
   builtinDefinitions,
 );
+
+/** Project a registered RPC failure name or wire code to Problem Details. */
+export function resolveRpcProblem(
+  failure: string | number,
+  errorCatalog?: Record<string, CatalogProblemDefinition>,
+  occurrence?: { detail?: string; instance?: string },
+): DomainProblemDetails | undefined {
+  const errors = resolveErrors(errorCatalog);
+  const name =
+    typeof failure === "number" ? errors.nameByCode(failure) : failure;
+  if (name === undefined) return undefined;
+
+  const entry = Object.hasOwn(errorCatalog ?? {}, name)
+    ? errorCatalog?.[name]
+    : undefined;
+  const problem = entry
+    ? createProblemCatalog(rpcProblemBase, { [name]: entry }).get(name)
+    : isBuiltin(name)
+      ? rpcErrorCatalog.get(name)
+      : undefined;
+  const { detail, instance } = occurrence ?? {};
+  return problem?.create(
+    detail ?? problem.title,
+    instance === undefined ? undefined : { instance },
+  );
+}
 
 /** A built-in RPC error name; every resolved catalog maps each one. */
 export type BuiltinErrorName = keyof typeof builtinDefinitions;
@@ -66,6 +94,8 @@ export type ResolvedErrors<ApplicationName extends string = string> = {
   ): ApplicationName | HandlerBuiltinErrorName | undefined;
   /** Look up a name present in this catalog or a built-in name. */
   member(name: ApplicationName | BuiltinErrorName): ErrorMember;
+  /** Find the registered name for a wire code. */
+  nameByCode(code: number): ApplicationName | BuiltinErrorName | undefined;
 };
 
 /** Narrow a handler-reported name without resolving wire error members. */
@@ -118,7 +148,14 @@ export function resolveErrors<
       throw new Error("invalid application error mapping");
     members[name] = { code, message: entry.title };
   }
+  const namesByCode = new Map(
+    Object.entries(members).map(([name, { code }]) => [
+      code,
+      name as Extract<keyof Catalog, string> | BuiltinErrorName,
+    ]),
+  );
   return {
+    nameByCode: (code) => namesByCode.get(code),
     builtin: members as Readonly<Record<BuiltinErrorName, ErrorMember>>,
     reportable: (name) =>
       Object.hasOwn(members, name) && !handlerReserved.has(name)

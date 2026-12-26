@@ -31,6 +31,7 @@ import type {
   PreHandlerFailure,
   ReviewedPolicy,
   ReviewedPolicyTable,
+  resolveRpcProblem,
   WebDispatcher,
 } from "forge-ahead-rpc";
 import type {
@@ -39,6 +40,7 @@ import type {
   CommonJsExecutionMode,
   CommonJsJsonRpcResponse,
   CommonJsPreHandlerFailure,
+  CommonJsResolveRpcProblem,
   CommonJsReviewedPolicy,
   CommonJsReviewedPolicyTable,
   CommonJsWebDispatcher,
@@ -131,6 +133,11 @@ void broadAuditEmitter;
 // One JSON-RPC error member shape: the peer fake scripts what the client reports,
 // and catalog entries narrow it to JSON-only data.
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const sameProblemResolver: Same<
+  typeof resolveRpcProblem,
+  CommonJsResolveRpcProblem
+> = true;
+void sameProblemResolver;
 type PeerError = Parameters<ReturnType<typeof createRpcPeerFake>["error"]>[1];
 type CatalogError = NonNullable<
   OpenRpcDocument["methods"][number]["errors"]
@@ -202,6 +209,7 @@ test("Node 22-targeted package resolves ESM and CommonJS entries", async () => {
       "createTestProfileSelection",
       "createWebDispatcher",
       "publishedDocument",
+      "resolveRpcProblem",
       "rpcErrorCatalog",
     ],
     "forge-ahead-rpc/webtrigger": ["createWebtrigger"],

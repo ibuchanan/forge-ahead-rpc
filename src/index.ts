@@ -18,7 +18,7 @@ export type {
 export { checkDiscovery } from "./internal/discovery-check";
 export type { Response as JsonRpcResponse } from "./internal/dispatch";
 export { createDispatcher, createExecutor } from "./internal/dispatcher";
-export { rpcErrorCatalog } from "./internal/errors";
+export { resolveRpcProblem, rpcErrorCatalog } from "./internal/errors";
 export type {
   ExecutionFailure,
   Options as DispatcherOptions,
