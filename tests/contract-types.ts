@@ -1,4 +1,4 @@
-import { ok } from "@forge-ahead/errors";
+import { err, ok } from "@forge-ahead/errors";
 import type {
   Caller,
   HandlerMap,
@@ -21,6 +21,13 @@ const handlers = {
   "greeting.ping": async () => ok(true),
 } satisfies HandlerMap<object, string>;
 void handlers;
+
+// @ts-expect-error a handler cannot opt in to an unsupported failure shape
+const unsupportedFailure: HandlerMap<object, { reason: string }> = {
+  "greeting.hello": async () => err({ reason: "not a catalog failure" }),
+  "greeting.ping": async () => ok(true),
+};
+void unsupportedFailure;
 
 const invalidAdvice = (_failure: {
   method: "greeting.hello";

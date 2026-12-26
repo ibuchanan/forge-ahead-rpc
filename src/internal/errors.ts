@@ -98,18 +98,6 @@ export type ResolvedErrors<ApplicationName extends string = string> = {
   nameByCode(code: number): ApplicationName | BuiltinErrorName | undefined;
 };
 
-/** Narrow a handler-reported name without resolving wire error members. */
-export function reportableErrorName<ApplicationName extends string>(
-  name: string,
-  definitions?: Record<string, CatalogProblemDefinition>,
-): ReportableErrorName<ApplicationName> | undefined {
-  return (Object.hasOwn(builtinDefinitions, name) ||
-    Object.hasOwn(definitions ?? {}, name)) &&
-    !handlerReserved.has(name)
-    ? (name as ApplicationName | HandlerBuiltinErrorName)
-    : undefined;
-}
-
 /** Convert a named internal failure to its public JSON-RPC error member. */
 export function errorMember(
   errors: ResolvedErrors,

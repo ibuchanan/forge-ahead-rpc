@@ -6,10 +6,11 @@ import {
   remediationDescriptions,
 } from "./generated/remediation";
 import { inputValidators, outputValidators } from "./generated/validators";
-import { handlers } from "./handlers";
+import { errorCatalog, handlers } from "./handlers";
 
 const dispatch = createDispatcher({
   handlers,
+  errorCatalog,
   inputValidators,
   outputValidators,
 });
@@ -17,6 +18,7 @@ const dispatch = createDispatcher({
 test("plain dispatch can advise callers when input is rejected", async () => {
   const dispatchWithRemediation = createDispatcher({
     handlers,
+    errorCatalog,
     inputValidators,
     outputValidators,
     remediationActions,
@@ -52,6 +54,24 @@ test("plain dispatch can advise callers when input is rejected", async () => {
         },
       },
     },
+  });
+});
+
+test("the greeting handler reports a catalog problem for a blank name", async () => {
+  expect(
+    await dispatch(
+      {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "greeting.hello",
+        params: { name: " " },
+      },
+      { prefix: "Hello" },
+    ),
+  ).toEqual({
+    jsonrpc: "2.0",
+    id: 4,
+    error: { code: -32042, message: "Greeting name required" },
   });
 });
 

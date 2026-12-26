@@ -83,11 +83,12 @@ export function admissionPipeline<
   adapt: (routable: (method: string) => boolean) => Adapter<Context> & Routing,
 ) {
   type Failure = ExecutionFailure<Extract<keyof Catalog, string>>;
-  const errors = resolveErrors(options.errorCatalog);
+  const errors = resolveErrors<Catalog>(options.errorCatalog);
   const remediation = createRemediation(options);
   const { execute, routable } = executor<Context, Catalog>(
     options,
     remediation,
+    errors,
   );
   const adapter = adapt(routable);
 

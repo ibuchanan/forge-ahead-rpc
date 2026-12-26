@@ -65,8 +65,16 @@ Unmapped failures never expose handler details. Handler exceptions and invalid
 successful output become `internal-error`; rejected input becomes
 `invalid-params`.
 
-A handler fails with `err(name)` or `err({ name, data })`. The second form adds
-explicit public JSON `data` to the JSON-RPC error (and to `invoke` failures).
+A handler fails with `err(name)`, `err({ name, data })`, or
+`err(definition.create(detail))` using a `@forge-ahead/errors` problem catalog
+built from the same definitions passed as `errorCatalog`. A created problem is
+matched by its registered `code`, not its `type`; unknown codes and codes reserved
+for the dispatcher become `command-failed`. None of the problem's members,
+including `detail`, `instance`, and extensions, is published. Only the named
+object form adds explicit public JSON `data` to the JSON-RPC error (and to
+`invoke` failures). The generated `HandlerMap<Context, Failure>` constrains
+`Failure` to these supported forms.
+
 `data.remediation` is reserved on every Command. A hint must be a plain object
 with exactly `action` and `message`: the action must be declared for that
 Command, and the message must be 1–500 UTF-16 code units with no control

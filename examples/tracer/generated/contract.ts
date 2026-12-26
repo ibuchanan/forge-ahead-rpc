@@ -1,11 +1,11 @@
 // Generated from openrpc.json; do not edit.
-import type { Result } from "@forge-ahead/errors";
+import type { DomainProblemDetails, Result } from "@forge-ahead/errors";
 
 export interface Commands {
   "greeting.hello": { params: { "name": string }; result: { "message": string } };
   "greeting.ping": { params: Record<string, never>; result: boolean };
 }
-export type HandlerMap<Context, Failure> = {
+export type HandlerMap<Context, Failure extends string | { name: string; data?: unknown } | DomainProblemDetails> = {
   [M in keyof Commands]: (params: Commands[M]["params"], context: Context) => Promise<Result<Commands[M]["result"], Failure>>;
 };
 export type Caller = <M extends keyof Commands>(method: M, params: Commands[M]["params"]) => Promise<Commands[M]["result"]>;

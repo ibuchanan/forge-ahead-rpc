@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { err, ok } from "@forge-ahead/errors";
+import { createProblemCatalog, err, ok } from "@forge-ahead/errors";
 import { createExecutor } from "../src/index";
 
 const options = {
@@ -22,6 +22,29 @@ const options = {
     "account.rename": (value: unknown) => typeof value === "string",
   },
 };
+
+test("executor reports a created catalog problem by its registered code", async () => {
+  const errorCatalog = {
+    "account-missing": { title: "Account missing", code: -32042 },
+  };
+  const definition = createProblemCatalog("urn:accounts", errorCatalog).get(
+    "account-missing",
+  );
+  if (!definition) throw new Error("Missing test problem definition");
+  const problem = definition.create("Private account details", {
+    instance: "/private/account",
+  });
+  const execute = createExecutor({
+    ...options,
+    errorCatalog,
+    handlers: {
+      "account.rename": async () => err(problem),
+    },
+  });
+  expect(
+    await execute("account.rename", { name: "Ada" }, { prefix: "Hello " }),
+  ).toEqual(err({ name: "account-missing" }));
+});
 
 test("executor returns semantic outcomes with trusted context separate from input", async () => {
   const execute = createExecutor(options);

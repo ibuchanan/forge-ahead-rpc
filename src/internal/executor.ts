@@ -1,14 +1,15 @@
 import {
   type CatalogProblemDefinition,
   err,
+  isProblemDetailsWithCode,
   ok,
   type Result,
 } from "@forge-ahead/errors";
-import {
-  type BuiltinErrorName,
-  type ErrorFailure,
-  type ReportableErrorName,
-  reportableErrorName,
+import type {
+  BuiltinErrorName,
+  ErrorFailure,
+  ReportableErrorName,
+  ResolvedErrors,
 } from "./errors";
 import type { createRemediation, RemediationOptions } from "./remediation";
 import { isJsonValue, isPlainObject } from "./shapes";
@@ -35,18 +36,22 @@ export type Options<Context> = RemediationOptions & {
   critical?: (method: string) => boolean;
 };
 
-/** Accept only a catalog name, optionally with plain JSON data; never copy anything else. */
+/** Normalize a coded problem or named failure without copying private members. */
 function handlerFailure<ApplicationName extends string>(
   error: unknown,
-  definitions: Record<string, CatalogProblemDefinition> | undefined,
+  errors: ResolvedErrors<ApplicationName>,
   sanitizeData: (data: unknown) => unknown,
 ): ErrorFailure<ReportableErrorName<ApplicationName>> {
+  if (isProblemDetailsWithCode(error)) {
+    const registered = errors.nameByCode(error.code);
+    const name =
+      registered === undefined ? undefined : errors.reportable(registered);
+    return { name: name ?? "command-failed" };
+  }
   const explicit = isPlainObject(error) ? error : undefined;
   const reported = explicit ? explicit["name"] : error;
   const name =
-    typeof reported === "string"
-      ? reportableErrorName<ApplicationName>(reported, definitions)
-      : undefined;
+    typeof reported === "string" ? errors.reportable(reported) : undefined;
   if (!name) return { name: "command-failed" };
   if (!explicit || !Object.hasOwn(explicit, "data")) return { name };
   const data = sanitizeData(explicit["data"]);
@@ -85,6 +90,7 @@ export function executor<
 >(
   options: Options<Context> & { errorCatalog?: Catalog },
   remediation: ReturnType<typeof createRemediation>,
+  errors: ResolvedErrors<Extract<keyof Catalog, string>>,
 ) {
   type ApplicationName = Extract<keyof Catalog, string>;
   const commands = routableCommands(options);
@@ -102,10 +108,8 @@ export function executor<
     const result = await handler(params as never, context);
     if (result.isErr())
       return err(
-        handlerFailure<ApplicationName>(
-          result.error,
-          options.errorCatalog,
-          (data) => remediation.handlerData(method, data),
+        handlerFailure<ApplicationName>(result.error, errors, (data) =>
+          remediation.handlerData(method, data),
         ),
       );
     return output(result.value)

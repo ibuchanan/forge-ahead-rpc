@@ -110,12 +110,12 @@ function emitContract(
   const heading = `// Generated from ${source}; do not edit.\n`;
   const contract = [
     heading.slice(0, -1),
-    'import type { Result } from "@forge-ahead/errors";',
+    'import type { DomainProblemDetails, Result } from "@forge-ahead/errors";',
     "",
     "export interface Commands {",
     ...entries.map((entry) => `  ${entry}`),
     "}",
-    "export type HandlerMap<Context, Failure> = {",
+    "export type HandlerMap<Context, Failure extends string | { name: string; data?: unknown } | DomainProblemDetails> = {",
     '  [M in keyof Commands]: (params: Commands[M]["params"], context: Context) => Promise<Result<Commands[M]["result"], Failure>>;',
     "};",
     'export type Caller = <M extends keyof Commands>(method: M, params: Commands[M]["params"]) => Promise<Commands[M]["result"]>;',

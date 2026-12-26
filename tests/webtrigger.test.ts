@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { err, ok } from "@forge-ahead/errors";
-import { createWebtrigger } from "../src/webtrigger";
+import { createProblemCatalog, err, ok } from "@forge-ahead/errors";
 import { createJiraAdminAuthenticator } from "../examples/tracer/jira-admin-authenticator";
+import { createDispatcher, createWebDispatcher } from "../src/index";
+import { createWebtrigger } from "../src/webtrigger";
 
 const body = (method = "write.one", params: unknown = {}) =>
   JSON.stringify({ jsonrpc: "2.0", id: 7, method, params });
@@ -63,6 +64,44 @@ const fixture = () => {
 };
 type Options = ReturnType<typeof fixture>["options"];
 const forgeContext = { installation: { id: "trusted" } };
+
+test.each([
+  [-32042, -32042, "Account missing"],
+  [-32043, -32000, "Command failed"],
+  [-32700, -32000, "Command failed"],
+] as const)(
+  "catalog problem %i stays private across dispatch, invoke, and HTTP",
+  async (code, publicCode, message) => {
+    const { options } = fixture();
+    const errorCatalog = {
+      "account-missing": { code: -32042, title: "Account missing" },
+    };
+    const definition = createProblemCatalog("urn:accounts", {
+      problem: { code, title: "Private title" },
+    }).get("problem");
+    if (!definition) throw new Error("Missing test problem definition");
+    const problem = definition.create("Private failure", {
+      instance: "/private",
+    });
+    const setup = {
+      ...options,
+      handlers: {
+        "write.one": async () => err({ ...problem, data: { private: true } }),
+      },
+      errorCatalog,
+    };
+    const frame = JSON.parse(body());
+    const error = { code: publicCode, message };
+    const expected = { jsonrpc: "2.0" as const, id: 7, error };
+    const context = { principal: { accountId: "verified" } };
+    expect(await createDispatcher(setup)(frame, context)).toEqual(expected);
+    expect(
+      await createWebDispatcher(setup).invoke("write.one", {}, context),
+    ).toEqual(err(error));
+    const response = await createWebtrigger(setup)(request(), forgeContext);
+    expect(JSON.parse(response.body)).toEqual(expected);
+  },
+);
 
 test("webtrigger remedies rejected inputs only after transport and authentication", async () => {
   const { calls, options } = fixture();
