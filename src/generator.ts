@@ -3,6 +3,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { type Catalog, parseCatalog } from "./catalog";
 import { generateExternalSchema } from "./external-schema";
 import { emitSchemaType } from "./generator-schema";
+import { checkTypeName } from "./schema-profile";
 import { fail } from "./shapes";
 import { buildValidatorModule } from "./validator-module";
 
@@ -10,23 +11,6 @@ type ValidatorOptions = { components?: readonly string[] };
 type FileValidatorOptions = ValidatorOptions & {
   schemas?: Readonly<Record<string, { path: string; out: string }>>;
 };
-
-// Contract exports, imports, and utility types referenced by emitted aliases.
-const reservedComponentNames = new Set([
-  "Commands",
-  "Notifications",
-  "HandlerMap",
-  "Caller",
-  "RemediationAction",
-  "Result",
-  "remediationActions",
-  "Array",
-  "Promise",
-  "Record",
-]);
-// A catalog key may also be a JavaScript keyword or a TypeScript built-in type.
-const invalidTypeName =
-  /^(?:any|await|bigint|boolean|break|case|catch|class|const|continue|debugger|default|delete|do|else|enum|export|extends|false|finally|for|function|if|implements|import|in|instanceof|interface|let|never|new|null|number|object|package|private|protected|public|return|string|super|switch|symbol|this|throw|true|try|typeof|undefined|unknown|var|void|while|with|yield)$/;
 
 /** Generate reviewable artifacts from the bounded OpenRPC 1.3.2 / JSON Schema draft-07 profile. */
 export function generateContract(
@@ -48,10 +32,7 @@ function emitContract(
     const schema = componentSchemas.get(name);
     if (!schema) fail(where, `unknown component ${name}`);
     if (selected.has(name)) fail(where, `duplicate component ${name}`);
-    if (reservedComponentNames.has(name))
-      fail(where, `reserved component name ${name}`);
-    if (invalidTypeName.test(name))
-      fail(where, `invalid component type name ${name}`);
+    checkTypeName(name, where, "component");
     selected.add(name);
     return { name, schema, validator: `validate${name}` };
   });
@@ -218,10 +199,7 @@ function addExternalFiles(
   const paths = new Set(files.map(([path]) => resolve(path)));
   for (const [name, entry] of Object.entries(schemas ?? {})) {
     const where = "validators.schemas";
-    if (!/^[A-Za-z_$][\w$]*$/.test(name) || invalidTypeName.test(name))
-      fail(where, `invalid external schema name ${name}`);
-    if (reservedComponentNames.has(name) || name === "Notifications")
-      fail(where, `reserved external schema name ${name}`);
+    checkTypeName(name, where, "external schema");
     if (componentSchemas.has(name))
       fail(where, `external schema name collides with component ${name}`);
     const { code, declarations } = generateExternalSchema(

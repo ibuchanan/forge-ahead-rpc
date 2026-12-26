@@ -63,10 +63,12 @@ module path has no extension and, like the input path, is relative to the
 working directory unless absolute. Names must be usable as TypeScript type
 aliases and cannot collide with catalog components or generated names.
 
-External schemas are checked by strict Ajv using draft-07, not the bounded
-OpenRPC profile. They keep their own `$id` and `definitions`; `$ref` may only
-point within the same document. The generator rejects keywords it cannot
-translate into a type. Constraints such as `minLength` are enforced by the
+External schemas share structural and reference checks with the catalog, but
+retain their strict draft-07 Ajv policy. Catalog-only restrictions such as
+`maxItems`, `maxLength` on patterns, and closed objects do not apply. External
+schemas keep their own `$id` and `definitions`; `$ref` may only point within
+the same document. The generator rejects keywords it cannot translate into
+a type. Constraints such as `minLength` are enforced by the
 validator, not encoded in the TypeScript type. The standalone ESM validator
 does not coerce data, insert defaults, or strip extra properties. External
 schemas do not appear in `rpc.discover`.

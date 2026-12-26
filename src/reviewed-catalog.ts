@@ -4,8 +4,9 @@ import {
   parseCatalog,
   type ReviewedPolicy,
 } from "./catalog";
-import { mapSchema, type OpenRpcDocument, type OpenRpcSchema } from "./openrpc";
+import type { OpenRpcDocument } from "./openrpc";
 import type { RemediationOptions } from "./remediation";
+import { publishedSchemas } from "./schema-profile";
 import { canonical, copyDefined } from "./shapes";
 
 type GeneratedReview = Pick<
@@ -121,27 +122,9 @@ function webDocument(
   document: OpenRpcDocument,
   names: { has(name: string): boolean },
 ): OpenRpcDocument {
-  const schemas = document.components?.schemas ?? {};
-  /** Referenced components in first-reference order, each copied once. */
-  const components = new Map<string, OpenRpcSchema>();
-  const copySchema = (schema: OpenRpcSchema): OpenRpcSchema => {
-    if (schema["$ref"] === undefined) {
-      // Schema examples stay in the catalog; method examples carry published worked values.
-      const { examples: _examples, ...copy } = mapSchema(schema, (child) =>
-        copySchema(child as OpenRpcSchema),
-      );
-      return copy;
-    }
-    const ref = schema["$ref"];
-    const key = ref.slice("#/components/schemas/".length);
-    if (!components.has(key)) {
-      // Reserve the slot first so a self-referencing component terminates.
-      components.set(key, {});
-      const component = schemas[key] as OpenRpcSchema;
-      components.set(key, copySchema(component));
-    }
-    return { $ref: ref };
-  };
+  const { components, copySchema } = publishedSchemas(
+    document.components?.schemas ?? {},
+  );
   const methods = document.methods
     .filter((method) => names.has(method.name))
     .map((method) => ({

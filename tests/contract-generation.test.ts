@@ -11,11 +11,8 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { generateContract, generateContractFiles } from "../src/generator";
 import { publishedDocument } from "../src/index";
-import {
-  keywordRule,
-  type OpenRpcDocument,
-  type OpenRpcSchema,
-} from "../src/openrpc";
+import type { OpenRpcDocument, OpenRpcSchema } from "../src/openrpc";
+import { keywordRule } from "../src/schema-profile";
 
 const doc = {
   openrpc: "1.3.2",

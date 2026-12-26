@@ -1,10 +1,11 @@
+import type { OpenRpcDocument, OpenRpcMethod, OpenRpcSchema } from "./openrpc";
 import {
   annotationLimits,
-  type OpenRpcDocument,
-  type OpenRpcMethod,
-  type OpenRpcSchema,
-} from "./openrpc";
-import { validateSchema } from "./generator-schema";
+  catalogSchemas,
+  componentPointer,
+  isIdentifier,
+  isMethodName,
+} from "./schema-profile";
 import {
   boundedString,
   copyDefined,
@@ -137,13 +138,10 @@ export type Catalog = {
   notifications: readonly { name: string; payload: OpenRpcSchema }[];
 };
 
-const methodName = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/;
 const methodAnnotationLimits = {
   summary: annotationLimits.title,
   description: annotationLimits.description,
 };
-
-const identifier = /^[A-Za-z_$][\w$]*$/;
 
 type SourceParam = {
   name: string;
@@ -163,8 +161,7 @@ function parseParam(
   const param = object(value, `${where}.params`);
   const key = param["name"];
   if (
-    typeof key !== "string" ||
-    !identifier.test(key) ||
+    !isIdentifier(key) ||
     ["__proto__", "constructor", "prototype"].includes(key) ||
     Object.hasOwn(properties, key)
   )
@@ -196,7 +193,7 @@ function parseParam(
 function methodSchemas(
   method: Record<string, unknown>,
   where: string,
-  refs: Map<string, Record<string, unknown>>,
+  validateSchema: ReturnType<typeof catalogSchemas>,
 ): {
   input: OpenRpcSchema;
   output: OpenRpcSchema;
@@ -214,7 +211,6 @@ function methodSchemas(
   const input = validateSchema(
     { type: "object", properties, required, additionalProperties: false },
     `${where}.params`,
-    refs,
   );
   const parsedParams: OpenRpcMethod["params"] = sourceParams.map((param) => ({
     ...param,
@@ -223,11 +219,7 @@ function methodSchemas(
   const result = object(method["result"], `${where}.result`);
   if (typeof result["name"] !== "string")
     fail(`${where}.result.name`, "expected string");
-  const output = validateSchema(
-    result["schema"],
-    `${where}.result.schema`,
-    refs,
-  );
+  const output = validateSchema(result["schema"], `${where}.result.schema`);
   return {
     input,
     output,
@@ -248,23 +240,20 @@ function schemaReferences(doc: Record<string, unknown>) {
     components["schemas"] === undefined
       ? {}
       : object(components["schemas"], "components.schemas");
-  const refs = new Map<string, Record<string, unknown>>();
   for (const [key, value] of Object.entries(schemas)) {
-    if (!identifier.test(key))
-      fail(`components.schemas.${key}`, "invalid schema name");
-    refs.set(
-      `#/components/schemas/${key}`,
-      object(value, `components.schemas.${key}`),
-    );
+    const where = `components.schemas.${key}`;
+    if (!isIdentifier(key)) fail(where, "invalid schema name");
+    object(value, where);
   }
+  const validateSchema = catalogSchemas(schemas);
   const normalized = new Map(
     Object.entries(schemas).map(([key, schema]) => [
       key,
-      validateSchema(schema, `#/components/schemas/${key}`, refs),
+      validateSchema(schema, componentPointer(key)),
     ]),
   );
   return {
-    refs,
+    validateSchema,
     schemas: structuredClone(schemas) as Record<string, OpenRpcSchema>,
     normalized,
   };
@@ -272,7 +261,7 @@ function schemaReferences(doc: Record<string, unknown>) {
 
 function parseNotifications(
   doc: Record<string, unknown>,
-  refs: Map<string, Record<string, unknown>>,
+  validateSchema: ReturnType<typeof catalogSchemas>,
   methods: ReadonlySet<string>,
 ): Catalog["notifications"] {
   const field = "x-notifications";
@@ -281,7 +270,7 @@ function parseNotifications(
   return list(doc[field], field).map((value, index) => {
     const entry = object(value, `${field}[${index}]`);
     const name = entry["name"];
-    if (typeof name !== "string" || !methodName.test(name))
+    if (!isMethodName(name))
       fail(
         `${field}[${index}].name`,
         `invalid notification name ${String(name)}`,
@@ -299,7 +288,7 @@ function parseNotifications(
         fail(`${where}.${key}`, "unknown member");
       }
     }
-    const payload = validateSchema(entry["payload"], `${where}.payload`, refs);
+    const payload = validateSchema(entry["payload"], `${where}.payload`);
     if (!isObjectPayload(payload))
       fail(`${where}.payload`, "expected object schema");
     return { name, payload };
@@ -319,7 +308,7 @@ function isObjectPayload(schema: OpenRpcSchema): boolean {
 function parseMethod(
   value: unknown,
   index: number,
-  refs: Map<string, Record<string, unknown>>,
+  validateSchema: ReturnType<typeof catalogSchemas>,
   names: Set<string>,
   reviewed: Map<string, ReviewedPolicy>,
 ): Catalog["methods"][number] {
@@ -327,7 +316,7 @@ function parseMethod(
   const method = object(value, where);
   validateErrorMetadata(method);
   const name = method["name"];
-  if (typeof name !== "string" || !methodName.test(name) || names.has(name))
+  if (!isMethodName(name) || names.has(name))
     fail(where, `invalid or duplicate method name ${String(name)}`);
   if (name === "rpc.discover") fail(where, "reserved method name rpc.discover");
   names.add(name);
@@ -337,7 +326,7 @@ function parseMethod(
       boundedString(name, field, method[field], limit);
   const review = parseReviewMetadata(method);
   if (review.kind === "web") reviewed.set(name, review.policy);
-  const parsed = methodSchemas(method, where, refs);
+  const parsed = methodSchemas(method, where, validateSchema);
   return {
     name,
     method: typedMethod(name, method, parsed),
@@ -384,11 +373,15 @@ export function parseCatalog(document: unknown): Catalog {
     fail("info.version", "expected string");
   const sourceMethods = list(doc["methods"], "methods");
   if (!sourceMethods.length) fail("methods", "expected nonempty array");
-  const { refs, schemas, normalized: componentSchemas } = schemaReferences(doc);
+  const {
+    validateSchema,
+    schemas,
+    normalized: componentSchemas,
+  } = schemaReferences(doc);
   const reviewed = new Map<string, ReviewedPolicy>();
   const names = new Set<string>();
   const methods = sourceMethods.map((value, index) =>
-    parseMethod(value, index, refs, names, reviewed),
+    parseMethod(value, index, validateSchema, names, reviewed),
   );
   const parsedDocument: OpenRpcDocument = {
     openrpc: "1.3.2",
@@ -396,7 +389,7 @@ export function parseCatalog(document: unknown): Catalog {
     methods: methods.map(({ method }) => method),
     ...(Object.keys(schemas).length ? { components: { schemas } } : {}),
   };
-  const notifications = parseNotifications(doc, refs, names);
+  const notifications = parseNotifications(doc, validateSchema, names);
   return {
     document: parsedDocument,
     methods,

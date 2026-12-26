@@ -67,7 +67,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "node scripts/ensure-errors-declarations.mjs && tsdown",
+    "build": "node scripts/ensure-errors-declarations.mjs && tsdown && tsdown --config tsdown.generator.config.json",
     "build:development": "tsdown --config tsdown.development.config.json --no-dts",
     "test:profiles": "bun test tests/development-profile.test.ts",
     "changelog": "git cliff --config cliff.toml --unreleased -o CHANGELOG.md",

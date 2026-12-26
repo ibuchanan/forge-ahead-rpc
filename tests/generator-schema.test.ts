@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
-import { emitSchemaType, validateSchema } from "../src/generator-schema";
+import { emitSchemaType } from "../src/generator-schema";
+import { catalogSchemas } from "../src/schema-profile";
+
+const validateSchema = catalogSchemas({});
 
 test("validation resolves references and normalizes nested schemas independently of emission", () => {
-  const schema = validateSchema(
+  const schema = catalogSchemas({ Label: { const: "ready" } })(
     {
       type: "object",
       properties: { label: { $ref: "#/components/schemas/Label" } },
@@ -10,7 +13,6 @@ test("validation resolves references and normalizes nested schemas independently
       additionalProperties: false,
     },
     "result",
-    new Map([["#/components/schemas/Label", { const: "ready" }]]),
   );
   expect(schema).toEqual({
     type: "object",
@@ -37,14 +39,10 @@ test("TypeScript emission accepts a normalized schema independently of validatio
 
 test("validation rejects invalid schemas before TypeScript emission", () => {
   expect(() =>
-    validateSchema({ type: "string", minLength: -1 }, "result", new Map()),
+    validateSchema({ type: "string", minLength: -1 }, "result"),
   ).toThrow("result: minLength must be nonnegative integer");
   expect(() =>
-    validateSchema(
-      { type: "string", minLength: 3, maxLength: 2 },
-      "result",
-      new Map(),
-    ),
+    validateSchema({ type: "string", minLength: 3, maxLength: 2 }, "result"),
   ).toThrow("result: minLength exceeds maxLength");
 });
 
@@ -53,7 +51,7 @@ test("a property named __proto__ is kept as an ordinary property", () => {
   const input = JSON.parse(
     '{"type":"object","properties":{"__proto__":{"type":"string"}},"required":["__proto__"],"additionalProperties":false}',
   );
-  const schema = validateSchema(input, "result", new Map());
+  const schema = validateSchema(input, "result");
   expect(Object.keys(schema.properties ?? {})).toEqual(["__proto__"]);
   expect(emitSchemaType(schema)).toBe('{ "__proto__": string }');
 });
@@ -74,10 +72,6 @@ test("each type-scoped keyword on another type is rejected with its group's mess
   ];
   for (const [keyword, value, message] of misplaced)
     expect(() =>
-      validateSchema(
-        { type: "boolean", [keyword]: value },
-        "result",
-        new Map(),
-      ),
+      validateSchema({ type: "boolean", [keyword]: value }, "result"),
     ).toThrow(`result: ${message}`);
 });

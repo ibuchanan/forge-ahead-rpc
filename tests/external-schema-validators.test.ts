@@ -70,6 +70,22 @@ test("external schemas reject other dialects, outside references, and unrepresen
   }
 });
 
+test("external references report malformed pointer syntax at the referring schema", async () => {
+  await withSchema(
+    (options) => {
+      expect(() => generateContractFiles(options)).toThrow(
+        "schema.json.properties.labels.items: invalid JSON Pointer #/definitions/%ZZ",
+      );
+    },
+    {
+      ...schema,
+      properties: {
+        labels: { type: "array", items: { $ref: "#/definitions/%ZZ" } },
+      },
+    },
+  );
+});
+
 test("external standalone output rejects unsupported Ajv runtime helpers by name", async () => {
   await withSchema(
     (options) => {

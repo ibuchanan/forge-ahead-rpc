@@ -2,15 +2,11 @@
   "entry": {
     "index": "./src/index.ts",
     "webtrigger": "./src/webtrigger.ts",
-    "generator": "./src/generator.ts",
     "client": "./src/client-entry.ts",
     "testing": "./src/testing.ts"
   },
   "format": ["esm", "cjs"],
   "sourcemap": true,
   "target": "node22",
-  "deps": {
-    "onlyBundle": ["ajv", "fast-deep-equal", "json-schema-traverse", "fast-uri"]
-  },
   "define": { "__RPC_DEV_PROFILE__": "false" }
 }

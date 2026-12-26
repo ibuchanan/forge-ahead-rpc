@@ -1,11 +1,8 @@
 import { expect, test } from "bun:test";
 import * as fc from "fast-check";
-import {
-  keywordRule,
-  type OpenRpcDocument,
-  type OpenRpcSchema,
-} from "../src/openrpc";
+import type { OpenRpcDocument, OpenRpcSchema } from "../src/openrpc";
 import { reviewedCatalog } from "../src/reviewed-catalog";
+import { keywordRule } from "../src/schema-profile";
 
 /** Planted in private extensions and schema examples; never published. */
 const secret = "PRIVATE-MARKER";

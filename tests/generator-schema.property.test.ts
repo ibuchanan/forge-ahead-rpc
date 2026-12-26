@@ -2,10 +2,14 @@ import { expect, test } from "bun:test";
 import Ajv from "ajv";
 import * as fc from "fast-check";
 import ts from "typescript";
-import { emitSchemaType, validateSchema } from "../src/generator-schema";
+import { emitSchemaType } from "../src/generator-schema";
 import { generateContract } from "../src/generator";
 import { publishedDocument } from "../src/index";
 import type { OpenRpcSchema } from "../src/openrpc";
+
+import { catalogSchemas } from "../src/schema-profile";
+
+const validateSchema = catalogSchemas({});
 
 type Json = Record<string, unknown>;
 
@@ -202,8 +206,7 @@ function objectOf(normalized: OpenRpcSchema): fc.Arbitrary<unknown> {
     );
 }
 
-const normalize = (value: unknown) =>
-  validateSchema(value, "schema", new Map());
+const normalize = (value: unknown) => validateSchema(value, "schema");
 const ajv = new Ajv({ strict: false });
 
 test("runtime catalog parsing and generation accept the same supported schemas", () => {
