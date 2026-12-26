@@ -303,11 +303,12 @@ test("generation and the runtime reject a malformed catalog with the same messag
 
 test("component schemas named __proto__ remain ordinary published properties", () => {
   const ref = "#/components/schemas/__proto__";
+  const sourceSchema = { type: "string" };
   const catalog = {
     openrpc: "1.3.2",
     info: { title: "Special schema key", version: "1.0.0" },
     components: {
-      schemas: Object.fromEntries([["__proto__", { type: "string" }]]),
+      schemas: Object.fromEntries([["__proto__", sourceSchema]]),
     },
     methods: [
       {
@@ -320,13 +321,23 @@ test("component schemas named __proto__ remain ordinary published properties", (
     ],
   };
   const parsed = parseCatalog(catalog);
-  expect(
-    Object.hasOwn(parsed.document.components?.schemas ?? {}, "__proto__"),
-  ).toBe(true);
+  const parsedSchemas = parsed.document.components?.schemas ?? {};
+  const parsedSchema = Object.getOwnPropertyDescriptor(
+    parsedSchemas,
+    "__proto__",
+  )?.value;
+  expect(Object.hasOwn(parsedSchemas, "__proto__")).toBe(true);
+  expect(parsedSchema).toEqual(sourceSchema);
+  expect(parsedSchema).not.toBe(sourceSchema);
   const published = publishedDocument(catalog);
-  expect(Object.hasOwn(published.components?.schemas ?? {}, "__proto__")).toBe(
-    true,
-  );
+  const publishedSchemas = published.components?.schemas ?? {};
+  const publishedSchema = Object.getOwnPropertyDescriptor(
+    publishedSchemas,
+    "__proto__",
+  )?.value;
+  expect(Object.hasOwn(publishedSchemas, "__proto__")).toBe(true);
+  expect(publishedSchema).toEqual(sourceSchema);
+  expect(publishedSchema).not.toBe(sourceSchema);
   expect(generateContract(catalog, "fixture.json")["contract.ts"]).toContain(
     '"public.one"',
   );

@@ -1,7 +1,6 @@
 import { validateErrorMetadata } from "./error-metadata";
 import {
   annotationLimits,
-  mapSchema,
   type OpenRpcDocument,
   type OpenRpcError,
   type OpenRpcMethod,
@@ -143,7 +142,7 @@ function methodSchemas(
   );
   const parsedParams: OpenRpcMethod["params"] = sourceParams.map((param) => ({
     ...param,
-    schema: typedSchema(param.schema, `${where}.params.${param.name}`, refs),
+    schema: structuredClone(param.schema) as OpenRpcSchema,
   }));
   const result = object(method["result"], `${where}.result`);
   if (typeof result["name"] !== "string")
@@ -159,21 +158,9 @@ function methodSchemas(
     params: parsedParams,
     result: {
       name: result["name"],
-      schema: typedSchema(result["schema"], `${where}.result.schema`, refs),
+      schema: structuredClone(result["schema"]) as OpenRpcSchema,
     },
   };
-}
-
-/** Validate and preserve the source schema shape for discovery projection. */
-function typedSchema(
-  value: unknown,
-  where: string,
-  refs: Map<string, Record<string, unknown>>,
-): OpenRpcSchema {
-  const schema = object(value, where);
-  return mapSchema(schema, (child, path) =>
-    typedSchema(child, `${where}${path}`, refs),
-  );
 }
 
 function schemaReferences(doc: Record<string, unknown>) {
@@ -186,7 +173,6 @@ function schemaReferences(doc: Record<string, unknown>) {
       ? {}
       : object(components["schemas"], "components.schemas");
   const refs = new Map<string, Record<string, unknown>>();
-  const typed: Record<string, OpenRpcSchema> = {};
   for (const [key, value] of Object.entries(schemas)) {
     if (!identifier.test(key))
       fail(`components.schemas.${key}`, "invalid schema name");
@@ -195,16 +181,13 @@ function schemaReferences(doc: Record<string, unknown>) {
       object(value, `components.schemas.${key}`),
     );
   }
-  for (const [key, schema] of Object.entries(schemas)) {
-    const ref = `#/components/schemas/${key}`;
-    validateSchema(schema, ref, refs);
-    Object.defineProperty(typed, key, {
-      value: typedSchema(schema, ref, refs),
-      enumerable: true,
-      configurable: true,
-      writable: true,
-    });
-  }
+  const typed = Object.fromEntries(
+    Object.entries(schemas).map(([key, schema]) => {
+      const ref = `#/components/schemas/${key}`;
+      validateSchema(schema, ref, refs);
+      return [key, structuredClone(schema) as OpenRpcSchema];
+    }),
+  );
   return { refs, schemas: typed };
 }
 
