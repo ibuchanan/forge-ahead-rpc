@@ -343,6 +343,33 @@ test("component schemas named __proto__ remain ordinary published properties", (
   );
 });
 
+test("non-web review metadata validates supplied policy fields without exposing the method", () => {
+  const [method] = document.methods;
+  const catalog = {
+    ...document,
+    methods: [
+      {
+        ...method,
+        "x-forge-ahead": { web: false, execution: "asApp", audit: "critical" },
+      },
+    ],
+  } as typeof document;
+  expect([...parseCatalog(catalog).reviewed]).toEqual([]);
+
+  for (const metadata of [
+    { web: false, execution: "asAdmin", audit: "standard" },
+    { web: false, execution: "asApp", audit: "low" },
+  ]) {
+    const invalid = {
+      ...catalog,
+      methods: [{ ...method, "x-forge-ahead": metadata }],
+    } as typeof document;
+    expect(() => parseCatalog(invalid)).toThrow(
+      "public.one.x-forge-ahead: invalid reviewed metadata",
+    );
+  }
+});
+
 test("generation and runtime reject malformed reviewed policy with the same message", () => {
   const [method] = document.methods;
   for (const metadata of [

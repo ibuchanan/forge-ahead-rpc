@@ -129,6 +129,16 @@ test("the reviewed maximum is the published catalog minus unpublished fields", a
     ],
   };
   expect(publishedDocument(catalog)).toEqual(expected);
+  const publishedMethod = publishedDocument(catalog).methods[0];
+  expect(publishedMethod && Object.keys(publishedMethod)).toEqual([
+    "name",
+    "summary",
+    "errors",
+    "x-retryable-errors",
+    "paramStructure",
+    "params",
+    "result",
+  ]);
   const web = createWebDispatcher({
     ...options,
     selection: () => ({ "issue.read": "asUser", "issue.count": "asApp" }),

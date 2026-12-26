@@ -1,13 +1,19 @@
-import { validateErrorMetadata } from "./error-metadata";
 import {
   annotationLimits,
   type OpenRpcDocument,
-  type OpenRpcError,
   type OpenRpcMethod,
   type OpenRpcSchema,
 } from "./openrpc";
 import { validateSchema } from "./generator-schema";
-import { boundedString, fail, isPlainObject, list, object } from "./shapes";
+import {
+  boundedString,
+  copyDefined,
+  fail,
+  isJsonValue,
+  isPlainObject,
+  list,
+  object,
+} from "./shapes";
 
 export type Mode = "asApp" | "asUser";
 export type AuditLevel = "standard" | "critical";
@@ -15,11 +21,22 @@ export type AuditLevel = "standard" | "critical";
 export type ReviewedPolicy = { execution: Mode; audit: AuditLevel };
 /** Generated web policy indexed by method name. */
 export type Policy = Record<string, ReviewedPolicy>;
-function reviewedPolicy(
-  method: Record<string, unknown>,
-): ReviewedPolicy | undefined {
+type ParsedReview =
+  | { kind: "absent" }
+  | { kind: "not-web" }
+  | { kind: "web"; policy: ReviewedPolicy };
+
+function isMode(value: unknown): value is Mode {
+  return value === "asApp" || value === "asUser";
+}
+
+function isAuditLevel(value: unknown): value is AuditLevel {
+  return value === "standard" || value === "critical";
+}
+
+function parseReviewMetadata(method: Record<string, unknown>): ParsedReview {
   const value = method["x-forge-ahead"];
-  if (value === undefined) return undefined;
+  if (value === undefined) return { kind: "absent" };
   const where = `${String(method["name"])}.x-forge-ahead`;
   if (!isPlainObject(value)) fail(where, "invalid reviewed metadata");
   if (
@@ -30,23 +47,53 @@ function reviewedPolicy(
     fail(where, "invalid reviewed metadata");
 
   const { web, execution, audit } = value;
-  if (web !== undefined && typeof web !== "boolean")
-    fail(where, "invalid reviewed metadata");
   if (
-    execution !== undefined &&
-    execution !== "asApp" &&
-    execution !== "asUser"
+    (web !== undefined && typeof web !== "boolean") ||
+    (execution !== undefined && !isMode(execution)) ||
+    (audit !== undefined && !isAuditLevel(audit))
   )
     fail(where, "invalid reviewed metadata");
-  if (audit !== undefined && audit !== "standard" && audit !== "critical")
+  if (web !== true) return { kind: "not-web" };
+  if (execution === undefined || audit === undefined)
     fail(where, "invalid reviewed metadata");
-  if (web !== true) return undefined;
-  if (
-    (execution !== "asApp" && execution !== "asUser") ||
-    (audit !== "standard" && audit !== "critical")
-  )
-    fail(where, "invalid reviewed metadata");
-  return { execution, audit };
+  return { kind: "web", policy: { execution, audit } };
+}
+
+function validateErrorMetadata(method: Record<string, unknown>): void {
+  if (Object.hasOwn(method, "errors") && !Array.isArray(method["errors"]))
+    fail(`${String(method["name"])}.errors`, "invalid inline error metadata");
+  const codes = new Set<number>();
+  for (const entry of (method["errors"] ?? []) as unknown[]) {
+    const error = isPlainObject(entry)
+      ? entry
+      : fail(
+          `${String(method["name"])}.errors`,
+          "invalid inline error metadata",
+        );
+    if (
+      "$ref" in error ||
+      !Number.isInteger(error["code"]) ||
+      typeof error["message"] !== "string" ||
+      codes.has(error["code"] as number) ||
+      (Object.hasOwn(error, "data") && !isJsonValue(error["data"]))
+    )
+      fail(`${String(method["name"])}.errors`, "invalid inline error metadata");
+    codes.add(error["code"] as number);
+  }
+  if (Object.hasOwn(method, "x-retryable-errors")) {
+    const retry = method["x-retryable-errors"];
+    if (
+      !Array.isArray(retry) ||
+      new Set(retry).size !== retry.length ||
+      Array.from(retry).some(
+        (code) => !Number.isInteger(code) || !codes.has(code),
+      )
+    )
+      fail(
+        `${String(method["name"])}.x-retryable-errors`,
+        "expected unique declared integer error codes",
+      );
+  }
 }
 
 /** An OpenRPC document checked once, plus each web method's normalized schemas. */
@@ -210,8 +257,8 @@ function parseMethod(
   for (const [field, limit] of Object.entries(methodAnnotationLimits))
     if (Object.hasOwn(method, field))
       boundedString(name, field, method[field], limit);
-  const policy = reviewedPolicy(method);
-  if (policy) reviewed.set(name, policy);
+  const review = parseReviewMetadata(method);
+  if (review.kind === "web") reviewed.set(name, review.policy);
   const parsed = methodSchemas(method, where, refs);
   return {
     name,
@@ -229,24 +276,18 @@ function typedMethod(
 ): OpenRpcMethod {
   return {
     name,
-    ...(method["summary"] === undefined
-      ? {}
-      : { summary: method["summary"] as string }),
-    ...(method["description"] === undefined
-      ? {}
-      : { description: method["description"] as string }),
+    ...copyDefined(method as Partial<OpenRpcMethod>, [
+      "summary",
+      "description",
+    ]),
     paramStructure: "by-name",
     params: parsed.params,
     result: parsed.result,
-    ...(method["errors"] === undefined
-      ? {}
-      : { errors: method["errors"] as OpenRpcError[] }),
-    ...(method["x-retryable-errors"] === undefined
-      ? {}
-      : { "x-retryable-errors": method["x-retryable-errors"] as number[] }),
-    ...(method["x-forge-ahead"] === undefined
-      ? {}
-      : { "x-forge-ahead": method["x-forge-ahead"] }),
+    ...copyDefined(method as Partial<OpenRpcMethod>, [
+      "errors",
+      "x-retryable-errors",
+      "x-forge-ahead",
+    ]),
   };
 }
 

@@ -1,3 +1,4 @@
+import { copyDefined } from "./shapes";
 import { mapSchema, type OpenRpcDocument, type OpenRpcSchema } from "./openrpc";
 
 /** Project selected methods and transitively referenced schemas; strip private metadata. */
@@ -30,10 +31,7 @@ export function webDocument(
     .filter((method) => names.has(method.name))
     .map((method) => ({
       name: method.name,
-      ...(method.summary !== undefined ? { summary: method.summary } : {}),
-      ...(method.description !== undefined
-        ? { description: method.description }
-        : {}),
+      ...copyDefined(method, ["summary", "description"]),
       ...(method.errors !== undefined
         ? {
             errors: method.errors.map((error) => ({
@@ -45,9 +43,9 @@ export function webDocument(
             })),
           }
         : {}),
-      ...(method["x-retryable-errors"] !== undefined
-        ? { "x-retryable-errors": [...method["x-retryable-errors"]] }
-        : {}),
+      ...copyDefined(method, ["x-retryable-errors"], {
+        "x-retryable-errors": (errors) => [...(errors ?? [])],
+      }),
       paramStructure: "by-name" as const,
       params: method.params.map((param) => ({
         name: param.name,
