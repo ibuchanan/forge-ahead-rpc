@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
+import { createRpcClient } from "../src/client-entry";
 import {
+  checkDiscovery,
   createWebDispatcher,
   type OpenRpcDocument,
   publishedDocument,
@@ -165,6 +167,13 @@ test("an installation selection publishes what rpc.discover serves for it", asyn
     id: 1,
     result: view,
   });
+  const client = createRpcClient(async (body) => ({
+    status: 200,
+    body: JSON.stringify(await web.dispatch(JSON.parse(body), {})),
+  }));
+  const result = await checkDiscovery(client, catalog, selection);
+  if (result.isErr()) throw result.error;
+  expect(result.value.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
 });
 
 test("published discovery rejects a reviewed method selected at the wrong mode", () => {

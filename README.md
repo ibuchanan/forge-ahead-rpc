@@ -59,12 +59,18 @@ const rpc = createRpcClient(
 );
 ```
 
-Before a deployed suite has side effects, `checkDiscovery` from `forge-ahead-rpc` confirms the endpoint serves the catalog's published view. A mismatch rejects with the added, removed, and changed method names, never response content. The resolved `digest` identifies the expected view in run records.
+Before a deployed suite has side effects, `checkDiscovery` from `forge-ahead-rpc` confirms the endpoint serves the catalog's published view. A mismatch returns a typed error with the added, removed, and changed method names, never response content. The success value's `digest` identifies the expected view in run records.
 
 ```ts
 import { checkDiscovery } from "forge-ahead-rpc";
 
-const { digest } = await checkDiscovery(rpc, catalog);
+const result = await checkDiscovery(rpc, catalog);
+if (result.isErr()) {
+  console.error(result.error.kind, result.error.message);
+  process.exitCode = 1;
+} else {
+  console.log(result.value.digest);
+}
 ```
 
 ### Script an outbound peer

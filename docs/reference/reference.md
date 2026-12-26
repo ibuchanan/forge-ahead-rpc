@@ -297,14 +297,16 @@ The view keeps `summary`, `description`, declared `errors`, `x-retryable-errors`
 
 `checkDiscovery(client, catalog, selection?)` calls `rpc.discover` through a Result-returning client, such as one from `createRpcClient` in `forge-ahead-rpc/client`. It compares the result with `publishedDocument(catalog, selection)`. Pass the installation's `selection` map when the deployment serves a per-installation view; omit it for the reviewed maximum.
 
-- **Match:** resolves `{ digest }`, where `digest` is `sha256:` plus the hex SHA-256 of the expected view serialized with sorted object keys. Key order does not change it; record it with deployed runs.
-- **Mismatch:** rejects with a `DiscoveryMismatch` error: `kind: "discovery-mismatch"`, the same `digest`, and `differences`:
+The return type is `ResultAsync<{ digest: string }, DiscoveryMismatch | RpcClientFailure>`. Await it and use `isOk()` or `isErr()` to narrow the result. Invalid catalog or selection configuration throws before any request is sent.
+
+- **Match:** the success value is `{ digest }`, where `digest` is `sha256:` plus the hex SHA-256 of the expected view serialized with sorted object keys. Key order does not change it; record it with deployed runs.
+- **Mismatch:** the error value is a `DiscoveryMismatch`: `kind: "discovery-mismatch"`, the same `digest`, and `differences`:
   - `added`: method names the endpoint serves that the view lacks.
   - `removed`: expected method names the endpoint does not serve.
   - `changed`: `{ method, parts }` for methods both serve, where `parts` names the differing method members (for example `result` or `params`).
   - `document`: differing top-level members other than `methods` (for example `components` or `info`), plus `methods` when the list is missing, malformed, or has duplicate names.
-- **No echo:** the message and fields carry names only, never response values. Method order is ignored; every other array is compared in order.
-- **Client failures:** HTTP, RPC, invalid-response, and transport failures reject unchanged as `RpcClientFailure`.
+- **No echo:** the mismatch message and differences carry names only, never response values. Method order is ignored; every other array is compared in order.
+- **Client failures:** HTTP, RPC, invalid-response, and transport failures pass through unchanged as `RpcClientFailure` error values.
 
 ## Development test profile
 

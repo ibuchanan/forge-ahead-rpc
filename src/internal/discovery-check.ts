@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { ResultAsync } from "@forge-ahead/errors";
+import { err, ok, type ResultAsync } from "@forge-ahead/errors";
 import type { Mode } from "./catalog";
 import type { RpcClientFailure } from "./client";
 import type { OpenRpcDocument } from "./openrpc";
@@ -29,25 +29,28 @@ export type DiscoveryMismatch = Error & {
 /**
  * Confirm a deployed endpoint's `rpc.discover` result equals the catalog's published view.
  * `selection` is the installation's name-to-mode map; omit it for the reviewed maximum.
- * Resolves with the expected view's digest; rejects with a `DiscoveryMismatch` otherwise.
+ * Returns the expected view's digest, a mismatch, or an unchanged client failure.
+ * Invalid catalog or selection configuration throws before any request is sent.
  */
-export async function checkDiscovery(
+export function checkDiscovery(
   client: { call(method: string): ResultAsync<unknown, RpcClientFailure> },
   catalog: OpenRpcDocument,
   selection?: Record<string, Mode>,
-): Promise<{ digest: string }> {
+): ResultAsync<{ digest: string }, DiscoveryMismatch | RpcClientFailure> {
   const expected = publishedDocument(catalog, selection);
   const digest = `sha256:${createHash("sha256").update(canonical(expected)).digest("hex")}`;
-  const result = await client.call("rpc.discover");
-  if (result.isErr()) throw result.error;
-  const differences = compare(expected, result.value);
-  if (Object.values(differences).some((names) => names.length > 0))
-    throw Object.assign(new Error(describe(differences)), {
-      kind: "discovery-mismatch" as const,
-      digest,
-      differences,
-    });
-  return { digest };
+  return client.call("rpc.discover").andThen((actual) => {
+    const differences = compare(expected, actual);
+    if (Object.values(differences).some((names) => names.length > 0))
+      return err(
+        Object.assign(new Error(describe(differences)), {
+          kind: "discovery-mismatch" as const,
+          digest,
+          differences,
+        }),
+      );
+    return ok({ digest });
+  });
 }
 
 function compare(

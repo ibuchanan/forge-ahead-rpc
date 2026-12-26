@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
-import { ok } from "@forge-ahead/errors";
-import { createRpcClient, webtriggerTransport } from "../src/client-entry";
+import { errAsync, ok, type ResultAsync } from "@forge-ahead/errors";
+import {
+  createRpcClient,
+  type RpcClientFailure,
+  webtriggerTransport,
+} from "../src/client-entry";
 import {
   checkDiscovery,
   type DiscoveryMismatch,
@@ -106,10 +110,17 @@ function deployed(deployedCatalog: OpenRpcDocument) {
   );
 }
 
-test("discovery check rejects a selected method at the wrong reviewed mode", async () => {
-  await expect(
-    checkDiscovery(deployed(catalog), catalog, { "issue.read": "asApp" }),
-  ).rejects.toThrow(/mode/i);
+test("discovery check throws before calling a client for an invalid selection", () => {
+  expect(() =>
+    checkDiscovery(
+      {
+        call: () =>
+          expect.unreachable("invalid selection must not send a request"),
+      },
+      catalog,
+      { "issue.read": "asApp" },
+    ),
+  ).toThrow(/mode/i);
 });
 
 test("a deployment serving the catalog's published view passes with a stable digest", async () => {
@@ -121,30 +132,69 @@ test("a deployment serving the catalog's published view passes with a stable dig
     openrpc: "1.3.2",
   } as OpenRpcDocument;
   const second = await checkDiscovery(deployed(catalog), reordered);
-  expect(first.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
-  expect(second.digest).toBe(first.digest);
+  if (first.isErr()) throw first.error;
+  if (second.isErr()) throw second.error;
+  expect(first.value.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
+  expect(second.value.digest).toBe(first.value.digest);
 });
 
 test("the digest is sha256 over the canonical expected view", async () => {
   // Known-good value for this file's catalog; changes only if the published view or its canonical form does.
-  const { digest } = await checkDiscovery(deployed(catalog), catalog);
-  expect(digest).toBe(
+  const result = await checkDiscovery(deployed(catalog), catalog);
+  if (result.isErr()) throw result.error;
+  expect(result.value.digest).toBe(
     "sha256:3fa864b1be114ccfe6dc793cb5d3bf01cb041b18379a9b0462d75944a99c7edb",
   );
 });
 
-/** Run the check and return the mismatch it rejects with. */
+async function mismatchFrom(
+  check: ResultAsync<{ digest: string }, DiscoveryMismatch | RpcClientFailure>,
+) {
+  const result = await check;
+  if (result.isOk() || result.error.kind !== "discovery-mismatch")
+    return expect.unreachable("deployment should not match the catalog");
+  return result.error;
+}
+
 async function mismatch(deployedCatalog: OpenRpcDocument) {
-  const failure = await checkDiscovery(deployed(deployedCatalog), catalog).then(
-    () => expect.unreachable("deployment should not match the catalog"),
-    (error: unknown) => error as DiscoveryMismatch,
+  const failure = await mismatchFrom(
+    checkDiscovery(deployed(deployedCatalog), catalog),
   );
-  const { digest } = await checkDiscovery(deployed(catalog), catalog);
+  const matched = await checkDiscovery(deployed(catalog), catalog);
+  if (matched.isErr()) throw matched.error;
   expect(failure).toBeInstanceOf(Error);
-  expect(failure.kind).toBe("discovery-mismatch");
-  expect(failure.digest).toBe(digest);
+  expect(failure.digest).toBe(matched.value.digest);
   return failure;
 }
+
+const clientFailures: RpcClientFailure[] = [
+  Object.assign(new Error("HTTP failure"), {
+    kind: "http" as const,
+    status: 503,
+  }),
+  Object.assign(new Error("RPC failure"), {
+    kind: "rpc" as const,
+    code: -32601,
+    error: { code: -32601, message: "Method not found" },
+  }),
+  Object.assign(new Error("Bad reply"), { kind: "invalid-response" as const }),
+  Object.assign(new Error("Transport failure"), {
+    kind: "transport" as const,
+    cause: new Error("Connection closed"),
+  }),
+];
+
+test.each(clientFailures)(
+  "a $kind client failure passes through unchanged",
+  async (failure) => {
+    const result = await checkDiscovery(
+      { call: () => errAsync(failure) },
+      catalog,
+    );
+    if (result.isOk()) return expect.unreachable("client should have failed");
+    expect(result.error).toBe(failure);
+  },
+);
 
 test("a deployment serving an extra method fails, naming it as added", async () => {
   const failure = await mismatch(document([issueRead, issueCount, issueWatch]));
@@ -218,10 +268,7 @@ test("a discovery result without a method list fails without quoting it", async 
       result: { openrpc: "1.3.2", secret: "token" },
     }),
   }));
-  const failure = await checkDiscovery(echoing, catalog).then(
-    () => expect.unreachable("a malformed result should not match"),
-    (error: unknown) => error as DiscoveryMismatch,
-  );
+  const failure = await mismatchFrom(checkDiscovery(echoing, catalog));
   expect(failure.differences).toEqual({
     added: [],
     removed: ["issue.read", "issue.count"],
@@ -247,14 +294,11 @@ test("a deployment that drops or changes a schema annotation fails, naming the p
       },
     },
   } as OpenRpcDocument;
-  const failure = (deployedCatalog: OpenRpcDocument) =>
-    checkDiscovery(deployed(deployedCatalog), annotated).then(
-      () => expect.unreachable("deployment should not match the catalog"),
-      (error: unknown) => (error as DiscoveryMismatch).differences,
-    );
-  await expect(
-    checkDiscovery(deployed(annotated), annotated),
-  ).resolves.toHaveProperty("digest");
+  const failure = async (deployedCatalog: OpenRpcDocument) =>
+    (await mismatchFrom(checkDiscovery(deployed(deployedCatalog), annotated)))
+      .differences;
+  const match = await checkDiscovery(deployed(annotated), annotated);
+  expect(match.isOk()).toBe(true);
   expect(
     await failure({ ...annotated, methods: [issueRead, issueCount] }),
   ).toEqual({
@@ -285,14 +329,11 @@ test("a deployment that drops or changes a param description fails, naming the m
       })),
     }) as Method;
   const described = document([describedRead("Jira issue key"), issueCount]);
-  const failure = (deployedCatalog: OpenRpcDocument) =>
-    checkDiscovery(deployed(deployedCatalog), described).then(
-      () => expect.unreachable("deployment should not match the catalog"),
-      (error: unknown) => (error as DiscoveryMismatch).differences,
-    );
-  await expect(
-    checkDiscovery(deployed(described), described),
-  ).resolves.toHaveProperty("digest");
+  const failure = async (deployedCatalog: OpenRpcDocument) =>
+    (await mismatchFrom(checkDiscovery(deployed(deployedCatalog), described)))
+      .differences;
+  const match = await checkDiscovery(deployed(described), described);
+  expect(match.isOk()).toBe(true);
   const paramsChanged = {
     added: [],
     removed: [],
