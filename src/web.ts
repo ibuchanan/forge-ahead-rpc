@@ -6,12 +6,13 @@ import {
   type Policy,
   type ReviewedPolicy,
 } from "./catalog";
-import { type Response, respond, validateEnvelope } from "./envelope";
-import { type BuiltinErrorName, resolveErrors } from "./errors";
+import { resolveErrors } from "./errors";
+import { createDispatchFrame } from "./frame";
 import { executor, type Options } from "./executor";
 import { webDocument } from "./exposure";
 import type { OpenRpcDocument } from "./openrpc";
 import { commandRunner } from "./runner";
+import { createSelectionAuthorizationGate } from "./web-gate";
 import { canonical, type ErrorMember } from "./shapes";
 
 /** Criticality comes only from the reviewed policy, so the core `critical` callback is not accepted. */
@@ -96,31 +97,14 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     errors,
     (name) => maximum.get(name)?.audit === "critical",
   );
-  const failure = (name: BuiltinErrorName) => err(errors.builtin[name]);
-  /**
-   * Authorize one call and publish its authorization event.
-   * The event is best-effort: an unpublished audit never changes the decision.
-   */
-  const authorized = async (
-    method: string,
-    mode: Mode,
-    context: Context,
-    emit: DispatchAudit["emit"],
-  ): Promise<boolean> => {
-    let decision: "allowed" | "denied" | "unavailable";
-    try {
-      decision =
-        (await options.authorize?.(method, mode, context)) === true &&
-        (mode !== "asUser" || (await options.canActAsUser?.(context)) === true)
-          ? "allowed"
-          : "denied";
-    } catch {
-      // A failing hook denies as unavailable without leaking content.
-      decision = "unavailable";
-    }
-    await emit("authorization", decision, method);
-    return decision === "allowed";
-  };
+  const gate = createSelectionAuthorizationGate({
+    select: selected,
+    authorize: options.authorize,
+    canActAsUser: options.canActAsUser,
+    errors,
+  });
+  const failure = (name: "forbidden" | "invalid-params" | "internal-error") =>
+    err(errors.builtin[name]);
   /** Run one web Command through selection, authorization, validation, and audit. */
   const invokeWith = async (
     method: string,
@@ -128,18 +112,8 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     context: Context,
     emit: DispatchAudit["emit"],
   ): Promise<Result<unknown, ErrorMember>> => {
-    try {
-      const policy = selected(context).get(method);
-      if (!policy) {
-        await emit("authorization", "unknown");
-        return failure("method-not-found");
-      }
-      if (!(await authorized(method, policy.execution, context, emit)))
-        return failure("forbidden");
-    } catch {
-      // A throwing selection callback fails closed without leaking content.
-      return failure("internal-error");
-    }
+    const authorized = await gate.selectAndAuthorize(method, context, emit);
+    if (authorized.isErr()) return authorized;
     return run(method, params, context, emit);
   };
   const invoke = (
@@ -149,31 +123,26 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     audit?: DispatchAudit,
   ): Promise<Result<unknown, ErrorMember>> =>
     invokeWith(method, params, context, auditEmitter(audit));
-  const dispatch = async (
-    request: unknown,
+  const route = async (
+    method: string,
+    params: Record<string, unknown>,
     context: Context,
-    audit?: DispatchAudit,
-  ): Promise<Response> => {
-    const validated = validateEnvelope(request, errors.builtin);
-    if ("response" in validated) return validated.response;
-    const { method, params, id } = validated.request;
-    const emit = auditEmitter(audit);
-    if (method === "rpc.discover") {
-      // Discovery makes no product call as the user, so it is authorized asApp.
-      if (
-        options.authorizeDiscovery === true &&
-        !(await authorized(method, "asApp", context, emit))
-      )
-        return respond(id, failure("forbidden"));
-      if (Object.keys(params).length !== 0)
-        return respond(id, failure("invalid-params"));
-      try {
-        return respond(id, ok(webDocument(document, selected(context))));
-      } catch {
-        return respond(id, failure("internal-error"));
-      }
+    emit: DispatchAudit["emit"],
+  ): Promise<Result<unknown, ErrorMember>> => {
+    if (method !== "rpc.discover")
+      return invokeWith(method, params, context, emit);
+    // Discovery makes no product call as the user, so it is authorized asApp.
+    if (options.authorizeDiscovery === true) {
+      const authorized = await gate.authorize(method, "asApp", context, emit);
+      if (authorized.isErr()) return authorized;
     }
-    return respond(id, await invokeWith(method, params, context, emit));
+    if (Object.keys(params).length !== 0) return failure("invalid-params");
+    try {
+      return ok(webDocument(document, selected(context)));
+    } catch {
+      return failure("internal-error");
+    }
   };
+  const dispatch = createDispatchFrame(errors.builtin, route);
   return { publicDocument, dispatch, invoke };
 }

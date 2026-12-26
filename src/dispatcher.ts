@@ -1,6 +1,7 @@
-import { auditEmitter, type DispatchAudit } from "./audit";
-import { type Response, respond, validateEnvelope } from "./envelope";
+import type { DispatchAudit } from "./audit";
+import type { Response } from "./envelope";
 import { resolveErrors } from "./errors";
+import { createDispatchFrame } from "./frame";
 import { executor, type Options } from "./executor";
 import { commandRunner } from "./runner";
 
@@ -19,11 +20,7 @@ export function createDispatcher<Context>(
     errors,
     (method) => !!options.critical?.(method),
   );
-  return async (request, context, audit) => {
-    // No batches, notifications, positional params, or unknown envelope fields.
-    const validated = validateEnvelope(request, errors.builtin);
-    if ("response" in validated) return validated.response;
-    const { method, params, id } = validated.request;
-    return respond(id, await run(method, params, context, auditEmitter(audit)));
-  };
+  return createDispatchFrame(errors.builtin, (method, params, context, emit) =>
+    run(method, params, context, emit),
+  );
 }
