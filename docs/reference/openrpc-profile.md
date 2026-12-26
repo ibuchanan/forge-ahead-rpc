@@ -13,6 +13,29 @@ The generator and runtime catalog construction enforce OpenRPC `1.3.2` and JSON 
 
 The tracer CLI reads `examples/tracer/openrpc.json` and writes `examples/tracer/generated`. `bun run examples/tracer/generate.ts generate` writes `contract.ts`, `validators.js`, `validators.d.ts`, `web-policy.ts` (the reviewed web maximum), and `remediation.ts` (the declared remediation action names). `bun run examples/tracer/generate.ts check` detects drift, including missing artifacts, without writing. Both delegate to `generateContractFiles({ mode, spec, out })`; call it directly for other catalog paths. `bun run typecheck` checks handler-map and typed-caller mismatches. The in-memory JSON-RPC dispatcher does not provide authentication or transport security.
 
+## Component validators
+
+Select named schemas from `components.schemas` to generate standalone type
+guards alongside the method validators:
+
+```ts
+generateContractFiles({
+  mode: "generate",
+  spec: "openrpc.json",
+  out: "src/generated",
+  validators: { components: ["DocumentId"] },
+});
+```
+
+This adds `DocumentId` to `contract.ts` and `validateDocumentId(value)` to
+`validators.js` and `validators.d.ts`. The type guard uses the same bounded
+profile and local `$ref` rules as method validators. Names must be usable as
+TypeScript type aliases; unknown names, duplicates, and collisions with names
+used by the generator (such as `Commands`) fail generation.
+
+Pass the same `validators` option in `check` mode to detect drift in these
+artifacts. Omitting the option leaves generated artifacts unchanged.
+
 ## Public error metadata
 
 Methods may declare `errors`: an array of inline objects with a finite integer

@@ -129,6 +129,7 @@ export type Catalog = {
     output: OpenRpcSchema;
   }[];
   reviewed: ReadonlyMap<string, ReviewedPolicy>;
+  componentSchemas: ReadonlyMap<string, OpenRpcSchema>;
 };
 
 const methodName = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/;
@@ -251,14 +252,17 @@ function schemaReferences(doc: Record<string, unknown>) {
       object(value, `components.schemas.${key}`),
     );
   }
-  const typed = Object.fromEntries(
-    Object.entries(schemas).map(([key, schema]) => {
-      const ref = `#/components/schemas/${key}`;
-      validateSchema(schema, ref, refs);
-      return [key, structuredClone(schema) as OpenRpcSchema];
-    }),
+  const normalized = new Map(
+    Object.entries(schemas).map(([key, schema]) => [
+      key,
+      validateSchema(schema, `#/components/schemas/${key}`, refs),
+    ]),
   );
-  return { refs, schemas: typed };
+  return {
+    refs,
+    schemas: structuredClone(schemas) as Record<string, OpenRpcSchema>,
+    normalized,
+  };
 }
 
 /** Check one method's name and annotations before parsing its profile. */
@@ -329,7 +333,7 @@ export function parseCatalog(document: unknown): Catalog {
     fail("info.version", "expected string");
   const sourceMethods = list(doc["methods"], "methods");
   if (!sourceMethods.length) fail("methods", "expected nonempty array");
-  const { refs, schemas } = schemaReferences(doc);
+  const { refs, schemas, normalized: componentSchemas } = schemaReferences(doc);
   const reviewed = new Map<string, ReviewedPolicy>();
   const names = new Set<string>();
   const methods = sourceMethods.map((value, index) =>
@@ -341,5 +345,5 @@ export function parseCatalog(document: unknown): Catalog {
     methods: methods.map(({ method }) => method),
     ...(Object.keys(schemas).length ? { components: { schemas } } : {}),
   };
-  return { document: parsedDocument, methods, reviewed };
+  return { document: parsedDocument, methods, reviewed, componentSchemas };
 }
