@@ -106,6 +106,12 @@ function deployed(deployedCatalog: OpenRpcDocument) {
   );
 }
 
+test("discovery check rejects a selected method at the wrong reviewed mode", async () => {
+  await expect(
+    checkDiscovery(deployed(catalog), catalog, { "issue.read": "asApp" }),
+  ).rejects.toThrow(/mode/i);
+});
+
 test("a deployment serving the catalog's published view passes with a stable digest", async () => {
   const first = await checkDiscovery(deployed(catalog), catalog);
   const reordered = {

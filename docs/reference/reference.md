@@ -175,7 +175,9 @@ closed on that; authorization and outcome events are best-effort.
 
 ### Published discovery view
 
-`publishedDocument(catalog, selection?)` returns the OpenRPC document that `rpc.discover` publishes, without dispatching a request. `rpc.discover` and `publicDocument` use the same catalog parse and projection, so the views cannot drift. Use it to compare a local catalog with deployed discovery.
+Methods move through four exposure states: **declared** in the catalog, **reviewed** with valid web review metadata, **served** when reviewed and routable (handler plus input and output validators), and **selected** when the installation's trusted selection names a served method at its reviewed execution mode. Authorization is checked for each selected call.
+
+`publishedDocument(catalog, selection?)` returns the OpenRPC document projection without dispatching a request. It publishes the **reviewed maximum** (every reviewed web method), or—when given a selection—the selected subset. A selected reviewed method whose mode differs from its reviewed mode is a configuration error and throws rather than silently disappearing. `createWebDispatcher().publicDocument` publishes the **served maximum** (reviewed methods that are routable); `rpc.discover` publishes the dynamically selected subset of that served maximum. The distinction lets `checkDiscovery` report a reviewed but unroutable method as removed from the deployed endpoint.
 
 - **Reviewed maximum:** omit `selection` to publish every reviewed web method in the catalog.
 - **Per-installation view:** pass the same name-to-`asApp`/`asUser` map that `selection(trustedContext)` returns. Only reviewed methods selected at their reviewed mode are published, exactly as `rpc.discover` does.

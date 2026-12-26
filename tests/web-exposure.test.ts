@@ -530,6 +530,37 @@ test("policy callback failures do not execute or leak exceptions", async () => {
   });
 });
 
+test("wrong-mode selection fails web calls and discovery with an internal error", async () => {
+  const wrongMode = { "public.one": "asApp" as const };
+  const web = createWebDispatcher({ ...options, selection: () => wrongMode });
+
+  expect(await web.invoke("public.one", {}, {})).toMatchObject({
+    error: { code: -32603, message: "Internal error" },
+  });
+  expect(await web.dispatch(request("public.one"), {})).toEqual({
+    jsonrpc: "2.0",
+    id: 1,
+    error: { code: -32603, message: "Internal error" },
+  });
+  expect(await web.dispatch(request("rpc.discover"), {})).toEqual({
+    jsonrpc: "2.0",
+    id: 1,
+    error: { code: -32603, message: "Internal error" },
+  });
+});
+
+test("publishedDocument rejects wrong-mode selections but ignores unknown methods", () => {
+  expect(() => publishedDocument(document, { "public.one": "asApp" })).toThrow(
+    /mode/i,
+  );
+  expect(
+    publishedDocument(document, {
+      invented: "asApp",
+      "private.one": "asApp",
+    }).methods,
+  ).toEqual([]);
+});
+
 test("selection narrows exposure and authorization without affecting internal dispatch", async () => {
   let calls = 0;
   const web = createWebDispatcher({
@@ -545,7 +576,6 @@ test("selection narrows exposure and authorization without affecting internal di
       "public.one": "asUser" as const,
       "private.one": "asApp" as const,
       invented: "asApp" as const,
-      "public.two": "asUser" as const,
     }),
     authorize: () => false,
   });

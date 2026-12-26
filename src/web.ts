@@ -15,7 +15,7 @@ import {
 } from "./errors";
 import { createDispatchFrame, commandRunner } from "./dispatch";
 import { executor, type Options } from "./executor";
-import { webDocument } from "./exposure";
+import { exposureStates, webDocument } from "./exposure";
 import type { OpenRpcDocument } from "./openrpc";
 import { canonical } from "./shapes";
 
@@ -38,19 +38,6 @@ export type WebOptions<Context> = Omit<Options<Context>, "critical"> & {
   authorizeDiscovery?: boolean;
 };
 
-/** Reviewed methods present in the selection with their reviewed execution mode. */
-function selectedMethods(
-  reviewed: ReadonlyMap<string, ReviewedPolicy>,
-  selection: Record<string, Mode>,
-): ReadonlyMap<string, ReviewedPolicy> {
-  return new Map(
-    [...reviewed].filter(
-      ([name, { execution }]) =>
-        Object.hasOwn(selection, name) && selection[name] === execution,
-    ),
-  );
-}
-
 /**
  * The OpenRPC document `rpc.discover` publishes for this catalog.
  * Without `selection`, the reviewed maximum: every reviewed web method.
@@ -61,10 +48,8 @@ export function publishedDocument(
   selection?: Record<string, Mode>,
 ): OpenRpcDocument {
   const { document, reviewed } = parseCatalog(catalog);
-  return webDocument(
-    document,
-    selection ? selectedMethods(reviewed, selection) : reviewed,
-  );
+  const states = exposureStates(reviewed, () => true, selection ?? {});
+  return webDocument(document, selection ? states.selected : states.reviewed);
 }
 
 /** Create views and a web-scoped in-memory dispatcher; caller authenticates before invoking dispatch. */
@@ -74,10 +59,11 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
     throw new Error("reviewed web policy drift; regenerate contract");
   const errors = resolveErrors(options.errorCatalog);
   const { execute, routable } = executor(options);
-  const maximum = new Map([...reviewed].filter(([name]) => routable(name)));
-  const publicDocument = webDocument(document, maximum);
+  const states = exposureStates(reviewed, routable, {});
+  const publicDocument = webDocument(document, states.served);
   const selected = (context: Context) =>
-    selectedMethods(maximum, options.selection?.(context) ?? {});
+    exposureStates(reviewed, routable, options.selection?.(context) ?? {})
+      .selected;
   const authorize = async (
     method: string,
     mode: Mode,
@@ -117,7 +103,7 @@ export function createWebDispatcher<Context>(options: WebOptions<Context>) {
   };
   const run = commandRunner(
     execute,
-    (name) => maximum.get(name)?.audit === "critical",
+    (name) => states.served.get(name)?.audit === "critical",
   );
   /** Run one web Command through selection, authorization, validation, and audit. */
   const invokeWith = async (

@@ -324,7 +324,7 @@ test("retry metadata never repeats a handler or bypasses authorization", async (
   expect(calls).toBe(1);
 });
 
-test("metadata follows existing maximum exposure and per-context execution mode filtering", async () => {
+test("metadata follows maximum exposure and rejects wrong-mode selections", async () => {
   const method = catalog.methods[0];
   if (!method) throw new Error("Missing catalog fixture method");
   const names = [
@@ -379,20 +379,14 @@ test("metadata follows existing maximum exposure and per-context execution mode 
     "unselected",
     "mismatch",
   ]);
+  expect(await web.dispatch({ ...discover, method: "allowed" }, {})).toEqual({
+    jsonrpc: "2.0",
+    id: 1,
+    error: { code: -32603, message: "Internal error" },
+  });
   expect(await web.dispatch(discover, {})).toEqual({
     jsonrpc: "2.0",
     id: 1,
-    result: {
-      ...catalog,
-      methods: [
-        {
-          name: "allowed",
-          paramStructure: "by-name",
-          params: [],
-          result: method.result,
-          errors,
-        },
-      ],
-    },
+    error: { code: -32603, message: "Internal error" },
   });
 });

@@ -153,7 +153,6 @@ test("the reviewed maximum is the published catalog minus unpublished fields", a
 
 test("an installation selection publishes what rpc.discover serves for it", async () => {
   const selection = {
-    "issue.read": "asApp",
     "issue.count": "asApp",
     "internal.only": "asApp",
   } as const;
@@ -166,6 +165,12 @@ test("an installation selection publishes what rpc.discover serves for it", asyn
     id: 1,
     result: view,
   });
+});
+
+test("published discovery rejects a reviewed method selected at the wrong mode", () => {
+  expect(() => publishedDocument(catalog, { "issue.read": "asApp" })).toThrow(
+    /mode/i,
+  );
 });
 
 test("malformed reviewed metadata fails closed instead of publishing", () => {

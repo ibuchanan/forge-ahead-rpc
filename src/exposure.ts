@@ -1,5 +1,31 @@
+import type { Mode, ReviewedPolicy } from "./catalog";
 import { copyDefined } from "./shapes";
 import { mapSchema, type OpenRpcDocument, type OpenRpcSchema } from "./openrpc";
+
+export type ExposureStates = {
+  reviewed: ReadonlyMap<string, ReviewedPolicy>;
+  served: ReadonlyMap<string, ReviewedPolicy>;
+  selected: ReadonlyMap<string, ReviewedPolicy>;
+};
+
+/** Resolve reviewed methods through routability and the installation's reviewed mode. */
+export function exposureStates(
+  reviewed: ReadonlyMap<string, ReviewedPolicy>,
+  routable: (name: string) => boolean,
+  selection: Record<string, Mode>,
+): ExposureStates {
+  const served = new Map<string, ReviewedPolicy>();
+  const selected = new Map<string, ReviewedPolicy>();
+  for (const [name, policy] of reviewed) {
+    if (!routable(name)) continue;
+    served.set(name, policy);
+    if (!Object.hasOwn(selection, name)) continue;
+    if (selection[name] !== policy.execution)
+      throw new Error(`selection mode mismatch for ${name}`);
+    selected.set(name, policy);
+  }
+  return { reviewed, served, selected };
+}
 
 /** Project selected methods and transitively referenced schemas; strip private metadata. */
 export function webDocument(
