@@ -51,15 +51,15 @@ export function createExecutor<
   Result<unknown, ExecutionFailure<Extract<keyof Catalog, string>>>
 > {
   // Validated names come only from `reportable`: built-in names or this catalog's keys.
-  return executor(options, resolveErrors(options.errorCatalog))
-    .execute as ReturnType<typeof createExecutor<Context, Catalog>>;
+  return executor(options, resolveErrors<Catalog>(options.errorCatalog))
+    .execute;
 }
 
 /** Accept only a catalog name, optionally with plain JSON data; never copy anything else. */
-function handlerFailure(
+function handlerFailure<ApplicationName extends string>(
   error: unknown,
-  errors: ResolvedErrors,
-): ExecutionFailure<string> {
+  errors: ResolvedErrors<ApplicationName>,
+): ExecutionFailure<ApplicationName> {
   const explicit = isPlainObject(error) ? error : undefined;
   const reported = explicit ? explicit["name"] : error;
   const name =
@@ -96,9 +96,9 @@ function routableCommands<Context>({
 }
 
 /** Build the routable Command table once; run Commands and answer routability from it. */
-export function executor<Context>(
+export function executor<Context, ApplicationName extends string>(
   options: Options<Context>,
-  errors: ResolvedErrors,
+  errors: ResolvedErrors<ApplicationName>,
 ) {
   const commands = routableCommands(options);
   const routable = (method: string) => commands.has(method);
@@ -106,7 +106,7 @@ export function executor<Context>(
     method: string,
     params: unknown,
     context: Context,
-  ): Promise<Result<unknown, ExecutionFailure<string>>> => {
+  ): Promise<Result<unknown, ExecutionFailure<ApplicationName>>> => {
     const failure = (name: BuiltinErrorName) => err({ name });
     const command = commands.get(method);
     if (!command) return failure("method-not-found");

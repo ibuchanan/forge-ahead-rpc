@@ -21,6 +21,11 @@ export const rpcErrorCatalog = createProblemCatalog(
 /** A built-in RPC error name; every resolved catalog maps each one. */
 export type BuiltinErrorName = keyof typeof builtinDefinitions;
 
+type HandlerBuiltinErrorName = Exclude<
+  BuiltinErrorName,
+  "parse-error" | "invalid-request" | "method-not-found"
+>;
+
 /** Built-in names that only the dispatcher may report, never a handler. */
 const handlerReserved: ReadonlySet<string> = new Set<BuiltinErrorName>([
   "parse-error",
@@ -42,28 +47,70 @@ function validApplicationCode(
   return code >= -32099 && code <= -32002 && !usedCodes.has(code);
 }
 
-/** A resolved error catalog: total over built-in names, validated for application names. */
-export type ResolvedErrors = {
+/** A resolved error catalog: total over built-ins and validated app names. */
+export type ResolvedErrors<ApplicationName extends string = string> = {
   readonly builtin: Readonly<Record<BuiltinErrorName, ErrorMember>>;
   /** Narrow a handler-reported name to one it may report, or `undefined`. */
-  reportable(name: string): string | undefined;
-  /** Look up a name returned by `reportable` or a built-in name. */
-  member(name: string): ErrorMember;
+  reportable(
+    name: string,
+  ): ApplicationName | HandlerBuiltinErrorName | undefined;
+  /** Look up a name present in this catalog or a built-in name. */
+  member(name: ApplicationName | BuiltinErrorName): ErrorMember;
 };
 
 /** Validate app definitions once; invalid catalogs fail at construction. */
-export function resolveErrors(
-  definitions: Record<string, CatalogProblemDefinition> = {},
-): ResolvedErrors {
-  const builtin = Object.fromEntries(
-    Object.entries(builtinDefinitions).map(([name, { code, title }]) => [
-      name,
-      { code, message: title },
-    ]),
-  ) as Record<BuiltinErrorName, ErrorMember>;
-  const application = new Map<string, ErrorMember>();
+export function resolveErrors<
+  const Catalog extends Record<string, CatalogProblemDefinition> = Record<
+    never,
+    never
+  >,
+>(definitions?: Catalog): ResolvedErrors<Extract<keyof Catalog, string>> {
+  const reportableNames = new Set<string>([
+    "invalid-params",
+    "internal-error",
+    "command-failed",
+    "forbidden",
+  ]);
+  const isApplicationName = (
+    name: string,
+  ): name is Extract<keyof Catalog, string> => reportableNames.has(name);
+  const builtin: Record<BuiltinErrorName, ErrorMember> = {
+    "parse-error": {
+      code: builtinDefinitions["parse-error"].code,
+      message: builtinDefinitions["parse-error"].title,
+    },
+    "invalid-request": {
+      code: builtinDefinitions["invalid-request"].code,
+      message: builtinDefinitions["invalid-request"].title,
+    },
+    "method-not-found": {
+      code: builtinDefinitions["method-not-found"].code,
+      message: builtinDefinitions["method-not-found"].title,
+    },
+    "invalid-params": {
+      code: builtinDefinitions["invalid-params"].code,
+      message: builtinDefinitions["invalid-params"].title,
+    },
+    "internal-error": {
+      code: builtinDefinitions["internal-error"].code,
+      message: builtinDefinitions["internal-error"].title,
+    },
+    "command-failed": {
+      code: builtinDefinitions["command-failed"].code,
+      message: builtinDefinitions["command-failed"].title,
+    },
+    forbidden: {
+      code: builtinDefinitions.forbidden.code,
+      message: builtinDefinitions.forbidden.title,
+    },
+  };
+  const members: Record<string, ErrorMember> = Object.assign(
+    Object.create(null),
+    builtin,
+  );
+  const internalError = builtin["internal-error"];
   const codes = new Set<number>();
-  for (const [name, entry] of Object.entries(definitions)) {
+  for (const [name, entry] of Object.entries(definitions ?? {})) {
     const standard = isBuiltin(name) ? builtin[name] : undefined;
     const code = entry?.code;
     if (
@@ -75,20 +122,21 @@ export function resolveErrors(
     const member = { code, message: entry.title };
     if (isBuiltin(name)) builtin[name] = member;
     else {
-      application.set(name, member);
+      reportableNames.add(name);
       codes.add(code);
     }
+    members[name] = member;
   }
+  const isHandlerBuiltin = (name: string): name is HandlerBuiltinErrorName =>
+    isBuiltin(name) && !handlerReserved.has(name);
   return {
     builtin,
-    reportable: (name) =>
-      handlerReserved.has(name)
-        ? undefined
-        : isBuiltin(name) || application.has(name)
-          ? name
-          : undefined,
-    // Non-built-in names only come from `reportable`, so they are always mapped.
-    member: (name) =>
-      isBuiltin(name) ? builtin[name] : (application.get(name) as ErrorMember),
+    reportable: (name) => {
+      if (handlerReserved.has(name)) return undefined;
+      if (isHandlerBuiltin(name)) return name;
+      if (isApplicationName(name)) return name;
+      return undefined;
+    },
+    member: (name) => members[name] ?? internalError,
   };
 }

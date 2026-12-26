@@ -8,13 +8,13 @@ import type { ErrorMember } from "./shapes";
  * Run one Command through a normalized emitter (see `auditEmitter`): critical attempt-audit gate, execution, then best-effort outcome audit.
  * Any thrown error becomes the catalog internal error; nothing from it is copied.
  */
-export function commandRunner<Context>(
+export function commandRunner<Context, ApplicationName extends string>(
   execute: (
     method: string,
     params: unknown,
     context: Context,
-  ) => Promise<Result<unknown, ExecutionFailure<string>>>,
-  errors: ResolvedErrors,
+  ) => Promise<Result<unknown, ExecutionFailure<ApplicationName>>>,
+  errors: ResolvedErrors<ApplicationName>,
   critical: (method: string) => boolean,
 ) {
   return async (
