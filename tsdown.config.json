@@ -3,7 +3,7 @@
     "index": "./src/index.ts",
     "webtrigger": "./src/webtrigger.ts",
     "generator": "./src/generator.ts",
-    "client": "./src/client.ts",
+    "client": "./src/client-entry.ts",
     "testing": "./src/testing.ts"
   },
   "format": ["esm", "cjs"],

@@ -1,5 +1,8 @@
-import { createRpcClient, webtriggerTransport } from "./client";
-import { jsonContentType } from "./outbound";
+import {
+  createRpcClient,
+  jsonContentType,
+  webtriggerTransport,
+} from "./client";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
 /** Bind a webtrigger to test context without replacing its ingress or dispatch. */

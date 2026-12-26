@@ -83,12 +83,16 @@ export function generateContractFiles(options: {
     JSON.parse(readFileSync(spec, "utf8")),
     basename(spec),
   );
-  if (mode === "generate") mkdirSync(out, { recursive: true });
+  if (mode === "generate") {
+    mkdirSync(out, { recursive: true });
+    for (const [file, content] of Object.entries(files))
+      writeFileSync(join(out, file), content);
+    return;
+  }
   const drift: string[] = [];
   for (const [file, content] of Object.entries(files)) {
     const path = join(out, file);
-    if (mode === "generate") writeFileSync(path, content);
-    else if (!existsSync(path)) drift.push(`${path} is missing`);
+    if (!existsSync(path)) drift.push(`${path} is missing`);
     else if (readFileSync(path, "utf8") !== content)
       drift.push(`${path} differs`);
   }

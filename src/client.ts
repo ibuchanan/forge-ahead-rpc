@@ -1,8 +1,18 @@
 type Request = { params: Record<string, unknown>; id: string | number };
 import { isPlainObject } from "./shapes";
 import type { ErrorMember } from "./errors";
-import { jsonContentType } from "./outbound";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
+
+/** Default a JSON Content-Type unless the caller supplied one in any letter case. */
+export function jsonContentType(
+  headers: Record<string, string[]>,
+): Record<string, string[]> {
+  return Object.keys(headers).some(
+    (name) => name.toLowerCase() === "content-type",
+  )
+    ? headers
+    : { "Content-Type": ["application/json"], ...headers };
+}
 
 /** Carries one serialized JSON-RPC request and returns the raw HTTP reply. */
 export type RpcTransport = (
