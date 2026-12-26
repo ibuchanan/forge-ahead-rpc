@@ -54,14 +54,13 @@ export function publishedDocument(
 
 /** Create views and a web-scoped in-memory dispatcher; caller authenticates before invoking dispatch. */
 export function createWebDispatcher<Context>(options: WebOptions<Context>) {
-  const { document, reviewed } = parseCatalog(options.catalog);
+  const { document, methods, reviewed } = parseCatalog(options.catalog);
   if (canonical(Object.fromEntries(reviewed)) !== canonical(options.webPolicy))
     throw new Error("reviewed web policy drift; regenerate contract");
   const remediationDescriptions = Object.fromEntries(
-    document.methods.flatMap((method) => {
-      const remediation = method["x-error-remediation"];
-      return remediation ? [[method.name, remediation.actions] as const] : [];
-    }),
+    methods.flatMap(({ name, remediation }) =>
+      remediation ? [[name, remediation] as const] : [],
+    ),
   );
   const remediationActions = Object.fromEntries(
     Object.entries(remediationDescriptions).map(([method, actions]) => [

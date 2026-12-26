@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { parseCatalog } from "./catalog";
+import { type Catalog, parseCatalog } from "./catalog";
 import { generateExternalSchema } from "./external-schema";
 import { emitSchemaType } from "./generator-schema";
 import { fail } from "./shapes";
@@ -38,12 +38,7 @@ export function generateContract(
 }
 
 function emitContract(
-  {
-    methods,
-    reviewed,
-    componentSchemas,
-    notifications,
-  }: ReturnType<typeof parseCatalog>,
+  { methods, reviewed, componentSchemas, notifications }: Catalog,
   source: string,
   validatorsOption?: ValidatorOptions,
 ) {
@@ -117,10 +112,9 @@ function emitContract(
         : []),
     ],
   );
-  const descriptions = methods.flatMap(({ name, method }) => {
-    const declaration = method["x-error-remediation"];
-    return declaration ? [[name, declaration.actions] as const] : [];
-  });
+  const descriptions = methods.flatMap(({ name, remediation }) =>
+    remediation ? [[name, remediation] as const] : [],
+  );
   // A literal __proto__ key sets the prototype; a computed key creates data.
   const remediationLiteral = (
     entries: readonly (readonly [string, unknown])[],
@@ -218,7 +212,7 @@ export function generateContractFiles(options: {
 
 function addExternalFiles(
   files: (readonly [string, string])[],
-  componentSchemas: ReturnType<typeof parseCatalog>["componentSchemas"],
+  componentSchemas: Catalog["componentSchemas"],
   schemas: FileValidatorOptions["schemas"],
 ) {
   const paths = new Set(files.map(([path]) => resolve(path)));

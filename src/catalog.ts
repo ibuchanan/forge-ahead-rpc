@@ -96,7 +96,7 @@ function validateErrorMetadata(method: Record<string, unknown>): void {
   }
 }
 
-function validateRemediation(method: Record<string, unknown>, name: string) {
+function parseRemediation(method: Record<string, unknown>, name: string) {
   const field = "x-error-remediation";
   if (!Object.hasOwn(method, field)) return;
   const where = `${name}.${field}`;
@@ -111,15 +111,18 @@ function validateRemediation(method: Record<string, unknown>, name: string) {
   const entries = Object.entries(object(actions, `${where}.actions`));
   if (entries.length === 0)
     fail(`${where}.actions`, "expected nonempty object");
-  for (const [action, message] of entries) {
-    const path = `${where}.actions.${action}`;
-    if (!/^[a-z][a-z0-9_]*$/.test(action)) fail(path, "invalid action name");
-    if (typeof message !== "string" || message.length === 0)
-      fail(path, "expected nonempty string");
-  }
+  return Object.fromEntries(
+    entries.map(([action, message]) => {
+      const path = `${where}.actions.${action}`;
+      if (!/^[a-z][a-z0-9_]*$/.test(action)) fail(path, "invalid action name");
+      if (typeof message !== "string" || message.length === 0)
+        fail(path, "expected nonempty string");
+      return [action, message] as const;
+    }),
+  );
 }
 
-/** An OpenRPC document checked once, plus each web method's normalized schemas. */
+/** An OpenRPC document checked once, plus each Command's normalized schemas and Remediation. */
 export type Catalog = {
   document: OpenRpcDocument;
   methods: readonly {
@@ -127,6 +130,7 @@ export type Catalog = {
     method: OpenRpcMethod;
     input: OpenRpcSchema;
     output: OpenRpcSchema;
+    remediation: Readonly<Record<string, string>> | undefined;
   }[];
   reviewed: ReadonlyMap<string, ReviewedPolicy>;
   componentSchemas: ReadonlyMap<string, OpenRpcSchema>;
@@ -327,7 +331,7 @@ function parseMethod(
     fail(where, `invalid or duplicate method name ${String(name)}`);
   if (name === "rpc.discover") fail(where, "reserved method name rpc.discover");
   names.add(name);
-  validateRemediation(method, name);
+  const remediation = parseRemediation(method, name);
   for (const [field, limit] of Object.entries(methodAnnotationLimits))
     if (Object.hasOwn(method, field))
       boundedString(name, field, method[field], limit);
@@ -339,6 +343,7 @@ function parseMethod(
     method: typedMethod(name, method, parsed),
     input: parsed.input,
     output: parsed.output,
+    remediation,
   };
 }
 
