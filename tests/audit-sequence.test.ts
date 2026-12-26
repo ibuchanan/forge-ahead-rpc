@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { err, ok } from "@forge-ahead/errors";
+import { ok } from "@forge-ahead/errors";
 import { createDispatcher } from "../src/index";
 import { createWebtrigger, type WebtriggerRequest } from "../src/webtrigger";
 

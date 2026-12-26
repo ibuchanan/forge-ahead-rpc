@@ -2,10 +2,10 @@ import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-// fallow-ignore-next-line boundary-violation -- Exercises the catalog parser interface.
-import { parseCatalog } from "../src/internal/catalog";
 import { generateContract, generateContractFiles } from "../src/generator";
 import { publishedDocument } from "../src/index";
+// fallow-ignore-next-line boundary-violation -- Exercises the catalog parser interface.
+import { parseCatalog } from "../src/internal/catalog";
 
 const name = "publication.published";
 const payload = {

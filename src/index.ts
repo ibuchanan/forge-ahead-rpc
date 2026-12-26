@@ -7,14 +7,14 @@ export type {
 } from "./internal/audit";
 export { createAuditSession } from "./internal/audit";
 export type {
-  DiscoveryDifferences,
-  DiscoveryMismatch,
-} from "./internal/discovery-check";
-export type {
   Mode as ExecutionMode,
   Policy as ReviewedPolicyTable,
   ReviewedPolicy,
 } from "./internal/catalog";
+export type {
+  DiscoveryDifferences,
+  DiscoveryMismatch,
+} from "./internal/discovery-check";
 export { checkDiscovery } from "./internal/discovery-check";
 export type { Response as JsonRpcResponse } from "./internal/dispatch";
 export { createDispatcher, createExecutor } from "./internal/dispatcher";

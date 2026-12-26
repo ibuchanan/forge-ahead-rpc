@@ -1,5 +1,5 @@
-import { isRequestId } from "./shapes";
 import type { ErrorMember } from "./errors";
+import { isRequestId } from "./shapes";
 
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 

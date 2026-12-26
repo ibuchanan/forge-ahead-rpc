@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import * as fc from "fast-check";
 import { ok } from "@forge-ahead/errors";
+import * as fc from "fast-check";
 import { createDispatcher } from "../src/index";
 
 const dispatch = createDispatcher({

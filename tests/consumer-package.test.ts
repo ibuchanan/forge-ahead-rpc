@@ -5,35 +5,35 @@ import { createRequire } from "node:module";
 import type {
   AuditPhase,
   AuditReason,
+  createDispatcher,
+  createExecutor,
+  createWebDispatcher,
   DispatchAudit,
+  DispatcherOptions,
   ExecutionFailure,
+  ExecutionMode,
+  JsonRpcResponse,
   OpenRpcDocument,
+  PreHandlerFailure,
+  ReviewedPolicy,
+  ReviewedPolicyTable,
+  resolveRpcProblem,
+  WebDispatcher,
   WebOptions,
 } from "forge-ahead-rpc";
+import type {
+  RpcClientFailure,
+  RpcError,
+  RpcTransport,
+} from "forge-ahead-rpc/client";
+import { generateContract } from "forge-ahead-rpc/generator";
+import type { createRpcPeerFake } from "forge-ahead-rpc/testing";
 import type {
   AuthenticationResult,
   WebtriggerOptions,
   WebtriggerRequest,
   WebtriggerResponse,
 } from "forge-ahead-rpc/webtrigger";
-import type {
-  RpcClientFailure,
-  RpcError,
-  RpcTransport,
-} from "forge-ahead-rpc/client";
-import type {
-  createDispatcher,
-  createExecutor,
-  createWebDispatcher,
-  DispatcherOptions,
-  ExecutionMode,
-  JsonRpcResponse,
-  PreHandlerFailure,
-  ReviewedPolicy,
-  ReviewedPolicyTable,
-  resolveRpcProblem,
-  WebDispatcher,
-} from "forge-ahead-rpc";
 import type {
   CommonJsAuthenticationResult,
   CommonJsClientFailure,
@@ -46,8 +46,6 @@ import type {
   CommonJsReviewedPolicyTable,
   CommonJsWebDispatcher,
 } from "./consumer-package.types.cjs";
-import { generateContract } from "forge-ahead-rpc/generator";
-import type { createRpcPeerFake } from "forge-ahead-rpc/testing";
 
 const clientFailureMatchesCjs: Same<CommonJsClientFailure, RpcClientFailure> =
   true;

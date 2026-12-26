@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { ok } from "@forge-ahead/errors";
+import { createJiraAdminAuthenticator } from "../examples/tracer/jira-admin-authenticator";
 import {
   createDispatcher,
   createTestProfileSelection,
   createWebDispatcher,
 } from "../src/index";
-import { createJiraAdminAuthenticator } from "../examples/tracer/jira-admin-authenticator";
 
 const catalog = {
   openrpc: "1.3.2",

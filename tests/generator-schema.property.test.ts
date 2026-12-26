@@ -2,14 +2,13 @@ import { expect, test } from "bun:test";
 import Ajv from "ajv";
 import * as fc from "fast-check";
 import ts from "typescript";
-// fallow-ignore-next-line boundary-violation -- Exercises the schema type emitter interface.
-import { emitSchemaType } from "../src/internal/generator-schema";
 import { generateContract } from "../src/generator";
 import { publishedDocument } from "../src/index";
-import type { OpenRpcSchema } from "./contract-types";
-
+// fallow-ignore-next-line boundary-violation -- Exercises the schema type emitter interface.
+import { emitSchemaType } from "../src/internal/generator-schema";
 // fallow-ignore-next-line boundary-violation -- Exercises the schema profile interface.
 import { catalogSchemas } from "../src/internal/schema-profile";
+import type { OpenRpcSchema } from "./contract-types";
 
 const validateSchema = catalogSchemas({});
 

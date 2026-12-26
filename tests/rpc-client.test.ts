@@ -6,8 +6,8 @@ import {
   webtriggerTransport,
 } from "../src/client-entry";
 import { createRpcPeerFake } from "../src/testing";
-import { createWebtrigger } from "../src/webtrigger";
 import type { WebtriggerRequest } from "../src/webtrigger";
+import { createWebtrigger } from "../src/webtrigger";
 
 type Context = { installation: string };
 

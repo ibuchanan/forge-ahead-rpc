@@ -10,11 +10,11 @@ import {
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { generateContract, generateContractFiles } from "../src/generator";
-import { publishedDocument } from "../src/index";
 import type { OpenRpcDocument } from "../src/index";
-import type { OpenRpcSchema } from "./contract-types";
+import { publishedDocument } from "../src/index";
 // fallow-ignore-next-line boundary-violation -- Exercises the schema profile interface.
 import { keywordRule } from "../src/internal/schema-profile";
+import type { OpenRpcSchema } from "./contract-types";
 
 const doc = {
   openrpc: "1.3.2",
