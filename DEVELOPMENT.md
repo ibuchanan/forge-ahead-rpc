@@ -10,8 +10,8 @@ release-readiness review.
 Run the checks before sending a pull request:
 
 ```sh
-npm run lint
-npm run lint:docs
+bun run lint
+bun run lint:docs
 npm run format:check
 npm run typecheck
 npm run test
@@ -29,8 +29,12 @@ development artifacts, run coverage-backed lint, then check the existing package
 Builds finish before any tests consume `dist/`, and the test suite runs once.
 
 Run `bun run lint` to collect coverage and then run independent analysis tasks
-in parallel. It requires existing build artifacts. Leaf commands do not rebuild
-or run prerequisite tasks:
+in parallel. It requires existing build artifacts. Both `bun run lint` and
+`bun run lint:docs` prefix output with the script name followed by `|`.
+If a parallel task fails, Bun reports its exit code next to its name, stops
+the remaining tasks, and exits nonzero.
+
+Leaf commands do not rebuild or run prerequisite tasks:
 
 - `bun run test:coverage`: run tests, emit text and LCOV coverage, and convert
   the LCOV immediately to `coverage/coverage-final.json`.
