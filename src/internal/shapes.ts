@@ -2,13 +2,11 @@
 export function copyDefined<T extends object, K extends keyof T>(
   source: T,
   keys: readonly K[],
-  copy: Partial<{ [P in K]: (value: T[P]) => T[P] }> = {},
 ): Pick<T, K> {
   const result: Partial<Pick<T, K>> = {};
   for (const key of keys) {
     const value = source[key];
-    if (value !== undefined)
-      Object.assign(result, { [key]: copy[key]?.(value) ?? value });
+    if (value !== undefined) Object.assign(result, { [key]: value });
   }
   return result as Pick<T, K>;
 }

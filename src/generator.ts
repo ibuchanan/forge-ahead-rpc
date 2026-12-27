@@ -208,11 +208,15 @@ function buildWebPolicy({ reviewed }: Catalog, heading: string) {
 }
 
 function buildRemediation(
-  { remediationActions, remediationDescriptions }: Catalog,
+  { remediationDescriptions }: Catalog,
   heading: string,
 ) {
-  const actions = emitDataTable(Object.entries(remediationActions));
   const descriptions = Object.entries(remediationDescriptions);
+  const actions = emitDataTable(
+    descriptions.map(
+      ([name, messages]) => [name, Object.keys(messages)] as const,
+    ),
+  );
   return `${heading}export const remediationActions = ${actions} as const;\n${descriptions.length ? `export const remediationDescriptions = ${emitDataTable(descriptions)} as const;\n` : ""}`;
 }
 

@@ -24,13 +24,6 @@ export type ReviewedPolicy = {
 };
 /** Generated web policy indexed by method name. */
 export type ReviewedPolicyTable = Record<string, ReviewedPolicy>;
-function isMode(value: unknown): value is ExecutionMode {
-  return value === "asApp" || value === "asUser";
-}
-
-function isAuditLevel(value: unknown): value is AuditLevel {
-  return value === "standard" || value === "critical";
-}
 
 function parseReviewMetadata(
   method: Record<string, unknown>,
@@ -53,8 +46,10 @@ function parseReviewMetadata(
   const { web, execution, audit, authority } = value;
   if (
     (web !== undefined && typeof web !== "boolean") ||
-    (execution !== undefined && !isMode(execution)) ||
-    (audit !== undefined && !isAuditLevel(audit))
+    (execution !== undefined &&
+      execution !== "asApp" &&
+      execution !== "asUser") ||
+    (audit !== undefined && audit !== "standard" && audit !== "critical")
   )
     fail(where, "invalid reviewed metadata");
   const declaresAuthority = Object.hasOwn(value, "authority");
@@ -75,16 +70,14 @@ function parseReviewMetadata(
 }
 
 function validateErrorMetadata(method: Record<string, unknown>): void {
+  const where = `${String(method["name"])}.errors`;
   if (Object.hasOwn(method, "errors") && !Array.isArray(method["errors"]))
-    fail(`${String(method["name"])}.errors`, "invalid inline error metadata");
+    fail(where, "invalid inline error metadata");
   const codes = new Set<number>();
   for (const entry of (method["errors"] ?? []) as unknown[]) {
     const error = isPlainObject(entry)
       ? entry
-      : fail(
-          `${String(method["name"])}.errors`,
-          "invalid inline error metadata",
-        );
+      : fail(where, "invalid inline error metadata");
     if (
       "$ref" in error ||
       !Number.isInteger(error["code"]) ||
@@ -92,7 +85,7 @@ function validateErrorMetadata(method: Record<string, unknown>): void {
       codes.has(error["code"] as number) ||
       (Object.hasOwn(error, "data") && !isJsonValue(error["data"]))
     )
-      fail(`${String(method["name"])}.errors`, "invalid inline error metadata");
+      fail(where, "invalid inline error metadata");
     codes.add(error["code"] as number);
   }
   if (Object.hasOwn(method, "x-retryable-errors")) {
@@ -155,7 +148,6 @@ export type Catalog = {
     remediation: Readonly<Record<string, string>> | undefined;
   }[];
   reviewed: ReadonlyMap<string, ReviewedPolicy>;
-  remediationActions: Readonly<Record<string, readonly string[]>>;
   remediationDescriptions: Readonly<
     Record<string, Readonly<Record<string, string>>>
   >;
@@ -368,24 +360,29 @@ function typedMethod(
   remediation: ParsedMethod["x-error-remediation"],
 ): ParsedMethod {
   const source = method as Partial<ParsedMethod>;
+  const { errors, "x-retryable-errors": retryable } = source;
+  // Discovery preserves this member order when replacing schemas.
   return {
     name,
     ...copyDefined(source, ["summary", "description"]),
-    paramStructure: "by-name",
-    params: parsed.params,
-    result: parsed.result,
-    ...copyDefined(source, ["errors", "x-retryable-errors"], {
-      errors: (errors) =>
-        errors?.map(({ code, message, data }) => ({
-          code,
-          message,
-          ...(data !== undefined ? { data: structuredClone(data) } : {}),
-        })),
-      "x-retryable-errors": (errors) => errors && [...errors],
-    }),
+    ...(errors === undefined
+      ? {}
+      : {
+          errors: errors.map(({ code, message, data }) => ({
+            code,
+            message,
+            ...(data !== undefined ? { data: structuredClone(data) } : {}),
+          })),
+        }),
+    ...(retryable === undefined
+      ? {}
+      : { "x-retryable-errors": [...retryable] }),
     ...(remediation === undefined
       ? {}
       : { "x-error-remediation": remediation }),
+    paramStructure: "by-name",
+    params: parsed.params,
+    result: parsed.result,
   };
 }
 
@@ -429,9 +426,6 @@ export function parseCatalog(document: unknown): Catalog {
     methods,
     reviewed,
     remediationDescriptions: Object.fromEntries(descriptions),
-    remediationActions: Object.fromEntries(
-      descriptions.map(([name, actions]) => [name, Object.keys(actions)]),
-    ),
     componentSchemas,
     notifications,
   };

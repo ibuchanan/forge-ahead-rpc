@@ -15,7 +15,7 @@ import type { OpenRpcDocument, OpenRpcSchema } from "./openrpc";
 import type { RemediationOptions } from "./remediation";
 import { mapSchema, type SchemaRecord } from "./schema-keywords";
 import { componentName, walkSchemas } from "./schema-walk";
-import { canonical, copyDefined } from "./shapes";
+import { canonical } from "./shapes";
 
 function publishedSchemas(schemas: SchemaRecord) {
   const components = new Map<string, OpenRpcSchema>();
@@ -59,7 +59,8 @@ function assertReviewedArtifact(
 
 function checkReview(
   supplied: GeneratedReview,
-  { reviewed, remediationActions, remediationDescriptions }: Catalog,
+  { reviewed, remediationDescriptions }: Catalog,
+  remediationActions: NonNullable<GeneratedReview["remediationActions"]>,
 ) {
   const expectedPolicy = Object.fromEntries(reviewed);
   const suppliedPolicy = supplied.webPolicy;
@@ -101,9 +102,15 @@ export function reviewedCatalog(
   generated?: GeneratedReview,
 ) {
   const parsed = parseCatalog(catalog);
-  const { document, reviewed, remediationActions, remediationDescriptions } =
-    parsed;
-  if (generated !== undefined) checkReview(generated, parsed);
+  const { document, reviewed, remediationDescriptions } = parsed;
+  const remediationActions = Object.fromEntries(
+    Object.entries(remediationDescriptions).map(([name, messages]) => [
+      name,
+      Object.keys(messages),
+    ]),
+  );
+  if (generated !== undefined)
+    checkReview(generated, parsed, remediationActions);
 
   const critical = (name: string) => reviewed.get(name)?.audit === "critical";
   const hasCritical = [...reviewed.keys()].some(critical);
@@ -162,27 +169,12 @@ function webDocument(
   const methods = document.methods
     .filter((method) => names.has(method.name))
     .map((method) => ({
-      name: method.name,
-      ...copyDefined(method, [
-        "summary",
-        "description",
-        "errors",
-        "x-retryable-errors",
-        "x-error-remediation",
-      ]),
-      paramStructure: "by-name" as const,
+      ...method,
       params: method.params.map((param) => ({
-        name: param.name,
-        ...(param.required === true ? { required: true } : {}),
-        ...(typeof param.description === "string"
-          ? { description: param.description }
-          : {}),
+        ...param,
         schema: copySchema(param.schema),
       })),
-      result: {
-        name: method.result.name,
-        schema: copySchema(method.result.schema),
-      },
+      result: { ...method.result, schema: copySchema(method.result.schema) },
     }));
   const view: OpenRpcDocument = {
     openrpc: document.openrpc,
