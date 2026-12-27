@@ -17,34 +17,58 @@ Import `createWebtrigger` from `forge-ahead-rpc/webtrigger` (the opt-in
 `{ kind: "forbidden" }`, or `{ kind: "unavailable" }`), and
 `context(installation, principal)` (the trusted handler context). Supply
 `selection` explicitly; no selection or missing configuration fails closed.
-For **internal-use installations only**, the [consumer fixture's Jira-admin
-authenticator](../../examples/tracer/jira-admin-authenticator.ts)
-provides a replaceable `createJiraAdminAuthenticator(requestJira)` example;
-it is **not exported by this package**. `requestJira(url,
-authorization)` is an app-supplied HTTPS Jira transport returning `{ status,
-body }`; it must send the Authorization header only to the supplied URL and
-must not log or retain it. The trusted installation supplies `jiraSiteUrl`
-(an HTTPS site origin), not a request field. On **every** request (including
-`rpc.discover`) it calls `/rest/api/3/myself` to verify Basic email/API-token
-credentials and obtain Jira's account ID, then calls
-`/rest/api/3/mypermissions?permissions=ADMINISTER` using the same credentials.
-Only a positive `havePermission: true` permits dispatch; the principal contains
-only Jira's verified `accountId`. The app's context factory must pass only that
-account ID and trusted installation identity to handlers, not credentials,
-email, or raw Jira responses. There is no identity or permission cache.
-Malformed Basic and rejected credentials yield generic 401; confirmed
-`havePermission: false` yields 403; malformed Jira responses, outages, and
-missing trusted site yield sanitized 503. Query parameters and credential-named
-fields in JSON-RPC params are rejected with HTTP 400 before authentication.
-The app must use HTTPS and configure Forge egress for its trusted Jira site.
-Customer-distributed apps and integrations admitting non-admin SaaS callers
-must supply and security-review an alternative authenticator; this library
-does not issue, store, or rotate credentials.
-The adapter does not provide Forge user impersonation: the app must supply
-and configure its authenticator, Jira transport, and trusted installation
-binding. A webtrigger URL is not an authentication mechanism. Forge's dynamic webtrigger
-must pass its request and invocation context to the returned handler; no
-manifest or deployment is generated here.
+An app-supplied authenticator is the primary route. The app owns the
+security review and trusted installation binding. The adapter does not
+provide Forge user impersonation or issue, store, or rotate credentials.
+A webtrigger URL is not an authentication mechanism. Forge's dynamic
+webtrigger must pass its request and invocation context to the returned
+handler; no manifest or deployment is generated here.
+
+### Jira Basic admission (optional)
+
+For Jira app development, import `jiraBasicAuthenticator` and
+`jiraSiteInstallation` from `forge-ahead-rpc/webtrigger`. Pass
+`installation: jiraSiteInstallation`, `authenticate: jiraBasicAuthenticator()`,
+and an [environment gate](#environment-gate) to `createWebtrigger`. This is
+the only supported configuration for the library's Basic route: it defaults
+to `DEVELOPMENT`, admits `STAGING` only by explicit opt-in, and never admits
+`PRODUCTION`.
+
+`jiraSiteInstallation(context)` accepts a Jira site ARI of the form
+`ari:cloud:jira::site/{cloudId}` in Forge's trusted `installContext`. It
+returns `JiraSiteInstallation` (`{ cloudId, apiBase }`), with `apiBase` set to
+`https://api.atlassian.com/ex/jira/{cloudId}`, or `undefined` if the context
+is missing or unsupported. Do not populate `installContext` from the HTTP
+request. The app must declare `api.atlassian.com` as a backend fetch domain
+in its Forge manifest.
+
+On every admitted HTTP request, including `rpc.discover`, the Basic
+authenticator verifies a canonical UTF-8 Basic email/API-token header with
+one `GET {apiBase}/rest/api/3/myself`, forwarding the original header and
+refusing redirects. `JiraBasicAuthenticatorOptions` accepts `fetch` (defaults
+to global `fetch`) and `wrap(fetch)` for app-owned timeouts, budgets, or retry
+classification. No timeout or cache is built in.
+
+| Condition                                                                                                    | `JiraBasicAuthenticationResult.kind`                          | HTTP             |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- | ---------------- |
+| Malformed Basic header (no Jira call)                                                                        | `unauthorized`                                                | 401              |
+| Jira responds 401 or 403                                                                                     | `unauthorized`                                                | 401              |
+| Jira responds 200 with a valid `accountId`, but `active` is not `true` or `accountType` is not `atlassian`   | `unauthorized`                                                | 401              |
+| Jira responds 200 with a nonempty `accountId`, `accountType: "atlassian"`, and `active: true`                | `authenticated` (principal `{ accountId }` and a user reader) | Continues to RPC |
+| Other status, redirect, missing `accountId`, malformed or non-JSON body, or a fetch, abort, or wrapper error | `unavailable`                                                 | 503              |
+
+Basic admission never returns `forbidden` or checks Jira permissions itself.
+Declare an Authority such as `jira:administer` on the Commands that require
+it; that Authority checks permissions using the caller-scoped reader. An
+admitted caller denied by a Command Authority gets JSON-RPC `-32001 Not
+permitted` over HTTP 200, not an HTTP 403 at admission.
+
+`createWebtrigger` throws `RpcConfigurationError` with `kind: "config-invalid"`
+if the Basic authenticator has no `environment` option, or if any Command in
+the reviewed web policy lacks `x-forge-ahead.authority` (even if not selected).
+These two guards do not apply to an app-supplied authenticator. Keep the
+returned Basic function intact; use `wrap` to customize its fetch rather
+than wrapping the authenticator itself.
 
 ### User reader
 
@@ -63,7 +87,8 @@ To restrict a webtrigger to non-production environments, pass
 `environment: { read, allow? }` to `createWebtrigger`. Supply a synchronous
 `read()` returning the Forge environment type, for example
 `() => getAppContext().environmentType` from your app. The gate works with
-any installation resolver and authenticator and does not import the Forge API.
+any installation resolver and authenticator, including a Confluence app's
+own authenticator, and does not import the Forge API.
 Without the option, admission is unchanged.
 
 `allow` defaults to `["DEVELOPMENT"]`. It must be a nonempty list of
@@ -83,10 +108,12 @@ headers and no duplicate `Content-Type` or `Authorization` values even across
 header casing (400), `application/json` optionally followed by
 `; charset=utf-8` (415), string body (400), at most 65,536 UTF-8 body bytes
 (413), no query parameters or credential-named JSON-RPC params (400),
-nonempty authorization header (401), trusted configuration and installation
-(503), then authentication (401 invalid, 403 denied, 503 unavailable or
-exception). A successful authentication is required before
-`rpc.discover` or any RPC call. HTTP rejections return
+then trusted installation lookup (503 if lookup fails with credentials,
+401 otherwise). Authentication then requires a nonempty authorization
+header (401) and checks the credential (401 invalid, 403 denied by an
+app-supplied authenticator, 503 unavailable or exception). After successful
+authentication, the adapter constructs the trusted handler context (503 if
+unavailable) before dispatching `rpc.discover` or an application Command. HTTP rejections return
 `Content-Type: application/json; charset=utf-8` and a generic JSON
 `{"error":"Request rejected"}` body, never a JSON-RPC response or raw
 exception. Accepted requests, including JSON-RPC parse, method and validation

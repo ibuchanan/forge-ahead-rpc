@@ -32,7 +32,7 @@ others build on.
 | [Notifications](core/notifier.md)                                                   | `src/internal/notifier.ts`                            | Shipped in 0.3.0                                          |
 | [Authorities](core/authorities.md)                                                  | Core authorities and user reader                      | Implemented                                               |
 | [Command observation](core/observation.md)                                          | Proposed core observers                               | Deferred (P3)                                             |
-| [Development Basic credential admission](webtrigger/development-basic-admission.md) | Proposed webtrigger admission                         | Specified (P3), after Authorities                         |
+| [Development Basic credential admission](webtrigger/development-basic-admission.md) | Jira Basic admission and environment gate             | Implemented                                               |
 | [HTTP response extensions](webtrigger/response-headers.md)                          | Proposed webtrigger response headers                  | Deferred (P3)                                             |
 | [Validator extensions](generator/validator-extensions.md)                           | `src/generator.ts`, `src/internal/external-schema.ts` | Shipped in 0.3.0                                          |
 | [OpenRPC runtime validation](generator/openrpc-runtime-validation.md)               | Background for Ajv standalone validators              | Research                                                  |

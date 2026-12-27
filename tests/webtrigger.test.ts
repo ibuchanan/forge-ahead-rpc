@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { createProblemCatalog, err, ok } from "@forge-ahead/errors";
-import { createJiraAdminAuthenticator } from "../examples/tracer/jira-admin-authenticator";
 import { createDispatcher, createWebDispatcher } from "../src/index";
-// fallow-ignore-next-line boundary-violation -- Wire unpublished Basic admission into the webtrigger seam until ticket 08 exports it.
-import { jiraBasicAuthenticator } from "../src/internal/jira-basic-authenticator";
-// fallow-ignore-next-line boundary-violation -- Wire the unpublished resolver into the public webtrigger seam until ticket 08 exports it.
-import { jiraSiteInstallation } from "../src/internal/jira-site-installation";
-import { createWebtrigger } from "../src/webtrigger";
+import {
+  createWebtrigger,
+  type JiraBasicAuthenticatorOptions,
+  jiraBasicAuthenticator,
+  jiraSiteInstallation,
+} from "../src/webtrigger";
 
 const body = (method = "write.one", params: unknown = {}) =>
   JSON.stringify({ jsonrpc: "2.0", id: 7, method, params });
@@ -87,7 +87,7 @@ const activeAccount = {
 };
 
 function basicFixture(
-  config: Parameters<typeof jiraBasicAuthenticator>[0],
+  config: JiraBasicAuthenticatorOptions | undefined,
   authority = "test:member",
 ) {
   const { calls, options } = fixture();
@@ -136,8 +136,9 @@ function basicFixture(
   };
 }
 
-type BasicOptions = NonNullable<Parameters<typeof jiraBasicAuthenticator>[0]>;
-const fakeFetch = (fetch: NonNullable<BasicOptions["fetch"]>) => fetch;
+const fakeFetch = (
+  fetch: NonNullable<JiraBasicAuthenticatorOptions["fetch"]>,
+) => fetch;
 
 test("Basic admission requires an authority on every reviewed web Command", () => {
   const { options } = basicFixture({});
@@ -836,200 +837,6 @@ test("webtrigger keeps only handler hints allowed by the catalog", async () => {
   }
 });
 
-const jiraSite = { jiraSiteUrl: "https://trusted.atlassian.net" };
-const basicAuth = (credentials: string) =>
-  `Basic ${Buffer.from(credentials).toString("base64")}`;
-const validBasic = basicAuth("claim@example.test:api-token");
-const jiraIdentityAs = (accountId: string) => ({
-  status: 200,
-  body: { accountId },
-});
-const jiraIdentity = jiraIdentityAs("verified");
-const jiraAdmin = {
-  status: 200,
-  body: { permissions: { ADMINISTER: { havePermission: true } } },
-};
-type JiraFetch = (
-  url: string,
-  authorization: string,
-) => Promise<{ status: number; body: unknown }>;
-// Webtrigger options that authenticate against a (fake) Jira at the trusted site.
-const jiraOptions = (jira: JiraFetch) => ({
-  installation: (context: { installation: typeof jiraSite }) =>
-    context.installation,
-  authenticate: createJiraAdminAuthenticator(jira),
-  context: (
-    _installation: typeof jiraSite,
-    principal: { accountId: string },
-  ) => ({ principal }),
-});
-const withAuthorization = (authorization: string, method = "rpc.discover") =>
-  request({
-    headers: {
-      "Content-Type": ["application/json"],
-      Authorization: [authorization],
-    },
-    body: body(method),
-  });
-const discoverWithJira = async (authorization: string, jira: JiraFetch) => {
-  const { calls, options } = fixture();
-  const response = await createWebtrigger({
-    ...options,
-    ...jiraOptions(jira),
-  })(withAuthorization(authorization), { installation: jiraSite });
-  return { response, calls };
-};
-
-test("Jira admin authentication uses trusted site and current Jira account on every call", async () => {
-  const { calls, options } = fixture();
-  const requests: string[] = [];
-  const handle = createWebtrigger({
-    ...options,
-    ...jiraOptions(async (url, authorization) => {
-      requests.push(url);
-      expect(authorization).toBe(validBasic);
-      return url.endsWith("/myself")
-        ? jiraIdentityAs("jira-verified")
-        : jiraAdmin;
-    }),
-  });
-  for (const method of ["write.one", "rpc.discover"]) {
-    const response = await handle(
-      {
-        ...withAuthorization(validBasic),
-        body: body(method, {
-          site: "https://attacker.test",
-          accountId: "fake",
-        }),
-      },
-      { installation: jiraSite },
-    );
-    expect(response.statusCode).toBe(200);
-  }
-  expect(requests).toEqual([
-    "https://trusted.atlassian.net/rest/api/3/myself",
-    "https://trusted.atlassian.net/rest/api/3/mypermissions?permissions=ADMINISTER",
-    "https://trusted.atlassian.net/rest/api/3/myself",
-    "https://trusted.atlassian.net/rest/api/3/mypermissions?permissions=ADMINISTER",
-  ]);
-  expect(calls).toEqual(["jira-verified"]);
-});
-
-test.each([
-  ["a non-Basic scheme", "Bearer token"],
-  ["non-base64 credentials", "Basic ???"],
-  ["credentials without a colon", "Basic Zm9v"],
-  ["a username that is not an email", basicAuth("not-email:token")],
-  ["an empty username", basicAuth(":token")],
-  ["an empty token", basicAuth("claim@example.test:")],
-  ["a trailing line feed", basicAuth("claim@example.test:token\n")],
-  ["a trailing carriage return", basicAuth("claim@example.test:token\r")],
-  ["an embedded line feed", basicAuth("claim@example.test:to\nken")],
-  ["an embedded carriage return", basicAuth("claim@example.test:to\rken")],
-  ["a colon inside the username", basicAuth("claim:extra@example.test:token")],
-  ["whitespace in the email host", basicAuth("claim@exam ple.test:token")],
-])(
-  "Jira admin verifier rejects %s with 401 without calling Jira",
-  async (_label, authorization) => {
-    let called = false;
-    const { response, calls } = await discoverWithJira(
-      authorization,
-      async () => {
-        called = true;
-        return jiraIdentity;
-      },
-    );
-    expect(response.statusCode).toBe(401);
-    expect(called).toBe(false);
-    expect(calls).toEqual([]);
-  },
-);
-
-test.each([
-  [
-    "Jira rejecting the credentials at /myself",
-    async (url: string) =>
-      url.endsWith("/myself")
-        ? { status: 401, body: { emailAddress: "secret" } }
-        : jiraAdmin,
-    401,
-  ],
-  [
-    "a non-admin account",
-    async (url: string) =>
-      url.endsWith("/myself")
-        ? jiraIdentity
-        : {
-            status: 200,
-            body: { permissions: { ADMINISTER: { havePermission: false } } },
-          },
-    403,
-  ],
-  [
-    "Jira rejecting the credentials at /mypermissions",
-    async (url: string) =>
-      url.endsWith("/myself") ? jiraIdentity : { status: 401, body: {} },
-    401,
-  ],
-  [
-    "Jira being unreachable",
-    async () => {
-      throw new Error("secret outage");
-    },
-    503,
-  ],
-  [
-    "a malformed permissions body",
-    async (url: string) =>
-      url.endsWith("/myself") ? jiraIdentity : { status: 200, body: {} },
-    503,
-  ],
-])(
-  "Jira admin verifier maps %s to %d with a generic body",
-  async (_label, jira, status) => {
-    const { response, calls } = await discoverWithJira(validBasic, jira);
-    expect(response.statusCode).toBe(status);
-    expect(response.body).toBe('{"error":"Request rejected"}');
-    expect(calls).toEqual([]);
-  },
-);
-
-test("Jira admin verifier maps non-200 responses at either endpoint before reading their bodies", async () => {
-  const authorization = validBasic;
-  const installation = jiraSite;
-  for (const endpoint of ["myself", "mypermissions"]) {
-    for (const [status, kind] of [
-      [201, "unavailable"],
-      [204, "unavailable"],
-      [302, "unavailable"],
-      [400, "unavailable"],
-      [401, "unauthorized"],
-      [403, "unauthorized"],
-      [429, "unavailable"],
-      [500, "unavailable"],
-      [503, "unavailable"],
-    ] as const) {
-      const requests: string[] = [];
-      const authenticate = createJiraAdminAuthenticator(async (url) => {
-        requests.push(url);
-        if (url.includes(`/rest/api/3/${endpoint}`)) {
-          return { status, body: null };
-        }
-        return { status: 200, body: { accountId: "verified" } };
-      });
-      expect(await authenticate(authorization, installation)).toEqual({ kind });
-      expect(requests).toEqual(
-        endpoint === "myself"
-          ? ["https://trusted.atlassian.net/rest/api/3/myself"]
-          : [
-              "https://trusted.atlassian.net/rest/api/3/myself",
-              "https://trusted.atlassian.net/rest/api/3/mypermissions?permissions=ADMINISTER",
-            ],
-      );
-    }
-  }
-});
-
 test("credential-bearing query or params are rejected before authentication and dispatch", async () => {
   const { calls, options } = fixture();
   let verified = 0;
@@ -1060,7 +867,13 @@ test("credential-bearing query or params are rejected before authentication and 
 });
 
 test("asUser uses Jira-verified identity and never falls back to asApp", async () => {
-  const { options } = fixture();
+  const { options } = basicFixture({
+    fetch: async () => Response.json(activeAccount),
+  });
+  const policy = {
+    ...options.webPolicy["write.one"],
+    execution: "asUser" as const,
+  };
   const executed: string[] = [];
   const checked: string[] = [];
   let forgeCanAct = false;
@@ -1070,16 +883,11 @@ test("asUser uses Jira-verified identity and never falls back to asApp", async (
       ...options.catalog,
       methods: options.catalog.methods.map((method) => ({
         ...method,
-        "x-forge-ahead": { web: true, execution: "asUser", audit: "standard" },
+        "x-forge-ahead": { ...policy, web: true },
       })),
     },
-    webPolicy: {
-      "write.one": { execution: "asUser" as const, audit: "standard" as const },
-    },
+    webPolicy: { "write.one": policy },
     selection: () => ({ "write.one": "asUser" as const }),
-    ...jiraOptions(async (url) =>
-      url.endsWith("/myself") ? jiraIdentityAs("jira-verified") : jiraAdmin,
-    ),
     canActAsUser: async (context: { principal: { accountId: string } }) => {
       checked.push(context.principal.accountId);
       return forgeCanAct;
@@ -1094,9 +902,8 @@ test("asUser uses Jira-verified identity and never falls back to asApp", async (
       },
     },
   });
-  const input = withAuthorization(validBasic, "write.one");
-  const trusted = { installation: jiraSite };
-  const denied = await handle(input, trusted);
+  const input = basicRequest();
+  const denied = await handle(input, basicContext);
   expect(denied.statusCode).toBe(200);
   expect(JSON.parse(denied.body)).toEqual({
     jsonrpc: "2.0",
@@ -1105,14 +912,14 @@ test("asUser uses Jira-verified identity and never falls back to asApp", async (
   });
   expect(executed).toEqual([]);
   forgeCanAct = true;
-  const permitted = await handle(input, trusted);
+  const permitted = await handle(input, basicContext);
   expect(JSON.parse(permitted.body)).toEqual({
     jsonrpc: "2.0",
     id: 7,
     result: "saved",
   });
-  expect(checked).toEqual(["jira-verified", "jira-verified"]);
-  expect(executed).toEqual(["jira-verified"]);
+  expect(checked).toEqual(["jira-user", "jira-user"]);
+  expect(executed).toEqual(["jira-user"]);
 });
 
 test("an authenticated call runs the handler with the verified principal, not a forged one", async () => {

@@ -2,12 +2,10 @@
 
 <!-- cspell:words webtrigger workdown mypermissions -->
 
-Status: specified for slicing, 2026-12-27 (P3). Section 7 of Workdown's
-upstream request. Requires [authorities](../core/authorities.md) on the web call
-path before release. Follows the
-[principles for deferred capabilities](../README.md#principles-for-deferred-capabilities).
-Home: the webtrigger adapter, `forge-ahead-rpc/webtrigger`. API names are
-illustrative until the first slice lands.
+Status: Implemented, 2026-12-27. Release remains blocked on the installed-app
+checks in [Further Notes](#further-notes). This addresses section 7 of
+Workdown's upstream request and uses [authorities](../core/authorities.md)
+on the web call path. Home: `forge-ahead-rpc/webtrigger`.
 
 ## Problem Statement
 
@@ -16,15 +14,12 @@ during development: from a terminal, a script, a test runner, or an AI agent.
 That caller has no Forge invocation context of its own. The only credential
 it can easily present is a Jira email and API token over HTTP Basic.
 
-Today the library treats that route as fixture code. The consumer fixture's
-Jira admin authenticator shows how to verify Basic credentials, but it is not
-exported, it is marked internal-use only, and it binds the installation to an
-app-supplied site URL. Every app that wants this copies and maintains the
-fixture: credential parsing, the Jira `myself` call, failure classification,
-and the rule that it must never run in production. Workdown already did.
-Nothing in the library stops a copied authenticator from admitting Basic
-credentials in a production installation, and the copy binds trust to a
-site URL that the webtrigger's invocation context does not carry.
+Before this change, Basic admission was only available as a consumer
+fixture. Workdown copied its Jira admin authenticator and supplied a site
+URL that the invocation context did not carry. Each consumer then owned
+credential parsing, the Jira `myself` call, failure classification, and
+keeping the route out of production. The copied authenticator had no
+library-enforced environment gate.
 
 ## Solution
 
@@ -353,6 +348,9 @@ Jira admin authenticator.
   `api.atlassian.com/ex/jira/{cloudId}` base. Confirm the exact
   `installContext` shape in dynamic webtrigger invocations. Confirm that
   `environmentType` is `DEVELOPMENT` in custom development environments.
+  **Result:** Not yet verified on an installed Forge app; release is blocked
+  pending all three confirmations. Local fixture and package tests do not
+  establish these deployment facts.
 - **`STAGING`.** It is admitted only when explicitly listed. A security
   review may narrow `allow` to `DEVELOPMENT` only. That would remove one
   accepted value and wouldn't change any slice.

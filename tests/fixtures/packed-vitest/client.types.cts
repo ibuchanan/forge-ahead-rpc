@@ -6,7 +6,26 @@ import {
   type RpcClientFailure,
 } from "forge-ahead-rpc/client";
 import { createRpcTestHarness } from "forge-ahead-rpc/testing";
-import type { AuthenticationResult } from "forge-ahead-rpc/webtrigger";
+import {
+  type AuthenticationResult,
+  type JiraBasicAuthenticationResult,
+  type JiraBasicAuthenticatorOptions,
+  type JiraSiteInstallation,
+  jiraBasicAuthenticator,
+  jiraSiteInstallation,
+} from "forge-ahead-rpc/webtrigger";
+
+export function checkJiraAdmissionTypes(
+  context: unknown,
+  authorization: string,
+  options: JiraBasicAuthenticatorOptions,
+): Promise<JiraBasicAuthenticationResult> | undefined {
+  const installation: JiraSiteInstallation | undefined =
+    jiraSiteInstallation(context);
+  return (
+    installation && jiraBasicAuthenticator(options)(authorization, installation)
+  );
+}
 
 export function checkClientTypes(
   handle: Parameters<typeof createRpcTestHarness>[0],

@@ -15,6 +15,15 @@ import type {
   WebtriggerResponse,
 } from "./internal/webtrigger-types";
 
+export {
+  type JiraBasicAuthenticationResult,
+  type JiraBasicAuthenticatorOptions,
+  jiraBasicAuthenticator,
+} from "./internal/jira-basic-authenticator";
+export {
+  type JiraSiteInstallation,
+  jiraSiteInstallation,
+} from "./internal/jira-site-installation";
 export type { UserReader, WebtriggerRequest, WebtriggerResponse };
 
 /** The result of verifying credentials for a webtrigger installation. */

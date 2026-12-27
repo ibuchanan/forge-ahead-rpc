@@ -18,7 +18,9 @@ bun run typecheck
 bun test examples/tracer/dispatcher.test.ts
 ```
 
-The [consumer fixture](examples/tracer/DEVELOPMENT.md) shows the complete spec-edit, regeneration, drift-check, handler, dispatcher-test, and endpoint review workflow. Runtime exports are `forge-ahead-rpc` (`createDispatcher`, `createExecutor`, `createWebDispatcher`, `createTestProfileSelection`, `rpcErrorCatalog`), `forge-ahead-rpc/webtrigger` (`createWebtrigger`), and `forge-ahead-rpc/generator` (`generateContract`, `generateContractFiles`, build-time only), and `forge-ahead-rpc/client` (`createRpcClient`, `fetchTransport`, `webtriggerTransport`). Public types are listed in the [API reference](docs/reference/reference.md#package-exports). The internal-use-only Jira admin authenticator is [consumer fixture code](examples/tracer/jira-admin-authenticator.ts), not a package export. The generator is build-time tooling and must not be imported by deployed handlers.
+The [consumer fixture](examples/tracer/DEVELOPMENT.md) shows the complete spec-edit, regeneration, drift-check, handler, dispatcher-test, and endpoint review workflow. The [API reference](docs/reference/reference.md#package-exports) lists all runtime and type exports. The generator is build-time tooling and must not be imported by deployed handlers.
+
+The `forge-ahead-rpc/webtrigger` entry exports `createWebtrigger`, `jiraBasicAuthenticator`, and `jiraSiteInstallation`. Use an app-supplied authenticator by default. Jira apps can opt in to [Basic admission with a required environment gate](docs/reference/webtrigger.md#jira-basic-admission-optional) for development, never production. Other apps can use the gate with their own authenticator.
 
 See the [OpenRPC profile](docs/reference/openrpc-profile.md) and [development guide](DEVELOPMENT.md). Local tests do not establish deployed Forge security or production readiness.
 
@@ -92,14 +94,34 @@ Use `peer.error(endpoint, { code, message })` for a JSON-RPC error or `peer.disc
 
 For timeout tests, use `peer.pendingUntilAbort(endpoint)` and pass the caller's `AbortSignal` to fetch. The fake rejects with the abort reason; the client owns the deadline and retry policy. Use `peer.raw(endpoint, { status, headers, body })` to script exact HTTP fields, such as an HTTP 204 with no body (`{ status: 204 }`), a non-JSON body, an explicit batch reply, or a mismatched request ID. `peer.error` accepts optional JSON-RPC `data`. These fixtures represent external peers; they do not enable notifications or batches on the inbound webtrigger.
 
-### Migrate Workdown admin Commands
+### Migrate Workdown development admission
 
-Move the Jira `ADMINISTER` check out of the webtrigger authenticator. Have the
-authenticator return a [caller-scoped reader](docs/reference/webtrigger.md#user-reader)
-instead, add `"authority": ["jira:administer"]` to each admin Command's
-`x-forge-ahead` metadata, and regenerate `webPolicy`. Non-administrators now
-get `-32001 Not permitted` from admin Commands rather than HTTP 403 for the
-whole endpoint. Ordinary Commands retain their existing authorization rules.
+Replace the copied authenticator and `jiraSiteUrl` binding with these options
+on `createWebtrigger` (keep the app's selection, context, and audit wiring):
+
+```ts
+import { getAppContext } from "@forge/api";
+import { jiraBasicAuthenticator, jiraSiteInstallation } from "forge-ahead-rpc/webtrigger";
+
+const developmentAdmission = {
+  installation: jiraSiteInstallation,
+  authenticate: jiraBasicAuthenticator(),
+  environment: { read: () => getAppContext().environmentType },
+};
+```
+
+Pass the trusted Forge invocation context to the handler. Installation now
+comes from `installContext`, so use the resolved `cloudId` for site identity
+and declare `api.atlassian.com` as a backend fetch domain instead of the
+old site origin for this route. Keep an app-supplied authenticator for
+production.
+
+Add `"authority": ["jira:administer"]` to each admin Command in the OpenRPC
+contract, declare an appropriate Authority on every other web Command, and
+regenerate `webPolicy`. Basic admission returns HTTP 401 for inactive and
+non-`atlassian` accounts. An admitted non-admin gets JSON-RPC `-32001 Not
+permitted` from admin Commands instead of an endpoint-wide HTTP 403.
+`rpc.discover` still authenticates but does not check `ADMINISTER`.
 
 ### Route a peer to a local webtrigger
 

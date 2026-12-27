@@ -22,17 +22,28 @@ const basicAuthenticators = new WeakSet<object>();
 export const isJiraBasicAuthenticator = (authenticate: object) =>
   basicAuthenticators.has(authenticate);
 
+export type JiraBasicAuthenticatorOptions = {
+  fetch?: Fetch;
+  wrap?: (fetch: Fetch) => Fetch;
+};
+
+export type JiraBasicAuthenticationResult =
+  | {
+      kind: "authenticated";
+      principal: { accountId: string };
+      reader: UserReader;
+    }
+  | { kind: "unauthorized" }
+  | { kind: "unavailable" };
+
 export function jiraBasicAuthenticator({
   fetch = globalThis.fetch,
   wrap,
-}: {
-  fetch?: Fetch;
-  wrap?: (fetch: Fetch) => Fetch;
-} = {}) {
+}: JiraBasicAuthenticatorOptions = {}) {
   const authenticate = async (
     authorization: string,
     { apiBase }: { apiBase: string },
-  ) => {
+  ): Promise<JiraBasicAuthenticationResult> => {
     if (!validBasicAuthorization(authorization)) return unauthorized;
     const unavailable = { kind: "unavailable" as const };
     try {

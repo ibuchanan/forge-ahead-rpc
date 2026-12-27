@@ -256,7 +256,7 @@ test("Node 22-targeted package resolves ESM and CommonJS entries", async () => {
     [
       "run",
       "-e",
-      'import { createDispatcher } from "forge-ahead-rpc"; import * as webtrigger from "forge-ahead-rpc/webtrigger"; if (typeof createDispatcher !== "function" || typeof webtrigger.createWebtrigger !== "function" || "createJiraAdminAuthenticator" in webtrigger) process.exit(1)',
+      'import { createDispatcher } from "forge-ahead-rpc"; import { createWebtrigger, jiraBasicAuthenticator, jiraSiteInstallation } from "forge-ahead-rpc/webtrigger"; if (![createDispatcher, createWebtrigger, jiraBasicAuthenticator, jiraSiteInstallation].every(value => typeof value === "function")) process.exit(1)',
     ],
     { encoding: "utf8" },
   );
@@ -275,7 +275,11 @@ test("Node 22-targeted package resolves ESM and CommonJS entries", async () => {
       "resolveRpcProblem",
       "rpcErrorCatalog",
     ],
-    "forge-ahead-rpc/webtrigger": ["createWebtrigger"],
+    "forge-ahead-rpc/webtrigger": [
+      "createWebtrigger",
+      "jiraBasicAuthenticator",
+      "jiraSiteInstallation",
+    ],
     "forge-ahead-rpc/generator": ["generateContract", "generateContractFiles"],
     "forge-ahead-rpc/client": [
       "createRpcClient",

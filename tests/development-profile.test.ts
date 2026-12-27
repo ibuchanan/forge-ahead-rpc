@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { ok } from "@forge-ahead/errors";
-import { createJiraAdminAuthenticator } from "../examples/tracer/jira-admin-authenticator";
 import {
   createDispatcher,
   createTestProfileSelection,
@@ -142,30 +141,54 @@ test("development webtrigger authenticates every call and preserves declared exe
   const authorization = `Basic ${Buffer.from("user@example.test:token").toString("base64")}`;
   const developmentPath = "../dist-development/webtrigger.mjs";
   const developmentIndex = "../dist-development/index.mjs";
-  const { createWebtrigger: developmentWebtrigger } = (await import(
-    developmentPath
-  )) as typeof import("../src/webtrigger");
+  const {
+    createWebtrigger: developmentWebtrigger,
+    jiraBasicAuthenticator,
+    jiraSiteInstallation,
+  } = (await import(developmentPath)) as typeof import("../src/webtrigger");
   const { createTestProfileSelection: developmentSelection } = (await import(
     developmentIndex
   )) as typeof import("../src/index");
+  const authority = ["jira:administer"];
+  const protectedPolicy = {
+    first: { ...webPolicy.first, authority },
+    second: { ...webPolicy.second, authority },
+  };
   const handle = developmentWebtrigger({
     ...shared,
-    installation: (forge: { installation: typeof installation }) =>
-      forge.installation,
-    authenticate: createJiraAdminAuthenticator(async (url) => {
-      urls.push(url);
-      return url.endsWith("/myself")
-        ? { status: 200, body: { accountId: "jira-verified" } }
-        : {
-            status: 200,
-            body: { permissions: { ADMINISTER: { havePermission: true } } },
-          };
+    catalog: {
+      ...catalog,
+      methods: catalog.methods.map((method) =>
+        method["x-forge-ahead"]?.web
+          ? {
+              ...method,
+              "x-forge-ahead": { ...method["x-forge-ahead"], authority },
+            }
+          : method,
+      ),
+    },
+    webPolicy: protectedPolicy,
+    installation: jiraSiteInstallation,
+    environment: { read: () => "DEVELOPMENT" },
+    authenticate: jiraBasicAuthenticator({
+      fetch: async (url) => {
+        urls.push(url);
+        return Response.json(
+          url.endsWith("/myself")
+            ? {
+                accountId: "jira-verified",
+                accountType: "atlassian",
+                active: true,
+              }
+            : { permissions: { ADMINISTER: { havePermission: true } } },
+        );
+      },
     }),
-    context: (site, verified: { accountId: string }): Context => ({
-      installation: site,
+    context: (_site, verified): Context => ({
+      installation,
       principal: verified,
     }),
-    selection: developmentSelection(webPolicy, () => ({})),
+    selection: developmentSelection(protectedPolicy, () => ({})),
     authorize: (_method, mode) => {
       modes.push(mode);
       return true;
@@ -182,7 +205,10 @@ test("development webtrigger authenticates every call and preserves declared exe
         },
         body: JSON.stringify(call(method)),
       },
-      { installation },
+      {
+        installContext:
+          "ari:cloud:jira::site/b1234567-1234-4234-8234-123456789abc",
+      },
     );
   expect((await invoke("first", "Bearer invalid")).statusCode).toBe(401);
   expect(urls).toEqual([]);
@@ -204,7 +230,9 @@ test("development webtrigger authenticates every call and preserves declared exe
       ({ name }: { name: string }) => name,
     ),
   ).toEqual(["first", "second"]);
-  expect(urls).toHaveLength(10);
+  expect(urls.filter((url) => url.endsWith("/myself"))).toHaveLength(5);
+  // Only the two Commands that pass the execution checks reach the Authority.
+  expect(urls.filter((url) => url.includes("/mypermissions?"))).toHaveLength(2);
   expect(modes).toEqual(["asUser", "asUser", "asApp"]);
 });
 
