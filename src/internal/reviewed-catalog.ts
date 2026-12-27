@@ -108,7 +108,7 @@ export function publishedDocument(
 
 /** Project selected methods and transitively referenced schemas; strip private metadata. */
 function webDocument(
-  document: OpenRpcDocument,
+  document: Catalog["document"],
   names: { has(name: string): boolean },
 ): OpenRpcDocument {
   const { components, copySchema } = publishedSchemas(
@@ -118,22 +118,13 @@ function webDocument(
     .filter((method) => names.has(method.name))
     .map((method) => ({
       name: method.name,
-      ...copyDefined(method, ["summary", "description"]),
-      ...(method.errors !== undefined
-        ? {
-            errors: method.errors.map((error) => ({
-              code: error.code,
-              message: error.message,
-              ...(error.data !== undefined
-                ? { data: structuredClone(error.data) }
-                : {}),
-            })),
-          }
-        : {}),
-      ...copyDefined(method, ["x-retryable-errors", "x-error-remediation"], {
-        "x-retryable-errors": (errors) => [...(errors ?? [])],
-        "x-error-remediation": (remediation) => structuredClone(remediation),
-      }),
+      ...copyDefined(method, [
+        "summary",
+        "description",
+        "errors",
+        "x-retryable-errors",
+        "x-error-remediation",
+      ]),
       paramStructure: "by-name" as const,
       params: method.params.map((param) => ({
         name: param.name,

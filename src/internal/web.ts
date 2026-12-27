@@ -82,8 +82,11 @@ export function webDispatcher<Context>(
     },
     (routable) => {
       const served = view.serve(routable);
+      // Callers can edit returned documents without changing the reviewed catalog.
+      const discoverySnapshot = (selected?: Record<string, Mode>) =>
+        structuredClone(served.publish(selected));
       return {
-        publicDocument: served.publish(),
+        publicDocument: discoverySnapshot(),
         async guard(method, context, emit) {
           const policy = served.select(selection(context)).get(method);
           if (!policy) {
@@ -110,7 +113,7 @@ export function webDispatcher<Context>(
             return err({ name: "forbidden" });
           if (Object.keys(params).length !== 0)
             return err({ name: "invalid-params" });
-          return ok(served.publish(selection(context)));
+          return ok(discoverySnapshot(selection(context)));
         },
       };
     },

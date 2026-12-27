@@ -65,6 +65,37 @@ test("public discovery preserves author-declared inline errors and static JSON d
   });
 });
 
+test("discovery retains the reviewed error metadata after the source catalog is edited", async () => {
+  const data = { fields: ["title"] };
+  const error = { code: -32004, message: "Field unreadable", data };
+  const inlineErrors = [error];
+  const retryable = [-32004];
+  const remediation = {
+    description: "Choose a next step",
+    actions: { correct_input: "Fix the input" },
+  };
+  const source = withMetadata({
+    errors: inlineErrors,
+    "x-retryable-errors": retryable,
+    "x-error-remediation": remediation,
+  });
+  const web = createWebDispatcher({ ...options, catalog: source });
+  const expected = structuredClone(web.publicDocument);
+
+  error.message = "Changed message";
+  inlineErrors.push({ code: -32005, message: "New error", data });
+  data.fields.push("body");
+  retryable.push(-32005);
+  remediation.description = "Changed description";
+  remediation.actions.correct_input = "Changed action";
+
+  expect(await web.dispatch(discover, {})).toEqual({
+    jsonrpc: "2.0",
+    id: 1,
+    result: expected,
+  });
+});
+
 test("generation and web construction reject malformed remediation on a hidden Command", () => {
   const valid = {
     description: "Next steps",
@@ -333,8 +364,9 @@ test("metadata remains isolated across context selection and mutable discovery r
     selection: (context: { visible: boolean }) =>
       context.visible ? { "export.document": "asApp" as const } : {},
   });
+  const expected = structuredClone(web.publicDocument);
   const first = await web.dispatch(discover, { visible: true });
-  expect(first).toEqual({ jsonrpc: "2.0", id: 1, result: web.publicDocument });
+  expect(first).toEqual({ jsonrpc: "2.0", id: 1, result: expected });
   if (first && !Array.isArray(first) && "result" in first) {
     const doc = first.result as OpenRpcDocument;
     doc.methods[0]?.errors?.push({ code: 42, message: "tampered" });
@@ -348,8 +380,9 @@ test("metadata remains isolated across context selection and mutable discovery r
   expect(await web.dispatch(discover, { visible: true })).toEqual({
     jsonrpc: "2.0",
     id: 1,
-    result: web.publicDocument,
+    result: expected,
   });
+  expect(web.publicDocument).toEqual(expected);
   expect(original).toEqual(before);
 });
 

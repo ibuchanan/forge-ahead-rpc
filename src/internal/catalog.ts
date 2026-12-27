@@ -109,23 +109,29 @@ function parseRemediation(method: Record<string, unknown>, name: string) {
   const entries = Object.entries(object(actions, `${where}.actions`));
   if (entries.length === 0)
     fail(`${where}.actions`, "expected nonempty object");
-  return Object.fromEntries(
-    entries.map(([action, message]) => {
-      const path = `${where}.actions.${action}`;
-      if (!/^[a-z][a-z0-9_]*$/.test(action)) fail(path, "invalid action name");
-      if (typeof message !== "string" || message.length === 0)
-        fail(path, "expected nonempty string");
-      return [action, message] as const;
-    }),
-  );
+  return {
+    description,
+    actions: Object.fromEntries(
+      entries.map(([action, message]) => {
+        const path = `${where}.actions.${action}`;
+        if (!/^[a-z][a-z0-9_]*$/.test(action))
+          fail(path, "invalid action name");
+        if (typeof message !== "string" || message.length === 0)
+          fail(path, "expected nonempty string");
+        return [action, message] as const;
+      }),
+    ),
+  };
 }
+
+type ParsedMethod = Omit<OpenRpcMethod, "x-forge-ahead">;
 
 /** An OpenRPC document checked once, plus each Command's normalized schemas and Remediation. */
 export type Catalog = {
-  document: OpenRpcDocument;
+  document: Omit<OpenRpcDocument, "methods"> & { methods: ParsedMethod[] };
   methods: readonly {
     name: string;
-    method: OpenRpcMethod;
+    method: ParsedMethod;
     input: OpenRpcSchema;
     output: OpenRpcSchema;
     policy: ReviewedPolicy | undefined;
@@ -329,35 +335,40 @@ function parseMethod(
   const parsed = methodSchemas(method, where, validateSchema);
   return {
     name,
-    method: typedMethod(name, method, parsed),
+    method: typedMethod(name, method, parsed, remediation),
     input: parsed.input,
     output: parsed.output,
     policy,
-    remediation,
+    remediation: remediation?.actions,
   };
 }
 
-/** Construct the typed method only after the entire profile has been checked. */
+/** Construct the owned method only after the entire profile has been checked. */
 function typedMethod(
   name: string,
   method: Record<string, unknown>,
   parsed: ReturnType<typeof methodSchemas>,
-): OpenRpcMethod {
+  remediation: ParsedMethod["x-error-remediation"],
+): ParsedMethod {
+  const source = method as Partial<ParsedMethod>;
   return {
     name,
-    ...copyDefined(method as Partial<OpenRpcMethod>, [
-      "summary",
-      "description",
-    ]),
+    ...copyDefined(source, ["summary", "description"]),
     paramStructure: "by-name",
     params: parsed.params,
     result: parsed.result,
-    ...copyDefined(method as Partial<OpenRpcMethod>, [
-      "errors",
-      "x-retryable-errors",
-      "x-error-remediation",
-      "x-forge-ahead",
-    ]),
+    ...copyDefined(source, ["errors", "x-retryable-errors"], {
+      errors: (errors) =>
+        errors?.map(({ code, message, data }) => ({
+          code,
+          message,
+          ...(data !== undefined ? { data: structuredClone(data) } : {}),
+        })),
+      "x-retryable-errors": (errors) => errors && [...errors],
+    }),
+    ...(remediation === undefined
+      ? {}
+      : { "x-error-remediation": remediation }),
   };
 }
 
@@ -386,7 +397,7 @@ export function parseCatalog(document: unknown): Catalog {
   const reviewed = new Map(
     methods.flatMap(({ name, policy }) => (policy ? [[name, policy]] : [])),
   );
-  const parsedDocument: OpenRpcDocument = {
+  const parsedDocument: Catalog["document"] = {
     openrpc: "1.3.2",
     info: { title: info["title"], version: info["version"] },
     methods: methods.map(({ method }) => method),
