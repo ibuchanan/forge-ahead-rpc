@@ -3,6 +3,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { err, ok, type Result } from "@forge-ahead/errors";
 import { type Catalog, parseCatalog } from "./internal/catalog";
 import {
+  failConfiguration,
   RpcConfigurationError,
   type RpcContractDriftEntry,
 } from "./internal/configuration-error";
@@ -75,8 +76,9 @@ function selectComponents(
   return (validatorsOption?.components ?? []).map((name) => {
     const where = "validators.components";
     const schema = componentSchemas.get(name);
-    if (!schema) fail(where, `unknown component ${name}`);
-    if (selected.has(name)) fail(where, `duplicate component ${name}`);
+    if (!schema) failConfiguration(where, `unknown component ${name}`);
+    if (selected.has(name))
+      failConfiguration(where, `duplicate component ${name}`);
     checkTypeName(name, where, "component");
     selected.add(name);
     return { name, schema, validator: `validate${name}` };
@@ -291,7 +293,10 @@ function buildExternalFiles(
     const where = "validators.schemas";
     checkTypeName(name, where, "external schema");
     if (componentSchemas.has(name))
-      fail(where, `external schema name collides with component ${name}`);
+      failConfiguration(
+        where,
+        `external schema name collides with component ${name}`,
+      );
     const { code, declarations } = generateExternalSchema(
       readJson(entry.path),
       entry.path,
@@ -302,7 +307,7 @@ function buildExternalFiles(
       [`${entry.out}.d.ts`, declarations],
     ] as const) {
       if (paths.has(resolve(path)))
-        fail("validators.schemas", `duplicate output path ${path}`);
+        failConfiguration(where, `duplicate output path ${path}`);
       paths.add(resolve(path));
       files.push([path, content]);
     }

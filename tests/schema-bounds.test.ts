@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { ok } from "@forge-ahead/errors";
 import { generateContract } from "../src/generator";
-import { createDispatcher } from "../src/index";
+import { createDispatcher, RpcConfigurationError } from "../src/index";
 import type { OpenRpcSchema } from "./contract-types";
 
 type Validators = Record<string, (value: unknown) => boolean>;
@@ -126,15 +127,25 @@ console.log(JSON.stringify([validate({ value: ${JSON.stringify(literal)} }), val
   expect(JSON.parse(result.stdout)).toEqual([true, false]);
 });
 
-test("generation names an unsupported Ajv runtime helper", () => {
+test("generation reports an unsupported Ajv runtime helper as invalid configuration", () => {
   // Ajv uses its deep-equality helper for enums with 200 or more values.
   const values = Array.from({ length: 200 }, (_, index) => `value-${index}`);
-  expect(() =>
-    generateContract(
-      catalog({ type: "string", enum: values }, { type: "boolean" }),
-      "fixture.json",
-    ),
-  ).toThrow(/unsupported Ajv runtime helper.*ajv\/dist\/runtime\/equal/);
+  assert.throws(
+    () =>
+      generateContract(
+        catalog({ type: "string", enum: values }, { type: "boolean" }),
+        "fixture.json",
+      ),
+    (error) => {
+      assert.ok(error instanceof RpcConfigurationError);
+      assert.equal(error.kind, "config-invalid");
+      assert.match(
+        error.message,
+        /unsupported Ajv runtime helper.*ajv\/dist\/runtime\/equal/,
+      );
+      return true;
+    },
+  );
 });
 
 test("a bounded string pattern is enforced by the generated validators", () => {

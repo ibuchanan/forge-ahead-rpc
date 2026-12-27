@@ -7,15 +7,17 @@ import {
 import { auditEmitter, type DispatchAudit } from "./audit";
 import { type ErrorMember, errorMember, resolveErrors } from "./errors";
 import {
+  type DispatcherOptions,
   type ExecutionFailure,
   executor,
-  type Options,
   routableCommands,
 } from "./executor";
 import { createRemediation, type PreHandlerFailure } from "./remediation";
 import { isPlainObject, isRequestId } from "./shapes";
 
-export type Response =
+const discoveryMethod = "rpc.discover";
+
+export type JsonRpcResponse =
   | { jsonrpc: "2.0"; id: string | number | null; result: unknown }
   | { jsonrpc: "2.0"; id: string | number | null; error: ErrorMember };
 
@@ -47,7 +49,7 @@ type Adapter<Context> = {
 function validateEnvelope(
   request: unknown,
   member: (name: "parse-error" | "invalid-request") => ErrorMember,
-): Result<Request, Response> {
+): Result<Request, JsonRpcResponse> {
   let parsed: unknown = request;
   if (typeof request === "string") {
     try {
@@ -78,13 +80,16 @@ export function admissionPipeline<
   Context,
   const Catalog extends Record<string, CatalogProblemDefinition>,
 >(
-  options: Options<Context> & { errorCatalog?: Catalog },
+  options: DispatcherOptions<Context> & { errorCatalog?: Catalog },
   { guard, discover }: Adapter<Context> = {},
   commands = routableCommands(options),
 ) {
   type Failure = ExecutionFailure<Extract<keyof Catalog, string>>;
   const errors = resolveErrors<Catalog>(options.errorCatalog);
-  const remediation = createRemediation(options);
+  const remediation = createRemediation(
+    options,
+    (method) => method !== discoveryMethod,
+  );
   const execute = executor<Context, Catalog>(commands, remediation, errors);
 
   type Call<Params = unknown> = {
@@ -137,7 +142,7 @@ export function admissionPipeline<
 
   const routeDispatch = discover
     ? (call: Call<Request["params"]>, emit: Emit) =>
-        call.method === "rpc.discover"
+        call.method === discoveryMethod
           ? safely(() => discover(call.params, call.context, emit))
           : guardedExecute(call, emit)
     : guardedExecute;
@@ -147,7 +152,7 @@ export function admissionPipeline<
       request: unknown,
       context: Context,
       audit?: DispatchAudit,
-    ): Promise<Response> {
+    ): Promise<JsonRpcResponse> {
       const validated = validateEnvelope(request, errors.member);
       if (validated.isErr()) return validated.error;
       const { method, params, id } = validated.value;

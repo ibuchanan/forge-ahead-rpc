@@ -43,7 +43,7 @@ export function isPlainRecord(
   return prototype === Object.prototype || prototype === null;
 }
 
-/** Throw a consistently located validation error. */
+/** Throw a located issue in the catalog or schema being validated. */
 export function fail(where: string, reason: string): never {
   throw new RpcConfigurationError("catalog-invalid", `${where}: ${reason}`, {
     where,

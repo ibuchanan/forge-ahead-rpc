@@ -1,9 +1,9 @@
 import {
   type Catalog,
-  type Mode,
-  type Policy,
+  type ExecutionMode,
   parseCatalog,
   type ReviewedPolicy,
+  type ReviewedPolicyTable,
 } from "./catalog";
 import { RpcConfigurationError } from "./configuration-error";
 import type { OpenRpcDocument, OpenRpcSchema } from "./openrpc";
@@ -47,7 +47,7 @@ function publishedSchemas(schemas: SchemaRecord) {
 type GeneratedReview = Pick<
   RemediationOptions,
   "remediationActions" | "remediationDescriptions"
-> & { webPolicy: Policy };
+> & { webPolicy: ReviewedPolicyTable };
 
 function assertReviewedArtifact(
   artifact: string,
@@ -99,7 +99,7 @@ export function reviewedCatalog(
   const hasCritical = [...reviewed.keys()].some(critical);
   const serve = (routable: (name: string) => boolean) => {
     const served = new Map([...reviewed].filter(([name]) => routable(name)));
-    const select = (selection: Record<string, Mode>) => {
+    const select = (selection: Record<string, ExecutionMode>) => {
       const selected = new Map<string, ReviewedPolicy>();
       for (const [name, policy] of served) {
         if (!Object.hasOwn(selection, name)) continue;
@@ -114,7 +114,7 @@ export function reviewedCatalog(
     };
     return {
       select,
-      publish: (selection?: Record<string, Mode>) =>
+      publish: (selection?: Record<string, ExecutionMode>) =>
         webDocument(
           document,
           selection === undefined ? served : select(selection),
@@ -133,7 +133,7 @@ export function reviewedCatalog(
 /** Publish the reviewed maximum, or the reviewed Commands selected by an installation. */
 export function publishedDocument(
   catalog: OpenRpcDocument,
-  selection?: Record<string, Mode>,
+  selection?: Record<string, ExecutionMode>,
 ): OpenRpcDocument {
   return reviewedCatalog(catalog)
     .serve(() => true)

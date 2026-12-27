@@ -107,18 +107,3 @@ test("only pre-handler hints default the description, from an enumerable action"
     }).preHandlerFailure(failure),
   ).toEqual({ kind: "invalid-params" });
 });
-
-test("discovery never carries a hint, even with a declared action", () => {
-  const discovery = "rpc.discover";
-  const hint = { action, message };
-  const policy = createRemediation({
-    remediationActions: { [discovery]: [action] },
-    remediation: () => hint,
-  });
-  expect(
-    policy.handlerData(discovery, { remediation: hint, keep: true }),
-  ).toEqual({ keep: true });
-  expect(policy.preHandlerFailure({ ...failure, method: discovery })).toEqual({
-    kind: "invalid-params",
-  });
-});

@@ -7,9 +7,9 @@ export type {
 } from "./internal/audit";
 export { createAuditSession } from "./internal/audit";
 export type {
-  Mode as ExecutionMode,
-  Policy as ReviewedPolicyTable,
+  ExecutionMode,
   ReviewedPolicy,
+  ReviewedPolicyTable,
 } from "./internal/catalog";
 export type {
   RpcConfigurationErrorKind,
@@ -21,13 +21,10 @@ export type {
   DiscoveryMismatch,
 } from "./internal/discovery-check";
 export { checkDiscovery } from "./internal/discovery-check";
-export type { Response as JsonRpcResponse } from "./internal/dispatch";
+export type { JsonRpcResponse } from "./internal/dispatch";
 export { createDispatcher, createExecutor } from "./internal/dispatcher";
 export { resolveRpcProblem, rpcErrorCatalog } from "./internal/errors";
-export type {
-  ExecutionFailure,
-  Options as DispatcherOptions,
-} from "./internal/executor";
+export type { DispatcherOptions, ExecutionFailure } from "./internal/executor";
 export type { NotificationFailure } from "./internal/notifier";
 export { createNotifier } from "./internal/notifier";
 export type { OpenRpcDocument } from "./internal/openrpc";

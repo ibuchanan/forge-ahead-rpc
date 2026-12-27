@@ -1,6 +1,7 @@
+import { failConfiguration } from "./configuration-error";
 import type { OpenRpcSchema } from "./openrpc";
 import { kindOf } from "./schema-keywords";
-import { fail, isIdentifier } from "./shapes";
+import { isIdentifier } from "./shapes";
 
 // Contract exports, imports, and utility types referenced by emitted aliases.
 const reservedNames = new Set([
@@ -23,9 +24,10 @@ export function checkTypeName(
   where: string,
   kind: "component" | "external schema",
 ) {
-  if (reservedNames.has(name)) fail(where, `reserved ${kind} name ${name}`);
+  if (reservedNames.has(name))
+    failConfiguration(where, `reserved ${kind} name ${name}`);
   if (!isIdentifier(name) || invalidTypeName.test(name))
-    fail(
+    failConfiguration(
       where,
       `invalid ${kind === "component" ? "component type" : kind} name ${name}`,
     );

@@ -35,7 +35,8 @@ Use `instanceof RpcConfigurationError` and branch on `error.kind`:
   the contract.
 - `config-invalid`: Audit configuration is unusable, a required audit publisher
   is missing, the notifier validator map does not match, a client endpoint is
-  not HTTPS, or the generator mode is invalid.
+  not HTTPS, the generator's options are invalid, or the generator cannot emit
+  standalone ESM validators.
 - `selection-invalid`: An installation selects a reviewed Command at a different
   execution mode.
 

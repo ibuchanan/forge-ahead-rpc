@@ -1,23 +1,26 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
 import type { DispatchAudit } from "./audit";
-import type { Mode, Policy } from "./catalog";
-import { admissionPipeline, type Response } from "./dispatch";
+import type { ExecutionMode, ReviewedPolicyTable } from "./catalog";
+import { admissionPipeline, type JsonRpcResponse } from "./dispatch";
 import type { ErrorMember } from "./errors";
-import { type Options, routableCommands } from "./executor";
+import { type DispatcherOptions, routableCommands } from "./executor";
 import type { OpenRpcDocument } from "./openrpc";
 import { reviewedCatalog } from "./reviewed-catalog";
 
 /** Criticality comes only from the reviewed policy, so the core `critical` callback is not accepted. */
-export type WebOptions<Context> = Omit<Options<Context>, "critical"> & {
+export type WebOptions<Context> = Omit<
+  DispatcherOptions<Context>,
+  "critical"
+> & {
   /** Generated reviewed maximum; must match the catalog before serving requests. */
-  webPolicy: Policy;
+  webPolicy: ReviewedPolicyTable;
   catalog: OpenRpcDocument;
   /** Trusted installation selection; absence exposes no application method. */
-  selection?: (context: Context) => Record<string, Mode>;
+  selection?: (context: Context) => Record<string, ExecutionMode>;
   /** App-owned authorization (not authentication); defaults to deny. */
   authorize?: (
     method: string,
-    mode: Mode,
+    mode: ExecutionMode,
     context: Context,
   ) => boolean | Promise<boolean>;
   /** Confirm Forge can act as the Jira-verified user in trusted context; required for asUser. */
@@ -33,7 +36,7 @@ export type WebDispatcher<Context> = {
     request: unknown,
     context: Context,
     audit?: DispatchAudit,
-  ): Promise<Response>;
+  ): Promise<JsonRpcResponse>;
   invoke(
     method: string,
     params: unknown,
@@ -56,7 +59,7 @@ export function webDispatcher<Context>(
   const selection = (context: Context) => options.selection?.(context) ?? {};
   const authorize = async (
     method: string,
-    mode: Mode,
+    mode: ExecutionMode,
     context: Context,
     emit: DispatchAudit["emit"],
   ): Promise<"allowed" | "denied" | "unavailable"> => {
@@ -76,7 +79,7 @@ export function webDispatcher<Context>(
   const commands = routableCommands(options);
   const served = view.serve((name) => commands.has(name));
   // Callers can edit returned documents without changing the reviewed catalog.
-  const discoverySnapshot = (selected?: Record<string, Mode>) =>
+  const discoverySnapshot = (selected?: Record<string, ExecutionMode>) =>
     structuredClone(served.publish(selected));
   const { dispatch, invoke } = admissionPipeline(
     {

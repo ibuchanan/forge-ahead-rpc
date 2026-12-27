@@ -197,6 +197,21 @@ test("neither dispatcher asks for or emits a remediation hint on discovery error
     remediationActions: { [discovery]: ["correct_input"] },
     remediation,
   });
+  const coreWithHandlerHint = createDispatcher({
+    handlers: {
+      [discovery]: async () =>
+        err({
+          name: "command-failed",
+          data: {
+            remediation: { action: "correct_input", message: description },
+            keep: true,
+          },
+        }),
+    },
+    inputValidators: { [discovery]: () => true },
+    outputValidators: { [discovery]: () => true },
+    remediationActions: { [discovery]: ["correct_input"] },
+  });
   const web = createWebDispatcher({
     catalog: catalog(command(method, "standard")),
     webPolicy: { [method]: { execution: "asApp", audit: "standard" } },
@@ -222,6 +237,11 @@ test("neither dispatcher asks for or emits a remediation hint on discovery error
     jsonrpc: "2.0",
     id: 7,
     error: invalidParams,
+  });
+  expect(await coreWithHandlerHint(request(discovery), {})).toEqual({
+    jsonrpc: "2.0",
+    id: 7,
+    error: { code: -32000, message: "Command failed", data: { keep: true } },
   });
   expect(await web.dispatch(request(discovery), {})).toEqual({
     jsonrpc: "2.0",

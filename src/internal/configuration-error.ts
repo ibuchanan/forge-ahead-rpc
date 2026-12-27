@@ -45,3 +45,7 @@ export const RpcConfigurationError = class RpcConfigurationError extends Error {
   new (...args: ConfigurationErrorArgs): RpcConfigurationError;
   readonly prototype: RpcConfigurationError;
 };
+
+export function failConfiguration(where: string, reason: string): never {
+  throw new RpcConfigurationError("config-invalid", `${where}: ${reason}`);
+}

@@ -16,13 +16,13 @@ import {
 const isMethodName = (name: unknown): name is string =>
   typeof name === "string" && name.split(".").every(isIdentifier);
 
-export type Mode = "asApp" | "asUser";
+export type ExecutionMode = "asApp" | "asUser";
 export type AuditLevel = "standard" | "critical";
 /** Reviewed web exposure for one method. */
-export type ReviewedPolicy = { execution: Mode; audit: AuditLevel };
+export type ReviewedPolicy = { execution: ExecutionMode; audit: AuditLevel };
 /** Generated web policy indexed by method name. */
-export type Policy = Record<string, ReviewedPolicy>;
-function isMode(value: unknown): value is Mode {
+export type ReviewedPolicyTable = Record<string, ReviewedPolicy>;
+function isMode(value: unknown): value is ExecutionMode {
   return value === "asApp" || value === "asUser";
 }
 

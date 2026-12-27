@@ -11,6 +11,16 @@ All notable changes to this project are documented here.
   If constructing a `contract-drift` error, pass the drift entries as the
   third argument rather than passing `undefined` followed by the entries.
 
+- Invalid generator options and unsupported Ajv standalone output now report
+  `config-invalid` rather than `catalog-invalid`. Catalog and schema validation
+  failures still report `catalog-invalid` with an `issue`.
+
+### Notifier catalog migration
+
+- **Breaking:** `createNotifier` now requires an `OpenRpcDocument`, the same
+  catalog type accepted by the web dispatcher. Pass a typed catalog rather than
+  an untyped value.
+
 ### Failure classification migration
 
 - **Breaking:** Match library failures on `kind`. Replace `.name` with `.kind`

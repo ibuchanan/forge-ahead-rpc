@@ -1,6 +1,7 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
 import { parseCatalog } from "./catalog";
 import { RpcConfigurationError } from "./configuration-error";
+import type { OpenRpcDocument } from "./openrpc";
 import { ownValue } from "./shapes";
 
 type Envelope = { jsonrpc: "2.0"; method: string; params: unknown };
@@ -22,7 +23,7 @@ export function createNotifier<
   validators,
   send,
 }: {
-  catalog: unknown;
+  catalog: OpenRpcDocument;
   validators: Validators;
   send: (envelope: Validated<Validators[keyof Validators]>) => Receipt;
 }) {

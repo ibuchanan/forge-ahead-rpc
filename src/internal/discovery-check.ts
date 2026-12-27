@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { err, ok, type ResultAsync } from "@forge-ahead/errors";
-import type { Mode } from "./catalog";
+import type { ExecutionMode } from "./catalog";
 import type { RpcClientFailure } from "./client";
 import { failureError } from "./failure";
 import type { OpenRpcDocument } from "./openrpc";
@@ -36,7 +36,7 @@ export type DiscoveryMismatch = Error & {
 export function checkDiscovery(
   client: { call(method: string): ResultAsync<unknown, RpcClientFailure> },
   catalog: OpenRpcDocument,
-  selection?: Record<string, Mode>,
+  selection?: Record<string, ExecutionMode>,
 ): ResultAsync<{ digest: string }, DiscoveryMismatch | RpcClientFailure> {
   const expected = publishedDocument(catalog, selection);
   const digest = `sha256:${createHash("sha256").update(canonical(expected)).digest("hex")}`;

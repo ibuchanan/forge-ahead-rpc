@@ -43,8 +43,13 @@ test("component selections reject missing, repeated, and reserved names", async 
           out,
           validators: { components },
         });
-    expect(run("Missing")).toThrow("unknown component Missing");
-    expect(run("Item", "Item")).toThrow("duplicate component Item");
+    const rejects = (diagnostic: string) =>
+      expect.objectContaining({
+        kind: "config-invalid",
+        message: expect.stringContaining(diagnostic),
+      });
+    expect(run("Missing")).toThrow(rejects("unknown component Missing"));
+    expect(run("Item", "Item")).toThrow(rejects("duplicate component Item"));
     for (const name of [
       "Commands",
       "HandlerMap",
@@ -55,10 +60,10 @@ test("component selections reject missing, repeated, and reserved names", async 
       "Record",
       "remediationActions",
     ]) {
-      expect(run(name)).toThrow(`reserved component name ${name}`);
+      expect(run(name)).toThrow(rejects(`reserved component name ${name}`));
     }
     for (const name of ["string", "class"]) {
-      expect(run(name)).toThrow(`invalid component type name ${name}`);
+      expect(run(name)).toThrow(rejects(`invalid component type name ${name}`));
     }
   });
 });

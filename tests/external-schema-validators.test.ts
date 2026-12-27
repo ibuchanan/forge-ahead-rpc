@@ -235,7 +235,12 @@ test("external schema names cannot shadow components or generated types", async 
           spec,
           validators: { schemas: { [name]: entry } },
         }),
-      ).toThrow(diagnostic);
+      ).toThrow(
+        expect.objectContaining({
+          kind: "config-invalid",
+          message: expect.stringContaining(diagnostic),
+        }),
+      );
     }
   });
 });

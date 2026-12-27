@@ -1,16 +1,16 @@
 import type { CatalogProblemDefinition, Result } from "@forge-ahead/errors";
 import type { DispatchAudit } from "./audit";
-import { admissionPipeline, type Response } from "./dispatch";
-import type { ExecutionFailure, Options } from "./executor";
+import { admissionPipeline, type JsonRpcResponse } from "./dispatch";
+import type { DispatcherOptions, ExecutionFailure } from "./executor";
 
 /** In-memory single-call JSON-RPC 2.0 subset. Context is supplied by the caller, never the request. */
 export function createDispatcher<Context>(
-  options: Options<Context>,
+  options: DispatcherOptions<Context>,
 ): (
   request: unknown,
   context: Context,
   audit?: DispatchAudit,
-) => Promise<Response> {
+) => Promise<JsonRpcResponse> {
   return admissionPipeline(options).dispatch;
 }
 
@@ -22,7 +22,7 @@ export function createExecutor<
     never
   >,
 >(
-  options: Options<Context> & { errorCatalog?: Catalog },
+  options: DispatcherOptions<Context> & { errorCatalog?: Catalog },
 ): (
   method: string,
   params: unknown,

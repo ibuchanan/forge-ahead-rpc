@@ -1,6 +1,6 @@
 import Ajv, { type AnySchema } from "ajv";
 import standaloneCode from "ajv/dist/standalone/index.js";
-import { fail } from "./shapes";
+import { failConfiguration } from "./configuration-error";
 
 /** Compile named schemas and emit the module's public bindings and types. */
 export function buildValidatorModule(
@@ -33,19 +33,22 @@ export function buildValidatorModule(
     )
     .replace(/^export const ([\w$]+) =/gm, (statement, name: string) => {
       if (!expectedExports.delete(name))
-        fail("validators", `unexpected Ajv standalone export: ${name}`);
+        failConfiguration(
+          "validators",
+          `unexpected Ajv standalone export: ${name}`,
+        );
       return directExports.has(name) ? statement : `const ${name} =`;
     })
     // Remove Ajv's formatting newlines to preserve the existing artifact bytes.
     .replaceAll("\n", "");
   if (expectedExports.size)
-    fail(
+    failConfiguration(
       "validators",
       `missing Ajv standalone exports: ${[...expectedExports].join(", ")}`,
     );
   if (code.includes("require(")) {
     const helper = /require\(["']([^"']+)["']\)/.exec(code)?.[1];
-    fail(
+    failConfiguration(
       "validators",
       `unsupported Ajv runtime helper in ESM output: ${helper ?? "require("}`,
     );

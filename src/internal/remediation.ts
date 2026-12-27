@@ -57,9 +57,12 @@ function readHint(
 }
 
 /** Apply a Command's declared Remediation to both sources of error data. */
-export function createRemediation(options: RemediationOptions) {
+export function createRemediation(
+  options: RemediationOptions,
+  allowsHints?: (method: string) => boolean,
+) {
   const actionsFor = (method: string) =>
-    method === "rpc.discover"
+    allowsHints?.(method) === false
       ? []
       : (ownValue(options.remediationActions, method) ?? []);
 

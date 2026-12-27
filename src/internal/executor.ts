@@ -27,7 +27,7 @@ type Handler<Context> = (
   context: Context,
 ) => Promise<Result<unknown, unknown>>;
 
-export type Options<Context> = RemediationOptions & {
+export type DispatcherOptions<Context> = RemediationOptions & {
   handlers: Record<string, Handler<Context>>;
   /** Named app definitions can override built-in titles (not codes) and register failures. */
   errorCatalog?: Record<string, CatalogProblemDefinition>;
@@ -69,7 +69,7 @@ export function routableCommands<Context>({
   handlers,
   inputValidators,
   outputValidators,
-}: Options<Context>): ReadonlyMap<string, Command<Context>> {
+}: DispatcherOptions<Context>): ReadonlyMap<string, Command<Context>> {
   const commands = new Map<string, Command<Context>>();
   for (const method of Object.getOwnPropertyNames(handlers)) {
     const handler = ownValue(handlers, method);
