@@ -9,48 +9,45 @@ import { RpcConfigurationError } from "./configuration-error";
 import type { OpenRpcDocument } from "./openrpc";
 import type { RemediationOptions } from "./remediation";
 import { publishedSchemas } from "./schema-profile";
-import { canonical, copyDefined, ownValue } from "./shapes";
+import { canonical, copyDefined } from "./shapes";
 
 type GeneratedReview = Pick<
   RemediationOptions,
   "remediationActions" | "remediationDescriptions"
 > & { webPolicy: Policy };
 
+function assertReviewedArtifact(
+  artifact: string,
+  supplied: unknown,
+  expected: unknown,
+) {
+  if (canonical(supplied) !== canonical(expected))
+    throw new RpcConfigurationError(
+      "contract-drift",
+      `reviewed ${artifact} drift; regenerate contract`,
+    );
+}
+
 function checkReview(
   supplied: GeneratedReview,
   { reviewed, remediationActions, remediationDescriptions }: Catalog,
 ) {
-  if (canonical(Object.fromEntries(reviewed)) !== canonical(supplied.webPolicy))
-    throw new RpcConfigurationError(
-      "contract-drift",
-      "reviewed web policy drift; regenerate contract",
+  assertReviewedArtifact(
+    "web policy",
+    supplied.webPolicy,
+    Object.fromEntries(reviewed),
+  );
+  if (supplied.remediationActions !== undefined)
+    assertReviewedArtifact(
+      "remediation actions",
+      supplied.remediationActions,
+      remediationActions,
     );
-  const actionsByMethod = supplied.remediationActions;
-  if (
-    actionsByMethod !== undefined &&
-    (Object.keys(actionsByMethod).length !==
-      Object.keys(remediationActions).length ||
-      Object.entries(remediationActions).some(([method, actions]) => {
-        const names = ownValue(actionsByMethod, method);
-        return (
-          !Array.isArray(names) ||
-          names.length !== actions.length ||
-          actions.some((action) => !names.includes(action))
-        );
-      }))
-  )
-    throw new RpcConfigurationError(
-      "contract-drift",
-      "reviewed remediation actions drift; regenerate contract",
-    );
-  if (
-    supplied.remediationDescriptions !== undefined &&
-    canonical(supplied.remediationDescriptions) !==
-      canonical(remediationDescriptions)
-  )
-    throw new RpcConfigurationError(
-      "contract-drift",
-      "reviewed remediation descriptions drift; regenerate contract",
+  if (supplied.remediationDescriptions !== undefined)
+    assertReviewedArtifact(
+      "remediation descriptions",
+      supplied.remediationDescriptions,
+      remediationDescriptions,
     );
 }
 

@@ -36,6 +36,9 @@ All notable changes to this project are documented here.
 - **Breaking:** Discovery now publishes `x-error-remediation` for exposed
   Commands that declare it. Update strict discovery readers or snapshots to
   accept this method extension. Hidden Commands remain private.
+- **Breaking:** Web dispatcher construction rejects supplied Remediation
+  action lists that differ from declaration order, even when they contain the
+  same actions. Regenerate the contract rather than sorting these lists.
 - Regenerate the contract and check it in. The new `remediation.ts` exports
   `remediationActions` and, when declared, `remediationDescriptions`;
   `contract.ts` adds `RemediationAction<M>` when actions are declared.

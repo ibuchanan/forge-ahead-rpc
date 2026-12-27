@@ -678,7 +678,7 @@ test("web advice is skipped except for selected Commands with a vocabulary", asy
   expect(calls).toEqual([]);
 });
 
-test("a supplied web remediation vocabulary must match the catalog", () => {
+test("supplied web Remediation actions must match the catalog in declaration order", () => {
   const catalog = {
     ...document,
     methods: document.methods.map((method) =>
@@ -696,10 +696,11 @@ test("a supplied web remediation vocabulary must match the catalog", () => {
   expect(() =>
     web({
       catalog,
-      remediationActions: { "note.read": ["retry", "reconnect"] },
+      remediationActions: { "note.read": ["reconnect", "retry"] },
     }),
   ).not.toThrow();
   for (const remediationActions of [
+    { "note.read": ["retry", "reconnect"] },
     {},
     { "note.read": ["reconnect", "undeclared"] },
     { "note.read": ["reconnect", "retry"], "note.write": ["retry"] },
