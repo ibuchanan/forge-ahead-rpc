@@ -13,6 +13,7 @@
           "src/webtrigger.ts",
           "src/generator.ts",
           "src/client-entry.ts",
+          "src/discovery.ts",
           "src/testing.ts"
         ]
       },

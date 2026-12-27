@@ -369,6 +369,9 @@ The view keeps `summary`, `description`, declared `errors`, `x-retryable-errors`
 
 ## Deployed discovery check
 
+Deploy and CI scripts can import `checkDiscovery` from the standalone
+[`forge-ahead-rpc/discovery`](discovery.md) entry. The root export is unchanged.
+
 `checkDiscovery(client, catalog, selection?)` calls `rpc.discover` through a Result-returning client, such as one from `createRpcClient` in `forge-ahead-rpc/client`. It compares the result with `publishedDocument(catalog, selection)`. Pass the installation's `selection` map when the deployment serves a per-installation view; omit it for the reviewed maximum.
 
 The return type is `ResultAsync<{ digest: string }, DiscoveryMismatch | RpcClientFailure>`. Await it and use `isOk()` or `isErr()` to narrow the result, then branch on `result.error.kind` for failures. An invalid local catalog or selection throws `RpcConfigurationError` synchronously, before sending a request. Unexpected exceptions are not converted to Result errors.

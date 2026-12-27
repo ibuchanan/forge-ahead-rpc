@@ -4,6 +4,7 @@
     "webtrigger": "./src/webtrigger.ts",
     "generator": "./src/generator.ts",
     "client": "./src/client-entry.ts",
+    "discovery": "./src/discovery.ts",
     "testing": "./src/testing.ts"
   },
   "format": ["esm", "cjs"],

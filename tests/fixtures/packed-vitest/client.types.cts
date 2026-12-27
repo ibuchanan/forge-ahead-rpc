@@ -1,6 +1,7 @@
 import type { ResultAsync } from "@forge-ahead/errors";
 import type * as core from "forge-ahead-rpc";
 import type * as clientTypes from "forge-ahead-rpc/client";
+import type * as discovery from "forge-ahead-rpc/discovery";
 import type * as generator from "forge-ahead-rpc/generator";
 import type * as testing from "forge-ahead-rpc/testing";
 import type * as web from "forge-ahead-rpc/webtrigger";
@@ -36,6 +37,13 @@ export type NamedPublicTypes = [
   clientTypes.RpcCallOptions,
   clientTypes.WebtriggerRequest,
   clientTypes.WebtriggerResponse,
+  discovery.DiscoveryDifferences,
+  discovery.DiscoveryMismatch,
+  discovery.ExecutionMode,
+  discovery.OpenRpcDocument,
+  discovery.RpcClient,
+  discovery.RpcClientFailure,
+  typeof discovery.checkDiscovery,
   generator.ContractDrift,
   generator.FileValidatorOptions,
   generator.RpcCatalogIssue,

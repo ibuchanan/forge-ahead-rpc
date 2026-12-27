@@ -314,6 +314,7 @@ test("Node 22-targeted package resolves ESM and CommonJS entries", async () => {
       "fetchTransport",
       "webtriggerTransport",
     ],
+    "forge-ahead-rpc/discovery": ["checkDiscovery"],
     "forge-ahead-rpc/testing": [
       "createRecordingSend",
       "createRpcPeerFake",

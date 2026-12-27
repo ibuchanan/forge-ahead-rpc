@@ -51,6 +51,16 @@
         "default": "./dist/client.cjs"
       }
     },
+    "./discovery": {
+      "import": {
+        "types": "./dist/discovery.d.mts",
+        "default": "./dist/discovery.mjs"
+      },
+      "require": {
+        "types": "./dist/discovery.d.cts",
+        "default": "./dist/discovery.cjs"
+      }
+    },
     "./testing": {
       "import": {
         "types": "./dist/testing.d.mts",

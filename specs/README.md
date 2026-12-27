@@ -17,8 +17,9 @@ each spec is named for the module it specifies or would add.
 | [`openrpc-profile/`](openrpc-profile) | The catalog format read by generator and runtime   | [openrpc-profile.md](../docs/reference/openrpc-profile.md) |
 | [`forge/`](forge)                     | Proposed `forge-ahead-rpc/forge` (not yet created) | None                                                       |
 
-`forge-ahead-rpc/client` has no spec; see
-[ADR 0002](../docs/adr/0002-ship-the-rpc-client-from-its-own-entry-point.md).
+`forge-ahead-rpc/client` and `forge-ahead-rpc/discovery` have no separate
+specs. See [ADR 0002](../docs/adr/0002-ship-the-rpc-client-from-its-own-entry-point.md)
+and the [discovery reference](../docs/reference/discovery.md).
 [JSON-RPC Backbone](json-rpc-backbone.md) is the package-wide spec that the
 others build on.
 

@@ -35,7 +35,7 @@ tsc="$PWD/node_modules/typescript/bin/tsc"
   cd "$consumer"
   node "$tsc" --noEmit --strict --exactOptionalPropertyTypes --skipLibCheck --target ES2022 --module NodeNext ./*.test.mts ./client.types.cts ./client.types.mts
   node --input-type=module <<'JS'
-import { deepStrictEqual } from "node:assert/strict";
+import { deepStrictEqual, strictEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
@@ -44,6 +44,40 @@ const manifest = JSON.parse(readFileSync("node_modules/forge-ahead-rpc/package.j
 for (const subpath of Object.keys(manifest.exports)) {
   const entry = `forge-ahead-rpc${subpath.slice(1)}`;
   deepStrictEqual(Object.keys(await import(entry)).sort(), Object.keys(require(entry)).sort(), entry);
+}
+const root = "forge-ahead-rpc";
+const discovery = `${root}/discovery`;
+strictEqual((await import(discovery)).checkDiscovery, (await import(root)).checkDiscovery);
+strictEqual(require(discovery).checkDiscovery, require(root).checkDiscovery);
+JS
+  bun --no-env-file - <<'JS'
+import { doesNotMatch, ok } from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const isolated = /(?:^|\/)(?:dispatch|web|webtrigger|admission-requirements|audit|notifier|generator)\.ts$|(?:^|\/)node_modules\/ajv\//;
+for (const extension of ["mjs", "cjs"]) {
+  const result = await Bun.build({
+    entrypoints: [`./node_modules/forge-ahead-rpc/dist/discovery.${extension}`],
+    target: "node",
+    packages: "external",
+    plugins: [{
+      name: "check-discovery-chunks",
+      setup(build) {
+        build.onResolve({ filter: /^ajv(?:\/|$)/ }, () => {
+          throw new Error("Packed discovery imports Ajv");
+        });
+        build.onLoad({ filter: /\.[cm]js$/ }, async ({ path }) => {
+          doesNotMatch(path, /\/(?:index|webtrigger|generator)\.[cm]js$/);
+          const map = Bun.file(`${path}.map`);
+          if (await map.exists()) {
+            for (const source of (await map.json()).sources) doesNotMatch(source, isolated);
+          }
+          return { contents: readFileSync(path, "utf8"), loader: "js" };
+        });
+      },
+    }],
+  });
+  ok(result.success, `Could not build packed discovery.${extension}`);
 }
 JS
   node "$vitest" run
