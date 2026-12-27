@@ -10,6 +10,9 @@ authentication.
 The adapter exports `WebtriggerEnvironmentOptions`, `JiraBasicFetch`, and
 `JiraAuthenticationResult`. It also re-exports types used in its options:
 
+- `ObservationOptions`, `CommandObserver`, `CommandObservation`,
+  `CommandStarted`, `CommandFinished`, `CallPath`, `ObservationGate`, and
+  `ObservationOutcome` (also exported from `forge-ahead-rpc`).
 - `AuditPort`, `AuditEvent`, `AuditEventFor`, `AuditPhase`, `AuditReasonFor`,
   and `AuditReasonsByPhase`.
 - `WebOptions`, `DispatcherOptions`, `RpcHandler`, `RpcValidator`,
@@ -196,3 +199,63 @@ When a configured port's `identity` throws, no session opens and no event is
 emitted. `onFailure("authentication")` is called, a rejected request keeps the
 status above, and an authenticated request is rejected with 503 before
 dispatch. An `onFailure` callback that throws never changes a status.
+
+## Observation
+
+Pass `observe: { observers, refused? }` to `createWebtrigger` for call
+telemetry, such as metrics or traces. Observation is not audit. It does not
+replace the [audit port](#audit), is never acknowledged, and never gates a
+call. Without the option, nothing changes.
+
+Each request produces exactly two events, passed to every observer in order:
+
+- **`started`:** `{ phase, callPath, correlationId }`, sent when the handler
+  is entered, before the environment gate. Gated-off requests are observed
+  too.
+- **`finished`:** `{ phase, callPath, correlationId, outcome, httpStatus,
+  durationMs, code?, gate?, method?, mode? }`, sent just before the response
+  is returned.
+
+`callPath` is `"web"`. `correlationId` is generated per request. When an audit
+session opens for that request, its events carry the same
+`data.correlationId`. `durationMs` is the elapsed milliseconds as a
+non-negative number. `code` is the JSON-RPC error code of an HTTP 200 error
+response. `method` and `mode` are present only once a selected Command, or
+`rpc.discover`, has been bound. A method name the caller sent that is unknown
+or unselected is never reported.
+
+`outcome` is `succeeded`, `refused` (the caller should change something), or
+`failed` (the app, platform, or configuration should). `gate` names the
+admission step that stopped the call. It is absent once the handler has run,
+and for failures outside admission.
+
+| Stopped by                                                            | `httpStatus`       | `gate`         | `outcome`             |
+| --------------------------------------------------------------------- | ------------------ | -------------- | --------------------- |
+| Environment outside `allow`                                           | 403                | `environment`  | `refused`             |
+| Environment unreadable                                                | 403                | `environment`  | `failed`              |
+| Forge invocation context omitted                                      | 503                | `installation` | `failed`              |
+| HTTP ingress                                                          | 400, 405, 413, 415 | `input`        | `refused`             |
+| Installation missing or lookup failed                                 | 401 or 503         | `installation` | `failed`              |
+| Authentication rejected or denied                                     | 401 or 403         | `identity`     | `refused`             |
+| Authentication unavailable, or audit session failed after a rejection | 401, 403, or 503   | `identity`     | `failed`              |
+| Audit session failed after authentication, or context unavailable     | 503                | none           | `failed`              |
+| JSON-RPC parse error, invalid request, or invalid params              | 200                | `input`        | `refused`             |
+| Unknown or unselected method                                          | 200                | `binding`      | `refused`             |
+| Installation selection failed                                         | 200                | `binding`      | `failed`              |
+| `authorize`, `canActAsUser`, or an Authority denied or unavailable    | 200                | `authority`    | `refused`             |
+| Handler, output validation, or critical attempt audit                 | 200                | none           | by error name (below) |
+| Success                                                               | 200                | none           | `succeeded`           |
+
+Built-in `parse-error`, `invalid-request`, `method-not-found`,
+`invalid-params`, and `forbidden` errors are `refused`, including when a
+handler reports them. Every other error is `failed`, unless its application
+error name is listed in `refused`. `refused` accepts only names from the
+webtrigger's `errorCatalog` that are not built-in names. An invalid
+`observe` value, a non-function observer, or an unlisted `refused` name throws
+`RpcConfigurationError` with `kind: "config-invalid"` at construction.
+
+Events never carry params, results, credentials, the principal or account ID,
+error messages, or exception detail. Each event is frozen, and observers are
+called synchronously and not awaited. A throwing observer, or one whose
+returned promise rejects, is ignored. Later observers still run, and the
+response, status, and audit events are unchanged.

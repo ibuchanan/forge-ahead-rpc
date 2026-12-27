@@ -94,6 +94,7 @@ type OpenAuditPort<Installation, Principal> = {
   createSession: (
     installation: Installation,
     principal?: Principal,
+    correlationId?: string,
   ) => DispatchAudit;
   reportFailure: (phase: AuditPhase) => void;
 };
@@ -112,8 +113,8 @@ export function openAuditPort<Installation, Principal>(
     }
   };
   return {
-    createSession: (installation, principal) =>
-      auditSession(port, installation, principal, reportFailure),
+    createSession: (installation, principal, correlationId) =>
+      auditSession(port, installation, principal, reportFailure, correlationId),
     reportFailure,
   };
 }
@@ -135,9 +136,9 @@ function auditSession<Installation, Principal>(
   installation: Installation,
   principal: Principal | undefined,
   reportFailure: (phase: AuditPhase) => void,
+  correlationId: string = randomUUID(),
 ): DispatchAudit {
   const identity = port.identity(installation);
-  const correlationId = randomUUID();
   return {
     async emit<Phase extends AuditPhase>(
       phase: Phase,

@@ -32,7 +32,7 @@ others build on.
 | [Error remediation](core/remediation.md)                                            | `src/internal/remediation.ts`                         | Shipped in 0.3.0                                          |
 | [Notifications](core/notifier.md)                                                   | `src/internal/notifier.ts`                            | Shipped in 0.3.0                                          |
 | [Authorities](core/authorities.md)                                                  | Core authorities and user reader                      | Implemented                                               |
-| [Command observation](core/observation.md)                                          | Proposed core observers                               | Deferred (P3)                                             |
+| [Command observation](core/observation.md)                                          | `src/internal/observation.ts`                         | Implemented for the web call path                         |
 | [Development Basic credential admission](webtrigger/development-basic-admission.md) | Jira Basic admission and environment gate             | Implemented                                               |
 | [HTTP response extensions](webtrigger/response-headers.md)                          | Proposed webtrigger response headers                  | Deferred (P3)                                             |
 | [Validator extensions](generator/validator-extensions.md)                           | `src/generator.ts`, `src/internal/external-schema.ts` | Shipped in 0.3.0                                          |
@@ -70,5 +70,5 @@ authorities, so no path dispatches without authorization.
 [User-mode execution](forge/user-mode-execution.md) builds on the user reader
 that authorities define.
 [Development Basic credential admission](webtrigger/development-basic-admission.md)
-ships after authorities. [Command observation](core/observation.md) is best
-after call paths.
+ships after authorities. [Command observation](core/observation.md) ships for
+the web call path; each call path adapter adds its own `callPath`.

@@ -62,6 +62,16 @@ export type {
 } from "./internal/notifier";
 export { createNotifier } from "./internal/notifier";
 export type {
+  CallPath,
+  CommandFinished,
+  CommandObservation,
+  CommandObserver,
+  CommandStarted,
+  ObservationGate,
+  ObservationOptions,
+  ObservationOutcome,
+} from "./internal/observation";
+export type {
   JsonValue,
   OpenRpcDocument,
   OpenRpcError,

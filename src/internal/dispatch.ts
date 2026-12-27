@@ -19,6 +19,7 @@ import {
   type ResolvedErrors,
   resolveErrors,
 } from "./errors";
+import type { CallTrace } from "./observation";
 import { createRemediation, type RemediationOptions } from "./remediation";
 import { isJsonValue, isPlainObject, isRequestId, ownValue } from "./shapes";
 
@@ -68,7 +69,7 @@ type GuardRejection =
   | { kind: "forbidden"; reason: Exclude<AuthorizationOutcome, "allowed"> };
 
 /** Per-call inputs: the core needs only `emit`; an adapter may add its own and gets them back untouched. */
-export type CallInputs = { emit: DispatchAudit["emit"] };
+export type CallInputs = { emit: DispatchAudit["emit"]; trace?: CallTrace };
 
 type Adapter<Context, Inputs extends CallInputs> = {
   guard: (
@@ -212,7 +213,7 @@ export function admissionPipeline<
     );
   }
 
-  async function executeCommand(call: Call): Promise<Outcome> {
+  async function executeCommand(call: Call, inputs: Inputs): Promise<Outcome> {
     const { method, params, context, entry } = call;
     const command = commands.get(method);
     if (!command) return err({ kind: "method-not-found" });
@@ -225,6 +226,7 @@ export function admissionPipeline<
           entry,
         }),
       );
+    if (inputs.trace) inputs.trace.handled = true;
     const result = await handler(params as never, context);
     if (result.isErr())
       return err(
@@ -242,7 +244,8 @@ export function admissionPipeline<
     if ("kind" in call) return err({ kind: call.kind });
     const settled = await contained(() => admit(call, inputs));
     if (settled) return settled;
-    if (call.entry === "execute") return contained(() => executeCommand(call));
+    if (call.entry === "execute")
+      return contained(() => executeCommand(call, inputs));
 
     // Only admitted, audited calls emit an outcome, even if execution throws.
     const { method, context } = call;
@@ -253,7 +256,7 @@ export function admissionPipeline<
         !(await inputs.emit("attempt", "started", method))
       )
         return err(internalError);
-      return executeCommand(call);
+      return executeCommand(call, inputs);
     });
     await inputs.emit(
       "outcome",
@@ -274,6 +277,8 @@ export function admissionPipeline<
         ? envelope.error
         : { ...envelope.value, context, entry: "dispatch" as const };
       const outcome = await run(call, inputs);
+      if (inputs.trace && outcome.isErr())
+        inputs.trace.failure = outcome.error.kind;
       return outcome.isOk()
         ? { jsonrpc: "2.0", id: call.id, result: outcome.value ?? null }
         : {

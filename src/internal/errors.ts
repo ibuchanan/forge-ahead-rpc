@@ -51,6 +51,9 @@ export function resolveRpcProblem(
 /** A built-in RPC error name; every resolved catalog maps each one. */
 export type BuiltinErrorName = keyof typeof builtinDefinitions;
 
+export const isBuiltinErrorName = (name: string): name is BuiltinErrorName =>
+  Object.hasOwn(builtinDefinitions, name);
+
 type HandlerBuiltinErrorName = Exclude<
   BuiltinErrorName,
   "parse-error" | "invalid-request" | "method-not-found"

@@ -15,6 +15,7 @@ import {
   routableCommands,
 } from "./dispatch";
 import type { ErrorMember } from "./errors";
+import type { CallTrace } from "./observation";
 import type { OpenRpcDocument } from "./openrpc";
 import { reviewedCatalog } from "./reviewed-catalog";
 import type { UserReader } from "./user-reader";
@@ -50,35 +51,51 @@ export type WebOptions<Context> = Omit<
 /** Web per-call inputs: the caller-scoped reader goes only to authorities. */
 type WebInputs = CallInputs & { reader?: UserReader };
 
-/** A reviewed web dispatcher for calls with trusted context. */
-export type WebDispatcher<Context> = {
+type Dispatcher<Context, Inputs> = {
   publicDocument: OpenRpcDocument;
   dispatch(
     request: unknown,
     context: Context,
     audit?: DispatchAudit,
-    inputs?: { reader?: UserReader },
+    inputs?: Inputs,
   ): Promise<JsonRpcResponse>;
   invoke(
     method: string,
     params: unknown,
     context: Context,
     audit?: DispatchAudit,
-    inputs?: { reader?: UserReader },
+    inputs?: Inputs,
   ): Promise<Result<unknown, ErrorMember & { kind: string }>>;
 };
+
+/** A reviewed web dispatcher for calls with trusted context. */
+export type WebDispatcher<Context> = Dispatcher<
+  Context,
+  { reader?: UserReader }
+>;
 
 /** Create views and a web-scoped in-memory dispatcher; caller authenticates before invoking dispatch. */
 export function createWebDispatcher<Context>(
   options: WebOptions<Context>,
 ): WebDispatcher<Context> {
-  return webDispatcher(options, reviewedCatalog(options.catalog, options));
+  const web = webDispatcher(options, reviewedCatalog(options.catalog, options));
+  // Only the reader crosses the public boundary; observation stays adapter-internal.
+  const only = (inputs?: { reader?: UserReader }) =>
+    inputs?.reader ? { reader: inputs.reader } : undefined;
+  return {
+    publicDocument: web.publicDocument,
+    dispatch: (request, context, audit, inputs) =>
+      web.dispatch(request, context, audit, only(inputs)),
+    invoke: (method, params, context, audit, inputs) =>
+      web.invoke(method, params, context, audit, only(inputs)),
+  };
 }
 
+/** The adapter-facing dispatcher, which also accepts a per-call observation trace. */
 export function webDispatcher<Context>(
   options: WebOptions<Context>,
   view: ReturnType<typeof reviewedCatalog>,
-): WebDispatcher<Context> {
+): Dispatcher<Context, { reader?: UserReader; trace?: CallTrace }> {
   if (options.critical !== undefined && typeof options.critical !== "function")
     throw configInvalid("invalid critical callback");
   const strengthen = options.critical;
@@ -89,12 +106,13 @@ export function webDispatcher<Context>(
   const selection = (context: Context) => options.selection?.(context) ?? {};
   async function selectForCall<T>(
     method: string,
-    { emit }: CallInputs,
+    { emit, trace }: CallInputs,
     select: () => T,
   ): Promise<T> {
     try {
       return select();
     } catch (error) {
+      if (trace) trace.gate = "binding";
       await emit("authorization", "unavailable", method);
       throw error;
     }
@@ -142,6 +160,10 @@ export function webDispatcher<Context>(
           await inputs.emit("authorization", "unknown");
           return { kind: "method-not-found" };
         }
+        if (inputs.trace) {
+          inputs.trace.method = method;
+          inputs.trace.mode = policy.execution;
+        }
         const reason = await authorize(
           method,
           policy.execution,
@@ -152,6 +174,7 @@ export function webDispatcher<Context>(
         return reason === "allowed" ? undefined : { kind: "forbidden", reason };
       },
       async discover(method, params, context, inputs: WebInputs) {
+        if (inputs.trace) inputs.trace.method = method;
         const hasParams = Object.keys(params).length !== 0;
         let document: OpenRpcDocument | undefined;
         if (options.authorizeDiscovery === true) {

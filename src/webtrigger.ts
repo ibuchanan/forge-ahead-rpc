@@ -40,6 +40,16 @@ export {
   jiraSiteInstallation,
 } from "./internal/jira/site-installation";
 export type {
+  CallPath,
+  CommandFinished,
+  CommandObservation,
+  CommandObserver,
+  CommandStarted,
+  ObservationGate,
+  ObservationOptions,
+  ObservationOutcome,
+} from "./internal/observation";
+export type {
   JsonValue,
   OpenRpcDocument,
   OpenRpcError,

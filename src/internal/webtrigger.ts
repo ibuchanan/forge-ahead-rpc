@@ -6,6 +6,13 @@ import type {
   WebtriggerAuthenticator,
 } from "./authentication-result";
 import { configInvalid } from "./configuration-error";
+import {
+  type CallTrace,
+  type ObservationGate,
+  type ObservationOptions,
+  openObservation,
+} from "./observation";
+import type { JsonRpcResponse } from "./dispatch";
 import { reviewedCatalog } from "./reviewed-catalog";
 import { type WebOptions, webDispatcher } from "./web";
 import {
@@ -97,7 +104,17 @@ export type WebtriggerOptions<Context, ForgeContext, Installation, Principal> =
     context: (installation: Installation, principal: Principal) => Context;
     /** App-provided acknowledged CloudEvents publisher; required for critical methods. */
     audit?: AuditPort<Installation, Principal>;
+    /** Fire-and-forget call telemetry; never changes a response. */
+    observe?: ObservationOptions;
   };
+
+/** One request's observation state; inert when observation is off. */
+type WebCall = {
+  trace: CallTrace;
+  correlationId?: string;
+  /** The JSON-RPC response behind an HTTP 200. */
+  rpc?: JsonRpcResponse;
+};
 
 const json = (statusCode: number, value: unknown): WebtriggerResponse => ({
   statusCode,
@@ -132,26 +149,49 @@ export function createWebtrigger<
       );
   const environmentGate = createEnvironmentGate(options.environment);
 
-  // Admission failures the audit port must hear about even without a session.
-  const reportedFailure = (statusCode: number) => {
-    auditPort?.reportFailure("authentication");
-    return failure(statusCode);
+  const observation = openObservation(
+    options.observe,
+    Object.keys(options.errorCatalog ?? {}),
+  );
+
+  /** Stop a call with the fixed rejection, recording its gate for observation. */
+  const stopper = (trace: CallTrace) => {
+    const reject = (statusCode: number, gate?: ObservationGate) => {
+      if (gate) trace.gate = gate;
+      return failure(statusCode);
+    };
+    // Admission failures the audit port must hear about even without a session.
+    const reported = (statusCode: number, gate?: ObservationGate) => {
+      trace.fault = true;
+      auditPort?.reportFailure("authentication");
+      return reject(statusCode, gate);
+    };
+    return { reject, reported };
   };
 
-  return async (
+  /** Environment gate, invocation context, HTTP ingress, then trusted installation. */
+  function beforeAuthentication(
     request: WebtriggerRequest,
-    forgeContext?: ForgeContext,
-  ): Promise<WebtriggerResponse> => {
+    forgeContext: ForgeContext | undefined,
+    { reject, reported }: ReturnType<typeof stopper>,
+  ):
+    | { rejected: WebtriggerResponse }
+    | {
+        authorization: string | undefined;
+        body: string;
+        installation: Installation;
+      } {
     switch (environmentGate?.()) {
       case "unreadable":
-        return reportedFailure(403);
+        return { rejected: reported(403, "environment") };
       case "refused":
-        return failure(403);
+        return { rejected: reject(403, "environment") };
     }
-    if (forgeContext === undefined) return failure(503);
+    if (forgeContext === undefined)
+      return { rejected: reject(503, "installation") };
 
     const ingress = validateWebtriggerRequest(request);
-    if (ingress.isErr()) return failure(ingress.error);
+    if (ingress.isErr()) return { rejected: reject(ingress.error, "input") };
     const { authorization, body } = ingress.value;
 
     const installation =
@@ -160,7 +200,25 @@ export function createWebtrigger<
         : fromThrowable(() => options.installation(forgeContext))().unwrapOr(
             undefined,
           );
-    if (installation == null) return reportedFailure(authorization ? 503 : 401);
+    if (installation == null)
+      return {
+        rejected: reported(authorization ? 503 : 401, "installation"),
+      };
+    return { authorization, body, installation };
+  }
+
+  async function admit(
+    request: WebtriggerRequest,
+    forgeContext: ForgeContext | undefined,
+    call: WebCall,
+  ): Promise<WebtriggerResponse> {
+    const { trace, correlationId } = call;
+    const stop = stopper(trace);
+    const { reject } = stop;
+    const reportedFailure = stop.reported;
+    const ready = beforeAuthentication(request, forgeContext, stop);
+    if ("rejected" in ready) return ready.rejected;
+    const { authorization, body, installation } = ready;
 
     const authentication = await authenticate(
       authenticator.authenticate,
@@ -168,21 +226,21 @@ export function createWebtrigger<
       installation,
     );
     const { status, reason } = authenticationOutcomes[authentication.kind];
+    const admitted = authentication.kind === "authenticated";
     const session = fromThrowable(() =>
       auditPort?.createSession(
         installation,
-        authentication.kind === "authenticated"
-          ? authentication.principal
-          : undefined,
+        admitted ? authentication.principal : undefined,
+        correlationId,
       ),
     )();
     if (session.isErr())
-      return reportedFailure(
-        authentication.kind === "authenticated" ? 503 : status,
-      );
+      return admitted
+        ? reportedFailure(503)
+        : reportedFailure(status, "identity");
     const audit = session.value;
     await audit?.emit("authentication", reason);
-    if (authentication.kind !== "authenticated") return failure(status);
+    if (!admitted) return reject(status, "identity");
 
     const context = await fromAsyncThrowable(async () =>
       options.context(installation, authentication.principal),
@@ -191,9 +249,26 @@ export function createWebtrigger<
 
     const { reader } = authentication;
     const response = await fromAsyncThrowable(async () =>
-      web.dispatch(body, context.value, audit, reader ? { reader } : undefined),
+      web.dispatch(body, context.value, audit, {
+        ...(reader ? { reader } : {}),
+        ...(observation ? { trace } : {}),
+      }),
     )();
     if (response.isErr() || response.value === undefined) return failure(503);
+    call.rpc = response.value;
     return json(200, response.value);
+  }
+
+  return async (
+    request: WebtriggerRequest,
+    forgeContext?: ForgeContext,
+  ): Promise<WebtriggerResponse> => {
+    const observed = observation?.("web");
+    const call: WebCall = observed
+      ? { trace: observed.trace, correlationId: observed.correlationId }
+      : { trace: {} };
+    const response = await admit(request, forgeContext, call);
+    observed?.finish(response.statusCode, call.rpc);
+    return response;
   };
 }
