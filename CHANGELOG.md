@@ -2,92 +2,10 @@
 
 All notable changes to this project are documented here.
 
-## [unreleased]
-
-### Configuration error migration
-
-- **Breaking:** Narrow `RpcConfigurationError` on `kind` before reading
-  `issue` or `drift`. Each payload is required on its corresponding variant.
-  If constructing a `contract-drift` error, pass the drift entries as the
-  third argument rather than passing `undefined` followed by the entries.
-
-- Invalid generator options and unsupported Ajv standalone output now report
-  `config-invalid` rather than `catalog-invalid`. Catalog and schema validation
-  failures still report `catalog-invalid` with an `issue`.
-
-### Notifier catalog migration
-
-- **Breaking:** `createNotifier` now requires an `OpenRpcDocument`, the same
-  catalog type accepted by the web dispatcher. Pass a typed catalog rather than
-  an untyped value.
-
-### Failure classification migration
-
-- **Breaking:** Match library failures on `kind`. Replace `.name` with `.kind`
-  in execution and notification failures and in the `remediation` callback's
-  pre-handler failure. Direct web `invoke` failures now include `kind` alongside
-  `code`, `message`, and optional `data`. Handler-authored `{ name, data }`
-  inputs, JavaScript `Error.name`, and JSON-RPC wire errors are unchanged.
-- **Breaking:** When `send` throws or rejects, `notify` returns a failure with
-  `kind: "send-failed"` and the original `cause`. Check the Result instead of
-  catching a rejected `notify` call for delivery failures.
-
-### Contract comparison migration
-
-- **Breaking:** `checkDiscovery` throws `RpcConfigurationError` synchronously
-  for an invalid local catalog or selection, before sending a request. With
-  valid setup, await the Result and use `result.value.digest` on success;
-  use `result.error.kind` to distinguish discovery mismatch from an unchanged
-  RPC client failure.
-- **Breaking:** `generateContractFiles` returns a synchronous Result in both
-  modes. Check `isErr()` for `contract-drift` instead of catching drift from
-  check mode. Invalid setup still throws, as does dispatcher construction with
-  mismatched reviewed artifacts. The tracer CLI reports drift and exits nonzero.
-
-### RPC client migration
-
-- **Breaking:** RPC client and test harness calls now return
-  `ResultAsync<unknown, RpcClientFailure>`. Await the call and check
-  `isOk()` or `isErr()` before using `.value` or `.error`; replace catch
-  handlers for call failures with checks on `error.kind`. Regenerate the
-  contract to update its typed `Caller`. `fetchTransport` still throws
-  at construction for a non-HTTPS endpoint.
-
-### Contract extensions: migration and adoption
-
-- **Breaking:** `data.remediation` is reserved and checked on every Command,
-  even when it declares no actions. Rename any application-owned use of that
-  field. For a hint to survive, declare its action for the Command and send
-  only `action` and a valid `message`.
-- **Breaking:** Discovery now publishes `x-error-remediation` for exposed
-  Commands that declare it. Update strict discovery readers or snapshots to
-  accept this method extension. Hidden Commands remain private.
-- **Breaking:** Web dispatcher construction rejects supplied Remediation
-  action lists that differ from declaration order, even when they contain the
-  same actions. Regenerate the contract rather than sorting these lists.
-- Regenerate the contract and check it in. The new `remediation.ts` exports
-  `remediationActions` and, when declared, `remediationDescriptions`;
-  `contract.ts` adds `RemediationAction<M>` when actions are declared.
-  Pass the maps to standalone executor or dispatcher callers; web entry
-  points read the declarations from the catalog. Set the optional
-  `remediation` callback to supply hints for eligible failures before the
-  handler runs.
-- Use `generateContractFiles` with `validators.components` for named
-  aliases in `contract.ts` and `validate<Name>` guards in `validators.js`
-  and `validators.d.ts`. Use `validators.schemas` for external draft-07
-  JSON schemas, each with a `path` and an `out` for its own `.js` and
-  `.d.ts` pair. Check mode detects drift in these artifacts.
-- Declare `x-notifications` to generate `Notifications` in `contract.ts`
-  and `notificationValidators` in `validators.js` and `validators.d.ts`.
-  Pass the catalog, generated `validators`, and an app-owned `send` to
-  `createNotifier`. It validates before sending once and never retries.
-  Delivery is outbound only; inbound calls still require an `id`.
-  Tests can capture deliveries with `createRecordingSend`.
+## [0.3.0] - 2026-12-27
 
 ### 🚀 Features
 
-- Export the `RpcClient` type from `forge-ahead-rpc/client`. The test harness
-  and discovery check use the same `ResultAsync` type as the transport client.
 - [**breaking**] 01 Publish remediation vocabulary in discovery
 - 02 Generate remediation action types and map
 - [**breaking**] 03 Validate handler remediation hints
@@ -96,11 +14,30 @@ All notable changes to this project are documented here.
 - _(generator)_ 07 Generate external schema validators
 - _(generator)_ 08 Declare and generate notifications
 - _(notifier)_ 09 Deliver validated notifications
+- _(types)_ 07 Export named consumer contracts
+- _(errors)_ 09 Resolve RPC failures to Problem Details
+- _(errors)_ 10 Accept catalog problems from handlers
+- _(client)_ [**breaking**] 11 Return typed Results from RPC calls
+- _(discovery)_ [**breaking**] 12 Return typed discovery Results
+- _(notifier)_ [**breaking**] 13 Return send failures in Results
+- _(errors)_ 14 Export typed RPC configuration errors
+- _(generator)_ 15 Report artifact drift as structured data
 
 ### 🐛 Bug Fixes
 
 - _(schema)_ [**breaking**] Enforce full runtime profile
 - 12 Resume release after failed push
+- _(remediation)_ [**breaking**] 03 Centralize error hint rules
+- _(discovery)_ [**breaking**] 12 Return configuration failures as Results
+- _(generator)_ 01 Preserve every Command key
+- _(catalog)_ [**breaking**] 04 Unify reviewed artifact drift checks
+- _(catalog)_ 05 Own parsed discovery metadata
+- _(config)_ [**breaking**] 10 Narrow RPC configuration errors by kind
+- _(rpc)_ [**breaking**] 11 Unify public failure handling
+- _(generator)_ [**breaking**] 12 Build contract artifacts separately
+- _(generator)_ 14 Guard Ajv standalone export rewriting
+- _(rpc)_ [**breaking**] 15 Align domain names and RPC boundaries
+- _(client)_ 01 Share RPC client declarations
 
 ### 🚜 Refactor
 
@@ -122,15 +59,37 @@ All notable changes to this project are documented here.
 - 10 Keep measured coverage current
 - 11 Simplify generator and client helpers
 - _(generator)_ 05 Extract the validator module builder
+- _(catalog)_ 02 Parse Command remediation once
+- _(web)_ 04 Share the reviewed catalog view
+- _(dispatch)_ 05 Share the Command admission pipeline
+- _(schema)_ 06 Share schema profile and reference walking
+- _(package)_ 08 Enforce public entry boundaries
+- 02 Share RPC guards and failure construction
+- _(catalog)_ 03 Own reviewed policy and remediation
+- _(web)_ 06 Resolve routable Commands before admission
+- _(dispatch)_ 07 Compose admission stages
+- _(webtrigger)_ 08 Separate audit session failures
+- _(errors)_ 09 Reuse resolved RPC error definitions
+- _(schema)_ 13 Decompose the schema profile
 
 ### 📚 Documentation
 
 - Specify command runtime extensions
+- _(release)_ 10 Record contract extension migration
+
+### 🎨 Styling
+
+- Organize imports and exports
 
 ### 🧪 Testing
 
 - 01 Pin audit event sequences
 - Fix envelope JSON round-trip expectation
+- 01 Pin remediation and audit criticality
+
+### ◀️ Revert
+
+- _(release)_ 10 Restore the changelog template
 
 ## [0.2.0] - 2026-12-25
 
@@ -188,6 +147,10 @@ All notable changes to this project are documented here.
 - _(build)_ Always run built-package tests
 - _(generator)_ Generate a Workdown-shaped catalog end to end
 - _(web)_ Pin that empty handler entries do not route
+
+### ⚙️ Miscellaneous Tasks
+
+- _(release)_ V0.2.0
 
 ## [0.1.0] - 2026-12-22
 
