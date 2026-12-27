@@ -357,7 +357,10 @@ Jira admin authenticator.
   `environmentType` is `DEVELOPMENT` in custom development environments.
   **Result:** Not yet verified on an installed Forge app; release is blocked
   pending all three confirmations. Local fixture and package tests do not
-  establish these deployment facts.
+  establish these deployment facts. `v0.4.0` is tagged with these exports, so
+  confirm them before publishing it. Follow
+  [Verify Jira Basic admission on an installed app](../../docs/how-to/how-to.md#verify-jira-basic-admission-on-an-installed-app)
+  and record each result here.
 - **`STAGING`.** It is admitted only when explicitly listed. A security
   review may narrow `allow` to `DEVELOPMENT` only. That would remove one
   accepted value and wouldn't change any slice.
