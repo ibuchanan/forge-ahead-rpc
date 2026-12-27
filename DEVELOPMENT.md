@@ -70,7 +70,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution process.
 - `src/internal/`: Implementation modules. Import through the public entries
   unless a test intentionally exercises an internal module's interface.
 - `docs/`: Diataxis guides, reference, explanations, and tutorials.
-- `specs/`: Specifications and reference material; excluded from Biome checks.
+- `specs/`: Specifications organized by package entry point (see
+  [the index](specs/README.md)); excluded from Biome checks.
 - `dist/`: Build output; ignored by Git and excluded from Biome checks.
 - `tests/`: Bun tests for source code and workflows.
 - `scripts/`: Library build helpers.

@@ -43,4 +43,4 @@ changing wire behavior to match a generic helper.
   Verify with ingress, authentication, and parse-error tests before migrating.
 
 See [the JSON-RPC backbone specification](../../specs/json-rpc-backbone.md) and
-[the webtrigger contract](../reference/reference.md#forge-dynamic-webtrigger-adapter).
+[the webtrigger contract](../reference/webtrigger.md).

@@ -28,4 +28,4 @@ and credentials, and the client neither stores credentials nor retries.
 - The CLI client remains out of scope. Revisit if apps duplicate argument
   parsing or credential loading around this client.
 
-See the [RPC client reference](../reference/reference.md#rpc-client).
+See the [RPC client reference](../reference/client.md).

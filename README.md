@@ -43,13 +43,13 @@ test("greets the caller", async () => {
 });
 ```
 
-Use your handler's actual authentication setup with test dependencies; the helper does not bypass ingress. Omitted params become `{}`. Request IDs count up from 1 per harness unless you pass `{ id }`. `call` returns a `ResultAsync`. After awaiting it, read the decoded result (including `null`) from `.value` on success, or narrow `.error` by `kind` on failure. See the [RPC client reference](docs/reference/reference.md#rpc-client) for the failure kinds and fields. Vitest is only needed by the test suite, not by the helper.
+Use your handler's actual authentication setup with test dependencies; the helper does not bypass ingress. Omitted params become `{}`. Request IDs count up from 1 per harness unless you pass `{ id }`. `call` returns a `ResultAsync`. After awaiting it, read the decoded result (including `null`) from `.value` on success, or narrow `.error` by `kind` on failure. See the [RPC client reference](docs/reference/client.md) for the failure kinds and fields. Vitest is only needed by the test suite, not by the helper.
 
 For wire-level tests, use `rpc.request({ body })` to send a raw body and get the handler's original status, headers, and body. The helper defaults to POST and the shared headers. Supplying `headers` replaces that entire set; use `headers: undefined` to send none. Pass `{ context: undefined }` as the second argument to test missing invocation context. The same raw body can be passed directly to `createDispatcher` when HTTP and authentication are not part of the test.
 
 ### Call a deployed endpoint
 
-Operator scripts and deployed suites use the same client as the harness, from `forge-ahead-rpc/client`, without importing test code. `fetchTransport` accepts only HTTPS endpoints, refuses redirects, and times out (10 seconds by default). Network failures and timeouts reject with `kind: "transport"`. See the [RPC client reference](docs/reference/reference.md#rpc-client).
+Operator scripts and deployed suites use the same client as the harness, from `forge-ahead-rpc/client`, without importing test code. `fetchTransport` accepts only HTTPS endpoints, refuses redirects, and times out (10 seconds by default). Network failures and timeouts reject with `kind: "transport"`. See the [RPC client reference](docs/reference/client.md).
 
 ```ts
 import { createRpcClient, fetchTransport } from "forge-ahead-rpc/client";

@@ -2,6 +2,8 @@
 
 <!-- cspell:words supplychain Vitest webtrigger -->
 
+Status: shipped in 0.1.0; the harness and peer fake were trimmed in 0.2.0.
+
 ## Problem Statement
 
 Forge app developers testing JSON-RPC over a dynamic webtrigger have to keep
@@ -125,83 +127,41 @@ another app-owned wrapper.
     destination with the same fake, so that loopback does not require another
     test harness.
 
+## Shipped behavior
+
+[Testing helpers](../../docs/reference/testing.md) specifies
+`createRpcTestHarness`, `createRpcPeerFake`, and `createRecordingSend`. The
+[README](../../README.md#test-a-webtrigger-with-vitest) walks through them.
+
 ## Implementation Decisions
 
-- Add an opt-in testing package subpath with ESM, CommonJS, and TypeScript
-  declarations at the existing Node.js 22 baseline. Keep the helpers
-  compatible with normal Vitest imports and assertions without requiring
-  Vitest globals, a plugin, custom matchers, or a Vitest runtime dependency.
-  Do not import test helpers into production entry points or generated code.
-- Bind the real webtrigger handler, caller-supplied trusted invocation
-  context, and optional synthetic request defaults once in shared setup.
-  The success-oriented `call` operation takes a method and optional named
-  params, defaults omitted params to an empty object, supplies a deterministic
-  valid ID when not overridden, builds and serializes the HTTP request, and
-  decodes the response. It returns the result directly, preserving `null`.
-  These are helper defaults, not new wire behavior. Tests do not have to
-  repeat HTTP framing, status checks, ID checks, or JSON decoding on success.
-- Fail `call` with distinct error categories that tests can assert: HTTP
-  rejection, JSON-RPC error, and invalid or uncorrelated response. Expose HTTP
-  status or RPC code where applicable; keep default diagnostics concise and omit
-  credentials, request params, and untrusted body text. The helper does not
-  retry or invent successful results. `call` runs on the shared RPC client and
-  its in-process webtrigger transport, so its failures carry the client's
-  error text rather than test-specific wording.
-- Provide a lower-level `request` operation that forwards a Forge-shaped
-  request and returns the original handler response, including status,
-  array-valued headers, and raw body. Allow tests to omit or override request
-  defaults and context explicitly, including for tests with no context or no
-  authentication. Preserve malformed bodies and negative inputs without
-  correcting them. This is an escape hatch on the same handler, not a second
-  HTTP or JSON-RPC implementation.
-- Reuse the same envelope fixtures with `createDispatcher` or the already
-  authenticated `createWebDispatcher` where HTTP is irrelevant. For direct
-  Command tests, use the app handler or `createExecutor` with explicit
-  params and trusted context; do not introduce a new handler runner.
-- Keep the existing inbound single-call subset: `params` must be a named
-  object (it may be empty; its fields can be optional per schema), and `id`
-  must be a string or finite number. Missing `params`, positional arrays,
-  notifications, empty batches, and mixed batches are invalid requests
-  (`-32600`), not alternate success modes. IDs follow the documented
-  correlation rules; no valid ID means `null` in an invalid-request response.
-- Preserve the wire and security contract in ADR 0001. Authenticated calls
-  return HTTP 200 for RPC errors, including parse (`-32700`), method not found
-  (`-32601`), invalid params (`-32602`), and internal error (`-32603`).
-  Pre-dispatch HTTP rejections retain their generic JSON body and content
-  type. The harness must not substitute for authentication, exposure,
-  authorization, or audit; tests can configure app-provided dependencies
-  explicitly. Inbound application errors continue to use the catalog's
-  sanitized code and message without `data`.
-- Use one instance-scoped fetch-compatible fake for outbound HTTP tests.
-  Inject it at the app's fetch seam; where an app imports Forge fetch
-  directly, delegate to it through an app-owned Vitest module mock. Let
-  the suite assert on observed requests. Unmatched endpoints fail without
-  falling back to real network, and instances do not share requests or
-  scripted responses. Fixtures use synthetic credentials only.
-- Let a test declare a peer result, RPC error, empty reply, non-200 response,
-  non-JSON body, disconnect, or pending-until-abort behavior in one operation.
-  Standard single-call result and error replies use the outgoing request ID
-  automatically; allow deliberate mismatches through the raw response option.
-  Keep status, headers, raw body, and arbitrary response fixtures available
-  for wire-level tests, including malformed replies and mixed batches.
-- Use that same fake to route to a registered local webtrigger instead of
-  returning a script. Adapt the incoming fetch request to the Forge handler
-  and map its response back to HTTP semantics. Peer scripts may model
-  omitted or positional params, notification responses with no RPC body,
-  mixed batch responses, a single invalid-request response for an empty
-  batch, or application errors with `data`. Do not implement a second
-  JSON-RPC server or client just to generate fixtures.
-- For a timeout scenario, allow a scripted request to remain pending until
-  the caller's `AbortSignal` cancels it; let the app and Vitest own timers
-  and retry policy. Model a disconnect as a rejected fetch, not a socket
-  reset. Keep HTTP failures and invalid response bodies distinct from
-  transport rejection.
-- Local loopback composes the outbound fake and the inbound webtrigger
-  fixture. Each registered endpoint supplies its own trusted invocation
-  context independently of URL fields, headers, and RPC params. Use a
-  synthetic source and destination setup in the example. Do not change
-  the Development profile gate or the app's `development-loopback`
-  connection semantics.
+- Ship the helpers from an opt-in testing subpath at the Node.js 22 baseline,
+  with ESM, CommonJS, and declarations. Require no Vitest globals, plugin,
+  custom matchers, or runtime dependency, and never import them from
+  production entry points or generated code.
+- Build `call` on the shared RPC client and its in-process webtrigger
+  transport, so its failures carry the client's error text. Its defaults are
+  helper conveniences, not new wire behavior, and it never retries or invents
+  successful results.
+- Keep `request` as an escape hatch on the same handler, not a second HTTP or
+  JSON-RPC implementation. It never corrects malformed or negative input.
+- Keep the inbound single-call subset and the ADR 0001 wire and security
+  contract. The harness does not substitute for authentication, exposure,
+  authorization, or audit. For tests where HTTP is irrelevant, reuse the
+  dispatcher, executor, or handler rather than adding a handler runner.
+- Use one instance-scoped, fetch-compatible fake for outbound tests. Where an
+  app imports Forge fetch directly, delegate to it through an app-owned module
+  mock. Unmatched endpoints never fall back to the network, and fixtures use
+  synthetic credentials only.
+- Peer scripts may model behavior this adapter never emits inbound, such as
+  positional params, notification replies, and batches, without a second
+  JSON-RPC server or client.
+- The app and test runner own timers and retry policy. Model a disconnect as
+  a rejected fetch, not a socket reset.
+- Local loopback composes the outbound fake with an inbound webtrigger. Each
+  endpoint supplies its own trusted context, independent of URL, headers, and
+  params. The Development profile gate and the app's `development-loopback`
+  semantics are unchanged.
 
 ## Testing Decisions
 
@@ -268,9 +228,9 @@ another app-owned wrapper.
 
 ## Further Notes
 
-The existing [RPC reference](../docs/reference/reference.md) and
-[ADR 0001](../docs/adr/0001-keep-json-rpc-webtrigger-transport-local.md)
-remain authoritative for inbound behavior. The supply-chain app's separate
+The [RPC reference](../../docs/reference/reference.md) and
+[ADR 0001](../../docs/adr/0001-keep-json-rpc-webtrigger-transport-local.md)
+are authoritative for inbound and helper behavior. The supply-chain app's separate
 Vitest deployed suites check real Development loopback behavior and can
 retain documents or publish data. The local example should require neither
 Forge secrets nor a deployed site.

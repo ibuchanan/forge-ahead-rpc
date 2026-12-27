@@ -4,7 +4,7 @@
 
 ## V1 contract for JSON-RPC Backbone
 
-This section is normative for the [JSON-RPC Backbone](json-rpc-backbone.md).
+This section is normative for the [JSON-RPC Backbone](../json-rpc-backbone.md).
 The standards survey below is background, **not** a claim that this package
 implements OCSF, CADF, CAEP, NIST, PCI DSS, ISO compliance, durable retention,
 or tamper-evident storage. V1 chooses CloudEvents as its event envelope.
@@ -18,43 +18,31 @@ CloudEvents does not itself establish delivery, retention, or immutability.
   and the publisher port in a separately testable module; it may later move to
   `@forge-ahead/logging` without moving authentication or RPC policy there.
   Structured Forge/Pino logs alone do not count as publisher acknowledgement.
-- A published event needs a generated event ID, event type and source, timestamp,
-  installation/environment identity, generated request correlation ID, decision
-  or outcome, and a safe reason category. Verified calls may also contain Jira's
-  verified account ID, the known exposed method, and declared execution mode.
-  Failed authentication has **no verified account ID**; never derive an audit
-  identity from the supplied token or email. Do not include API tokens, Basic
-  headers, raw requests, params, unverified claims, raw exceptions, or sensitive
-  user details. Make type names and safe reason codes stable before implementation.
-  Never use the caller's JSON-RPC ID as a replay key or a trusted event ID.
+- The [CloudEvents audit reference](../../docs/reference/core.md#audit)
+  specifies the shipped event types, fields, reason codes, and the
+  authentication outcome table.
+- Failed authentication has **no verified account ID**; never derive an audit
+  identity from the supplied token or email. Never use the caller's JSON-RPC ID
+  as a replay key or a trusted event ID.
 - Emit unsampled authentication and authorization decisions, including rejects.
-  A denied method remains denied even if event publishing fails. For bad Basic
-  credentials return a generic HTTP 401; for verified identity lacking Jira
-  `ADMINISTER` return 403; for Jira verification unavailable return sanitized
-  503. Rejection event publishing is best effort and must not mask those responses;
-  call the operator failure callback on publishing failure. Avoid leaking an
-  unknown versus unexposed method: both look unknown publicly after auth, while
-  audit data may distinguish their safe reason codes. An exposed but denied
-  method returns a sanitized not-permitted error.
+  Publishing them is best effort: a failure calls the operator callback but
+  never changes a decision or masks its response. Unknown and unexposed methods
+  look the same publicly after authentication, while audit data may
+  distinguish their safe reason codes.
 
 ### Audit-critical methods
 
 - A reviewed method-level OpenRPC extension declares the minimum audit-critical
-  status. Trusted installation policy may make more methods critical, never fewer.
-  Do not enable a critical method without a configured CloudEvents publisher.
-- Before starting a critical handler, publish an attempt/authorization event and
-  wait for publisher acknowledgement. A rejection, error, or timeout fails closed:
-  do not execute the handler. A timeout leaves publication uncertain; do not
-  claim the event was absent. The library trusts the publisher's acknowledgement
-  contract and does not demand proof of durable storage.
-- After handler execution, attempt an outcome event. If publishing fails after
-  a successful command (including a write), return its success to the caller and
-  invoke the required operator failure callback with safe diagnostics. Do not
-  turn a completed write into an apparent retryable failure, claim rollback, or
-  claim the audit trail is complete. A failed attempt to publish this operator
-  signal is an operational concern for the consuming app; v1 does not promise
-  guaranteed notification delivery. For critical pre-execution failure, the
-  handler never starts; for non-critical operations, publishing is best effort.
+  status. Trusted installation policy may make more methods critical, never
+  fewer. (Not yet implemented: web criticality currently comes only from the
+  reviewed policy.)
+- A critical method's attempt event must be acknowledged before its handler
+  starts, and failure or timeout fails closed. A failed outcome event after a
+  successful write keeps the success and calls the operator callback. The
+  [CloudEvents audit reference](../../docs/reference/core.md#audit)
+  specifies both. The library trusts the publisher's acknowledgement contract
+  and does not demand proof of durable storage, rollback, or a complete audit
+  trail. Delivering the operator signal is the consuming app's concern.
 - The event contract applies to the default internal-use Jira Basic-token
   authenticator and to replacements. A replacement authenticator must provide
   equally trusted attribution and cannot bypass OpenRPC exposure or minimum

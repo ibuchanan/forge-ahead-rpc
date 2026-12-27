@@ -11,70 +11,7 @@ The generator and runtime catalog construction enforce OpenRPC `1.3.2` and JSON 
 - Schema keywords: `type`, `properties`, `required`, `additionalProperties`, `const`, `enum`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `items`, `minItems`, `maxItems`, `oneOf`, `$ref`, and the annotations `title`, `description`, and `examples` (see [Annotations](#annotations)). Types: `object`, `array`, `string`, `integer`, `number`, `boolean`, `null`, or an array of one supported non-null type plus `null`. `const` accepts a matching string, boolean, or null literal; `enum` accepts nonempty matching string or boolean literals. Nullable literals are unsupported; use nullable primitive types. String limits are nonnegative integer lengths. `pattern` applies to strings only, must compile as a JavaScript regular expression with the Unicode (`u`) flag (as Ajv compiles it), and requires `maxLength`; it is unanchored unless the pattern uses `^`/`$`. Numeric bounds `minimum` and `maximum` apply to `integer` and `number` only, are inclusive finite numbers, and `minimum` must not exceed `maximum`; both types emit TypeScript `number`, and numeric `const`/`enum` literals are unsupported. Arrays require one `items` schema (tuple arrays are unsupported) and `maxItems`; `minItems` is optional. Item limits are nonnegative integers, and `minItems` must not exceed `maxItems`. `items` may be any supported schema, including a `$ref` or another array, and arrays emit TypeScript `Array<T>`. Out-of-bounds or non-matching params fail as `invalid-params`; handler results that violate them fail as `internal-error`. Objects require `additionalProperties: false`, optional `properties`, and optional `required` listing declared properties. All other keywords fail generation. Object property names are quoted in generated TypeScript.
 - Input and output standalone Ajv validators compile without coercion, defaults, removal of additional properties, or normalization. Validation does not mutate input. Handwritten handlers are never regenerated.
 
-The tracer CLI reads `examples/tracer/openrpc.json` and writes `examples/tracer/generated`. `bun run examples/tracer/generate.ts generate` writes `contract.ts`, `validators.js`, `validators.d.ts`, `web-policy.ts` (the reviewed web maximum), and `remediation.ts` (the declared remediation action names). `bun run examples/tracer/generate.ts check` detects drift, including missing artifacts, without writing. Both delegate to [`generateContractFiles({ mode, spec, out })`](reference.md#contract-generation), which returns a synchronous Result in both modes. The CLI reports a check-mode `Err` (`kind: "contract-drift"`) and exits nonzero. Call the function directly for other catalog paths and check the returned Result for drift; invalid configuration still throws. `bun run typecheck` checks handler-map and typed-caller mismatches. The in-memory JSON-RPC dispatcher does not provide authentication or transport security.
-
-## Component validators
-
-Select named schemas from `components.schemas` to generate standalone type
-guards alongside the method validators:
-
-```ts
-generateContractFiles({
-  mode: "generate",
-  spec: "openrpc.json",
-  out: "src/generated",
-  validators: { components: ["DocumentId"] },
-});
-```
-
-This adds `DocumentId` to `contract.ts` and `validateDocumentId(value)` to
-`validators.js` and `validators.d.ts`. The type guard uses the same bounded
-profile and local `$ref` rules as method validators. Names must be usable as
-TypeScript type aliases; unknown names, duplicates, and collisions with names
-used by the generator (such as `Commands`) fail generation.
-
-Pass the same `validators` option in `check` mode to detect drift in these
-artifacts. Omitting the option leaves generated artifacts unchanged.
-
-## External schema validators
-
-Use `validators.schemas` with `generateContractFiles` to generate a separate
-validator module from a JSON Schema file outside the OpenRPC catalog:
-
-```ts
-generateContractFiles({
-  mode: "generate",
-  spec: "openrpc.json",
-  out: "src/generated",
-  validators: {
-    schemas: {
-      Frontmatter: {
-        path: "src/frontmatter.schema.json",
-        out: "src/generated/frontmatter",
-      },
-    },
-  },
-});
-```
-
-This writes `frontmatter.js` and `frontmatter.d.ts`, exporting the
-`Frontmatter` type and the `validateFrontmatter(value)` type guard. The output
-module path has no extension and, like the input path, is relative to the
-working directory unless absolute. Names must be usable as TypeScript type
-aliases and cannot collide with catalog components or generated names.
-
-External schemas share structural and reference checks with the catalog, but
-retain their strict draft-07 Ajv policy. Catalog-only restrictions such as
-`maxItems`, `maxLength` on patterns, and closed objects do not apply. External
-schemas keep their own `$id` and `definitions`; `$ref` may only point within
-the same document. The generator rejects keywords it cannot translate into
-a type. Constraints such as `minLength` are enforced by the
-validator, not encoded in the TypeScript type. The standalone ESM validator
-does not coerce data, insert defaults, or strip extra properties. External
-schemas do not appear in `rpc.discover`.
-
-Pass the same options in `check` mode to report missing or changed external
-output files without writing them.
+The [generator](generator.md) emits artifacts from a catalog in this profile.
 
 ## Outbound notifications
 
@@ -109,7 +46,9 @@ inbound requests.
 
 Methods may declare `errors`: an array of inline objects with a finite integer
 `code`, a string `message`, and optional `data`. Codes must be unique within the
-method. `data` is static public JSON metadata, not JSON Schema: null, booleans,
+method; the same code may appear on different methods. Any integer code is
+accepted, including protocol codes such as -32602, and it need not appear in
+the executable error catalog. Discovery keeps the declared order and values. `data` is static public JSON metadata, not JSON Schema: null, booleans,
 finite numbers, strings, arrays, and plain objects are supported recursively.
 Undefined values, sparse arrays, cycles, functions, symbols, big integers, and
 non-JSON objects are rejected. Error `$ref` objects are not supported; neither

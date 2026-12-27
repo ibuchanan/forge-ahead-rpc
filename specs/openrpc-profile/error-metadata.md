@@ -2,9 +2,9 @@
 
 <!-- cspell:words webtrigger openrpc workdown unroutable -->
 
-Status: proposed library work, 2026-11-17. This is a portable handoff for
-`forge-ahead-rpc` (imported by this app as `@forge-ahead/rpc`), not an
-application workaround or a claim that these capabilities already exist.
+Status: shipped in 0.1.0. Proposed 2026-11-17 as a portable handoff for
+`forge-ahead-rpc` (imported by the consuming app as `@forge-ahead/rpc`), not an
+application workaround.
 
 ## Problem and observed evidence
 
@@ -69,72 +69,28 @@ Forge extension shown here is the existing policy; the retry extension is new.
 }
 ```
 
-### Standard OpenRPC errors
+## Shipped behavior
 
-- Add optional method-level inline `errors` support to the bounded profile and
-  exported TypeScript types. Each entry requires an integer `code` and a string
-  `message`; permit the standard optional `data` JSON value as declarative
-  metadata. Preserve its JSON structure without interpreting it as a schema.
-- Reject malformed entries and duplicate codes within a method. The same code
-  may appear on different methods. Accept protocol codes such as -32602 and
-  application codes such as -32004; do not limit declarations to this app's
-  catalog or require one global message for every method.
-- Preserve declared array order, messages, and optional data exactly in value.
-  Omitted metadata stays omitted; do not invent errors from the runtime catalog.
-- Inline definitions are sufficient for this request. Component error
-  references and unrelated OpenRPC features are not prerequisites. If not
-  supported, reject them explicitly rather than silently dropping them.
-- Runtime error data, causes, and internal messages must not be copied into
-  discovery. Only author-declared public metadata is eligible for projection.
+[Public error metadata](../../docs/reference/openrpc-profile.md#public-error-metadata)
+in the OpenRPC profile specifies the accepted `errors` and
+`x-retryable-errors` declarations, their validation, and their publication.
+The [published discovery view](../../docs/reference/core.md#published-discovery-view)
+specifies which methods keep them.
 
-### Proposed extension: `x-retryable-errors`
+## Decisions
 
-This is a proposed library-supported, method-level extension, not a standard
-OpenRPC field. Implement and document its semantics before claiming support.
-
-- Its value is an optional array of unique integer error codes, each declared
-  in that method's `errors`. Reject invalid types, duplicates, and undeclared
-  codes. An empty array is valid and must remain empty in discovery.
-- A listed code means the application classifies that failure as potentially
-  transient for this method. It does not promise that a retry will succeed.
-- For an explicit list, unlisted declared errors are not classified as
-  retryable by this extension. An absent list means classification is
-  unspecified, not that all or none of the errors are retryable.
-- It is descriptive metadata only. No automatic retries, scheduling, backoff,
-  changed HTTP statuses, permission changes, or dispatch behavior are added.
-  It neither establishes idempotency nor authorizes repeating a mutation after
-  an uncertain outcome. Clients must separately establish safe repetition,
-  retry budgets, and delay policy.
-- For the app example, -32005 is a policy denial; -32004 and -32006 may reflect
-  transient read failures. Repeated uncertainty still fails closed and never
-  grants permission. The library must not hard-code these app-specific codes.
-
-## Validation and implementation requirements
-
-- Extend the public bounded profile/types and its documentation for these two
-  supported fields. Preserve existing call sites with neither field present.
-- Share validation rules between generation and runtime catalog construction,
-  or otherwise test their agreement. Malformed supported metadata must fail
-  at generation and dispatcher construction, not disappear at discovery time.
-  Validation errors should identify the method and offending metadata field.
-- Extend the existing discovery projection rather than replacing it with a
-  raw document spread. Preserve `errors` and `x-retryable-errors` for included
-  methods in both the maximum public view and per-context discovery response.
-- Keep hidden, unselected, unroutable, and non-web methods and their metadata
-  out of the appropriate view. Preserve current deny-by-default selection.
-  Keep `x-forge-ahead` execution/audit policy out of public discovery.
-- Do not indiscriminately pass through arbitrary `x-*` properties. Supporting
-  this named extension does not make unrelated extensions public or supported.
-- No change to command input/output types or validators is inherently needed:
-  these fields describe failures, not successful results. Generated artifacts
-  may remain byte-identical; generator success alone must not be used as proof
-  that runtime discovery supports the fields.
-- Method error declarations remain separate from the executable error catalog.
-  Do not require applications to generate the latter, change runtime error
-  sanitization, or claim declarations implement eligibility checks.
-- Cover the package's distributed entry points/build profiles that expose
-  discovery, including ESM and CommonJS if both remain supported. Do not test
-  only a source helper that the published package does not actually use.
+- Inline errors are enough. Component error references are rejected
+  explicitly rather than silently dropped.
+- `x-retryable-errors` is descriptive metadata only. It adds no retries,
+  backoff, status changes, or permission, and it does not establish
+  idempotency. The library does not hard-code any app's codes.
+- Extend the existing discovery projection rather than spreading the raw
+  document. Supporting this named extension does not publish arbitrary `x-*`
+  properties, and `x-forge-ahead` policy stays private.
+- Generation and runtime catalog construction share one validation path, so
+  malformed metadata fails at both instead of disappearing at discovery.
+- Declarations stay separate from the executable error catalog and do not
+  change runtime sanitization.
 
 ## Acceptance tests
 

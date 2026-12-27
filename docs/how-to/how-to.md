@@ -23,5 +23,5 @@ if (result.isErr()) {
 
 This works with `createRpcClient` and `createRpcTestHarness`. If you use a
 contract-generated `Caller`, regenerate the contract so the type reflects
-its Command-specific success value. See the [RPC client reference](../reference/reference.md#rpc-client)
+its Command-specific success value. See the [RPC client reference](../reference/client.md)
 for the failure kinds and fields.

@@ -1,0 +1,70 @@
+# Specifications
+
+<!-- markdownlint-disable MD013 -->
+<!-- cspell:words webtrigger workdown -->
+
+Specs record the problem, decisions, scope, and acceptance tests for a
+capability. The [reference](../docs/reference/reference.md) specifies shipped
+behavior. Like the reference, specs are organized by package entry point, and
+each spec is named for the module it specifies or would add.
+
+| Directory                             | Entry point                                        | Reference                                                  |
+| ------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------- |
+| [`core/`](core)                       | `forge-ahead-rpc`                                  | [core.md](../docs/reference/core.md)                       |
+| [`webtrigger/`](webtrigger)           | `forge-ahead-rpc/webtrigger`                       | [webtrigger.md](../docs/reference/webtrigger.md)           |
+| [`generator/`](generator)             | `forge-ahead-rpc/generator`                        | [generator.md](../docs/reference/generator.md)             |
+| [`testing/`](testing)                 | `forge-ahead-rpc/testing`                          | [testing.md](../docs/reference/testing.md)                 |
+| [`openrpc-profile/`](openrpc-profile) | The catalog format read by generator and runtime   | [openrpc-profile.md](../docs/reference/openrpc-profile.md) |
+| [`forge/`](forge)                     | Proposed `forge-ahead-rpc/forge` (not yet created) | None                                                       |
+
+`forge-ahead-rpc/client` has no spec; see
+[ADR 0002](../docs/adr/0002-ship-the-rpc-client-from-its-own-entry-point.md).
+[JSON-RPC Backbone](json-rpc-backbone.md) is the package-wide spec that the
+others build on.
+
+## Index
+
+| Spec                                                                                | Specifies                                             | Status                                                    |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------- |
+| [JSON-RPC Backbone](json-rpc-backbone.md)                                           | The package                                           | Implemented                                               |
+| [Audit events](core/audit.md)                                                       | `src/internal/audit.ts`                               | Implemented, except installation-strengthened criticality |
+| [Error remediation](core/remediation.md)                                            | `src/internal/remediation.ts`                         | Shipped in 0.3.0                                          |
+| [Notifications](core/notifier.md)                                                   | `src/internal/notifier.ts`                            | Shipped in 0.3.0                                          |
+| [Site Admin authorization](core/authorities.md)                                     | Proposed core authorities                             | Deferred (P2)                                             |
+| [Command observation](core/observation.md)                                          | Proposed core observers                               | Deferred (P3)                                             |
+| [Development Basic credential admission](webtrigger/development-basic-admission.md) | Proposed webtrigger admission                         | Deferred (P3)                                             |
+| [HTTP response extensions](webtrigger/response-headers.md)                          | Proposed webtrigger response headers                  | Deferred (P3)                                             |
+| [Validator extensions](generator/validator-extensions.md)                           | `src/generator.ts`, `src/internal/external-schema.ts` | Shipped in 0.3.0                                          |
+| [OpenRPC runtime validation](generator/openrpc-runtime-validation.md)               | Background for Ajv standalone validators              | Research                                                  |
+| [Testing helpers](testing/vitest-webtrigger-helpers.md)                             | `src/testing.ts`, `src/internal/testing-peer.ts`      | Shipped in 0.1.0                                          |
+| [Discoverable errors and retry classification](openrpc-profile/error-metadata.md)   | `src/internal/catalog.ts`                             | Shipped in 0.1.0                                          |
+| [Call paths](forge/call-paths.md)                                                   | Proposed `forge-ahead-rpc/forge` adapters             | Deferred (P2)                                             |
+| [User-mode execution](forge/user-mode-execution.md)                                 | Proposed `forge-ahead-rpc/forge` readers              | Deferred (P2)                                             |
+
+## Principles for deferred capabilities
+
+The deferred specs come from sections 4–9 of Workdown's upstream request;
+sections 1–3 became error remediation, validator extensions, and
+notifications. These principles apply to all of them:
+
+- **The contract is the review surface.** Exposure, execution mode,
+  authorization requirements, and HTTP headers are declared in OpenRPC and
+  generated into reviewed policy. No runtime table can widen what was reviewed.
+- **Trust comes only from Forge invocation context.** Caller params, model
+  input, and Forge-added payload fields never select the tenant, principal, or
+  method. Missing or contradictory context fails closed.
+- **Extensions only add.** No hook admits a request, skips validation or
+  authorization, or replaces an error code, message, or request ID.
+- **Hooks fail safe.** A throwing or invalid hook leaves the response
+  unchanged. Observation never changes an outcome.
+- **The core stays Forge-free.** Anything importing `@forge/api` or
+  `@forge/resolver` lives in a new optional entry point (for example
+  `forge-ahead-rpc/forge`) with those as peer dependencies. That would be the
+  package's first Forge peer dependency and needs an ADR.
+- **No new scopes or egress.**
+
+Release [call paths](forge/call-paths.md),
+[user-mode execution](forge/user-mode-execution.md), and
+[Site Admin authorization](core/authorities.md) together so no path
+dispatches without authorization. [Command observation](core/observation.md)
+is best after call paths.

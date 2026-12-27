@@ -2,10 +2,12 @@
 
 <!-- cspell:words webtrigger Rovo -->
 
-Status: review draft. V1 security decisions below describe an **internal-use,
-Jira-backed default**, not an authentication profile for distributable cloud apps.
-This is a specification, not a claim that the library has been implemented,
-deployed, or security-validated.
+Status: implemented. The [reference](../docs/reference/reference.md) and
+[OpenRPC profile](../docs/reference/openrpc-profile.md) specify the shipped
+behavior; this spec keeps the problem, decisions, and scope. V1 security
+decisions below describe an **internal-use, Jira-backed default**, not an
+authentication profile for distributable cloud apps. Implementation is not a
+claim that the library has been deployed or security-validated.
 
 ## Problem Statement
 
@@ -133,19 +135,13 @@ are not evidence that a deployed request is authorized. Do not force all tests t
 run `asApp`: a method's execution mode and `asUser` rules still need coverage.
 
 The internal-use v1 default authenticates **every** JSON-RPC webtrigger request,
-including `rpc.discover`, using HTTP Basic with a Jira account email and API
-token. The adapter uses the trusted installation Jira site, never a request-supplied
-site URL or cloud ID. On each request it calls Jira to authenticate the token,
-obtains the account ID from Jira rather than trusting the email as an identity
-claim, and checks that account's current Jira `ADMINISTER` global permission.
-There is no cache of identity or permission decisions. Jira unavailability,
-missing configuration, bad credentials, and insufficient permission all stop
-execution. The token is used for that request only: never persist or log it or
-pass it to command handlers. Only the verified account ID and trusted
-installation identity enter the command context. Treat credentials in headers
-as sensitive, and require HTTPS; never accept them in params or query strings.
-The adapter's authenticator is replaceable, but replacement must not silently
-weaken exposure, execution-policy, or audit requirements.
+including `rpc.discover`, with a fresh Jira check of a current site admin, and
+caches no identity or permission decision. Identity comes from Jira, never from
+a claim in the request. Credentials stay out of handlers, logs, params, and
+query strings. The [webtrigger adapter reference](../docs/reference/webtrigger.md)
+specifies the checks and their HTTP outcomes. The authenticator is replaceable,
+but replacement must not silently weaken exposure, execution-policy, or audit
+requirements.
 
 HTTP Basic with customer Jira API tokens is **not a default for distributable
 Forge cloud apps**; Atlassian's [Basic auth guidance](https://developer.atlassian.com/cloud/jira/platform/basic-auth-for-rest-apis/)
@@ -164,19 +160,15 @@ it cannot elevate an internal-only method or an `asUser` method to `asApp`.
 The verified principal, method policy, and applicable Forge user-context checks
 must all allow execution. Admin authentication is a prerequisite, not permission
 to change a method's declared mode. For `asUser`, use only the account ID verified
-by Jira; if Forge cannot act as that user, fail without `asApp` fallback. An
-unexposed method appears unknown after authentication; an exposed method denied
-by policy returns a distinct sanitized not-permitted error. Anonymous callers
-cannot look up methods through JSON-RPC. Where Jira confirms missing permission,
-return HTTP 403; invalid Basic credentials return generic HTTP 401; Jira timeout
-or outage returns sanitized HTTP 503. None dispatches a handler. Do not log
-credentials, raw headers, params, unverified identity claims, or raw exceptions.
+by Jira, with no `asApp` fallback. Anonymous callers cannot look up methods
+through JSON-RPC. The [web dispatch reference](../docs/reference/core.md#web-dispatcher)
+specifies selection, authorization, and their errors.
 
 A JSON-RPC ID correlates a response, **not** a write or a retry. V1 does not
 promise replay prevention or idempotency. App-owned write handlers must document
 whether retry is safe and supply durable idempotency where needed.
 
-See [Audit events for authentication and authorization](audit-logging-for-auth.md)
+See [Audit events for authentication and authorization](core/audit.md)
 for the v1 event policy and its replaceable publishing seam.
 
 ## Implementation Decisions
@@ -208,7 +200,7 @@ for the v1 event policy and its replaceable publishing seam.
   against validation; no generic transform is inferred from prose. Validate the
   resulting successful output before returning success. An invalid output or
   exception cannot imply rollback or safe retry of a preceding side effect.
-  The separate [runtime-validation evaluation](openrpc-runtime-validation.md)
+  The separate [runtime-validation evaluation](generator/openrpc-runtime-validation.md)
   motivates Ajv, but its broad performance and bundler claims need measurement
   in this package and its reference consumer.
 - Generated types and validators are checked into the consuming app for review.
@@ -229,15 +221,10 @@ for the v1 event policy and its replaceable publishing seam.
   JSON-RPC error codes, or native retry instructions. Reuse existing
   `@forge-ahead/errors` and `@forge-ahead/logging` only where their contracts
   actually fit; do not introduce a new generic error or logging framework.
-- Support a deliberate **single-call subset of JSON-RPC 2.0**: one request
-  object, `jsonrpc: "2.0"`, nonempty string method, named object `params`, and
-  required string or finite-number `id`. Return one result/error response;
-  preserve the ID only for correlation, not deduplication. Reject positional
-  arrays, notifications (missing ID), null IDs, batches, and unsupported envelope
-  fields without executing a handler. Malformed JSON, invalid envelopes, unknown
-  methods, invalid params, and internal failures have documented, sanitized
-  JSON-RPC error mappings. Do not claim full JSON-RPC 2.0 conformance; batches
-  may be added later for a real consumer.
+- Support a deliberate **single-call subset of JSON-RPC 2.0**, specified with
+  its sanitized error mappings in the [dispatcher reference](../docs/reference/core.md#dispatcher).
+  The ID correlates a response, not a deduplication key. Do not claim full
+  JSON-RPC 2.0 conformance; batches may be added later for a real consumer.
 - The principal fast behavioral test seam is the in-memory dispatcher, with
   the public executor available for direct command/outcome assertions. The
   dispatcher must work without actual Forge infrastructure, HTTP calls, or a
@@ -272,13 +259,13 @@ for the v1 event policy and its replaceable publishing seam.
 - Offer a Forge webtrigger adapter distinct from the sans-I/O dispatcher. The
   baseline wire contract is POST with JSON, bounded request bytes, HTTP 200 with
   JSON for accepted RPC requests (including JSON-RPC errors), and HTTP-level
-  rejection before dispatch for invalid method/media/size or failed ingress
-  authentication. Specify error precedence, content types, status codes,
-  duplicate-header handling, and the exact size limit in the adapter contract;
-  expose only a small, justified set of configurable options. Do not freeze
-  incidental Forge response-object field order or header casing where the
-  public wire behavior is equivalent. HTTP status alone is not proof of command
-  success. The adapter must not infer caller authority from request JSON.
+  rejection before dispatch. The [adapter reference](../docs/reference/webtrigger.md)
+  specifies precedence, content types, statuses, duplicate headers, and the
+  size limit. Expose only a small, justified set of configurable options. Do
+  not freeze incidental Forge response-object field order or header casing
+  where the public wire behavior is equivalent. HTTP status alone is not proof
+  of command success. The adapter must not infer caller authority from request
+  JSON.
 - `@forge-ahead/triggers` owns generic trigger contracts; this package owns
   JSON-RPC framing. Reuse trigger helpers only if tests demonstrate compatible
   behavior; the peer's direct substitution was **deferred** because defaults
@@ -312,7 +299,7 @@ for the v1 event policy and its replaceable publishing seam.
   complete audit trail. Authentication failures and authorization denials emit
   best-effort events: publisher failure never changes a denied request into
   execution or masks its HTTP response, but invokes the failure callback.
-  See [the audit-event specification](audit-logging-for-auth.md).
+  See [the audit-event specification](core/audit.md).
 
 ### Packaging and developer workflow
 
@@ -398,13 +385,12 @@ for the v1 event policy and its replaceable publishing seam.
   impersonation, installation binding, transport/egress and Forge limitations,
   audit publishing, and absent/failed dependencies. A distributable app needs
   an independently designed and reviewed alternative authenticator.
-- **Before freezing adapter API:** choose exact HTTP ingress defaults, error
-  precedence, configurable limits, duplicate-header handling, and the size cap.
-- **Before implementation:** settle the OpenRPC extension names and schema
-  dialect/keyword matrix, the precise identity/permission verification calls,
-  public-document serving surface, generated artifacts, and package boundaries;
-  verify Ajv standalone output in Node.js 22, both package module formats, and
-  the Forge bundler. Benchmark only if making performance or size claims.
+- **Resolved in the reference:** HTTP ingress defaults, error precedence,
+  duplicate-header handling, and the size cap; OpenRPC extension names and the
+  schema keyword matrix; identity and permission calls; the discovery surface;
+  generated artifacts; and package entry points.
+- **Still open:** verify Ajv standalone output in the Forge bundler. Benchmark
+  only if making performance or size claims.
 - The peer's [outbound seed](https://github.com/ibuchanan/explore-forge-json-rpc-backbone/blob/main/specs/outbound/forge-ahead-commands.md)
   and [runtime reference](https://github.com/ibuchanan/explore-forge-json-rpc-backbone/blob/main/docs/reference/reference.md)
   are useful prior art, not a binding specification for this package.

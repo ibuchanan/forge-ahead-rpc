@@ -35,4 +35,4 @@ callback, checked the same way.
 - The contract and `rpc.discover` become the complete list of hints a caller
   can see.
 
-See [the error remediation specification](../../specs/error-remediation.md).
+See [the error remediation specification](../../specs/core/remediation.md).
