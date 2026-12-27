@@ -1,34 +1,18 @@
 import { fail, object } from "./catalog-validation";
 import { emitSchemaType } from "./generator-schema";
 import {
+  checkKeywords,
+  checkSiblings,
   isNullable,
-  keywordRule,
   mapSchema,
   type SchemaRecord,
   scalarKind,
 } from "./schema-keywords";
-import { inlineReferences, walkSchemas } from "./schema-walk";
+import { walkSchemas } from "./schema-walk";
 import { isPlainObject } from "./shapes";
 import { buildValidatorModule } from "./validator-module";
 
 const draft07 = "http://json-schema.org/draft-07/schema";
-
-function checkExternalKeywords(schema: SchemaRecord, where: string) {
-  for (const key of Object.keys(schema))
-    if (!keywordRule(key)) fail(where, `unsupported keyword ${key}`);
-}
-
-function checkExternalSiblings(schema: SchemaRecord, where: string) {
-  const keyword = "$ref" in schema ? "$ref" : "oneOf";
-  if (!(keyword in schema)) return;
-  for (const key of Object.keys(schema)) {
-    if (key === keyword) continue;
-    const rule = keywordRule(key);
-    if (rule?.annotation || rule?.examples || rule?.external === "metadata")
-      continue;
-    fail(where, `unsupported siblings of ${keyword}`);
-  }
-}
 
 /** External schemas retain their wider strict-Ajv contract. Only check what can be emitted here. */
 function checkExternalShape(schema: SchemaRecord, where: string) {
@@ -91,25 +75,21 @@ function localTarget(root: SchemaRecord, ref: unknown, where: string) {
 }
 
 function externalSchemaType(root: SchemaRecord, path: string) {
-  const inlineReference = inlineReferences((ref, where) => ({
-    value: localTarget(root, ref, where),
-    where: `${where}.$ref`,
-  }));
   return walkSchemas((schema, where, walk) => {
-    checkExternalKeywords(schema, where);
+    checkKeywords(schema, where, "external");
     if (
       schema["$schema"] !== undefined &&
       schema["$schema"] !== draft07 &&
       schema["$schema"] !== `${draft07}#`
     )
       fail(where, "unsupported $schema: expected draft-07");
-    checkExternalSiblings(schema, where);
+    checkSiblings(schema, where, "external");
     for (const [name, definition] of Object.entries(
       object(schema["definitions"] ?? {}, where),
     ))
       walk(definition, `${where}.definitions.${name}`);
     if ("$ref" in schema)
-      return inlineReference(schema["$ref"] as string, where, walk);
+      return walk(localTarget(root, schema["$ref"], where), `${where}.$ref`);
     checkExternalShape(schema, where);
     return mapSchema(schema, (child, suffix) =>
       walk(child, `${where}${suffix}`),

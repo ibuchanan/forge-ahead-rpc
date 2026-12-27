@@ -1,3 +1,4 @@
+import { fail } from "./catalog-validation";
 import type { OpenRpcSchema } from "./openrpc";
 import { isPlainObject, ownValue } from "./shapes";
 
@@ -49,6 +50,40 @@ const schemaKeywordTable: Record<string, KeywordRule> = {
 
 export function keywordRule(key: string): KeywordRule | undefined {
   return ownValue(schemaKeywordTable, key);
+}
+
+type SchemaVariant = "catalog" | "external";
+
+export function checkKeywords(
+  schema: SchemaRecord,
+  where: string,
+  variant: SchemaVariant,
+) {
+  for (const key of Object.keys(schema)) {
+    const rule = keywordRule(key);
+    if (!rule || (variant === "catalog" && rule.external))
+      fail(where, `unsupported keyword ${key}`);
+  }
+}
+
+export function checkSiblings(
+  schema: SchemaRecord,
+  where: string,
+  variant: SchemaVariant,
+) {
+  const keyword = "$ref" in schema ? "$ref" : "oneOf";
+  if (!(keyword in schema)) return;
+  for (const key of Object.keys(schema)) {
+    if (key === keyword) continue;
+    const rule = keywordRule(key);
+    const annotation = rule?.annotation || rule?.examples;
+    if (variant === "external") {
+      if (annotation || rule?.external === "metadata") continue;
+      fail(where, `unsupported siblings of ${keyword}`);
+    }
+    if (keyword === "oneOf" && annotation) continue;
+    fail(where, `${keyword} cannot have siblings`);
+  }
 }
 
 /** Project nested schemas in source order without copying external-only keywords. */

@@ -14,30 +14,22 @@ import {
 import type { OpenRpcDocument, OpenRpcSchema } from "./openrpc";
 import type { RemediationOptions } from "./remediation";
 import { mapSchema, type SchemaRecord } from "./schema-keywords";
-import { componentName, type Walk, walkSchemas } from "./schema-walk";
+import { componentName, walkSchemas } from "./schema-walk";
 import { canonical, copyDefined } from "./shapes";
-
-function publishReferences(
-  schemas: SchemaRecord,
-  components: Map<string, OpenRpcSchema>,
-) {
-  return (ref: string, where: string, walk: Walk): OpenRpcSchema => {
-    const name = componentName(ref, schemas, where);
-    if (!components.has(name)) {
-      // Reserve a slot so published components stay in first-reference order.
-      components.set(name, {});
-      components.set(name, walk(schemas[name], name));
-    }
-    return { $ref: ref };
-  };
-}
 
 function publishedSchemas(schemas: SchemaRecord) {
   const components = new Map<string, OpenRpcSchema>();
-  const publishReference = publishReferences(schemas, components);
   const copySchema = walkSchemas((schema, where, walk) => {
-    if ("$ref" in schema)
-      return publishReference(schema["$ref"] as string, where, walk);
+    if ("$ref" in schema) {
+      const ref = schema["$ref"] as string;
+      const name = componentName(ref, schemas, where);
+      if (!components.has(name)) {
+        // Reserve a slot so published components stay in first-reference order.
+        components.set(name, {});
+        components.set(name, walk(schemas[name], name));
+      }
+      return { $ref: ref };
+    }
     const { examples: _examples, ...copy } = mapSchema(schema, (child, path) =>
       walk(child, `${where}${path}`),
     );

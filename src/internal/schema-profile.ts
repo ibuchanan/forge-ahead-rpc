@@ -1,6 +1,8 @@
 import { boundedString, fail, list, object } from "./catalog-validation";
 import type { OpenRpcSchema } from "./openrpc";
 import {
+  checkKeywords,
+  checkSiblings,
   isNullable,
   keywordRule,
   kindOf,
@@ -8,10 +10,8 @@ import {
   type SchemaRecord as Obj,
   scalarKind,
 } from "./schema-keywords";
-import { componentName, inlineReferences, walkSchemas } from "./schema-walk";
+import { componentName, walkSchemas } from "./schema-walk";
 import { isJsonValue, isPlainObject } from "./shapes";
-
-export { keywordRule } from "./schema-keywords";
 
 type Visit = (value: unknown, suffix: string) => OpenRpcSchema;
 
@@ -243,35 +243,15 @@ function normalizeCatalogSchema(schema: Obj, where: string, visit: Visit) {
   return normalized;
 }
 
-function checkCatalogKeywords(schema: Obj, where: string) {
-  for (const key of Object.keys(schema)) {
-    const rule = keywordRule(key);
-    if (!rule || rule.external) fail(where, `unsupported keyword ${key}`);
-  }
-}
-
-function checkCatalogSiblings(schema: Obj, where: string) {
-  const keyword = "$ref" in schema ? "$ref" : "oneOf";
-  if (!(keyword in schema)) return;
-  for (const key of Object.keys(schema)) {
-    if (key === keyword) continue;
-    const rule = keywordRule(key);
-    if (keyword === "oneOf" && (rule?.annotation || rule?.examples)) continue;
-    fail(where, `${keyword} cannot have siblings`);
-  }
-}
-
 export function catalogSchemas(schemas: Obj) {
-  const inlineReference = inlineReferences((ref, where) => ({
-    value: schemas[componentName(ref, schemas, where)],
-    where: ref,
-  }));
   return walkSchemas((schema, where, walk) => {
-    checkCatalogKeywords(schema, where);
+    checkKeywords(schema, where, "catalog");
     validateAnnotations(schema, where);
-    checkCatalogSiblings(schema, where);
-    if ("$ref" in schema)
-      return inlineReference(schema["$ref"] as string, where, walk);
+    checkSiblings(schema, where, "catalog");
+    if ("$ref" in schema) {
+      const ref = schema["$ref"] as string;
+      return walk(schemas[componentName(ref, schemas, where)], ref);
+    }
     return normalizeCatalogSchema(schema, where, (child, path) =>
       walk(child, `${where}${path}`),
     );

@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test";
 import * as fc from "fast-check";
+import { generateContract } from "../src/generator";
 import type { OpenRpcDocument } from "../src/index";
 // fallow-ignore-next-line boundary-violation -- Exercises the reviewed catalog interface.
 import { reviewedCatalog } from "../src/internal/reviewed-catalog";
-// fallow-ignore-next-line boundary-violation -- Exercises the schema profile interface.
-import { keywordRule } from "../src/internal/schema-profile";
 import type { OpenRpcSchema } from "./contract-types";
 
 /** Planted in private extensions and schema examples; never published. */
@@ -187,13 +186,9 @@ test("a public view exposes no private metadata and only known schema keywords",
       for (const m of view.methods)
         for (const key of Object.keys(m))
           expect(allowedMethodKeys).toContain(key);
-      const components = Object.values(view.components?.schemas ?? {});
-      for (const s of [
-        ...methodSchemas(view),
-        ...components.flatMap((root) => [...schemaTree(root)]),
-      ])
-        for (const key of Object.keys(s))
-          expect(keywordRule(key)).toBeDefined();
+      // Discovery may return no methods; a generator input must have one.
+      if (view.methods.length)
+        expect(() => generateContract(view, "published.json")).not.toThrow();
     }),
   );
 });

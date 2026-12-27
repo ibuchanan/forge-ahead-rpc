@@ -12,8 +12,6 @@ import { join } from "node:path";
 import { generateContract, generateContractFiles } from "../src/generator";
 import type { OpenRpcDocument } from "../src/index";
 import { publishedDocument } from "../src/index";
-// fallow-ignore-next-line boundary-violation -- Exercises the schema profile interface.
-import { keywordRule } from "../src/internal/schema-profile";
 import type { OpenRpcSchema } from "./contract-types";
 
 const doc = {
@@ -105,7 +103,6 @@ test("every published schema keyword survives public discovery", () => {
       oneOf: [{ $ref: "#/components/schemas/Label" }, { type: "null" }],
     },
   };
-  for (const key of Object.keys(cases)) expect(keywordRule(key)).toBeDefined();
   for (const schema of Object.values(cases)) {
     const catalog: OpenRpcDocument = {
       openrpc: "1.3.2",
