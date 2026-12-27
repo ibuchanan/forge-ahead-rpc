@@ -44,18 +44,13 @@ export function buildValidatorModule(
     throw configInvalid(
       `validators: missing Ajv standalone exports: ${[...expectedExports].join(", ")}`,
     );
-  // Prefer the first named helper, but also reject non-literal require calls.
-  let helper: string | undefined;
-  for (const [prefix, name] of code.matchAll(
-    /require\((?:["']([^"']+)["']\))?/g,
-  )) {
-    helper = name ?? prefix;
-    if (name !== undefined) break;
-  }
-  if (helper !== undefined)
+  // Name the first literal helper, but reject any require call.
+  if (code.includes("require(")) {
+    const helper = /require\(["']([^"']+)["']\)/.exec(code)?.[1];
     throw configInvalid(
-      `validators: unsupported Ajv runtime helper in ESM output: ${helper}`,
+      `validators: unsupported Ajv runtime helper in ESM output: ${helper ?? "require("}`,
     );
+  }
   return {
     code: `${code}\n${bindings
       .filter(({ value }) => value !== undefined)
