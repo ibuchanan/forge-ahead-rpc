@@ -86,8 +86,12 @@ const activeAccount = {
   active: true,
 };
 
-function basicFixture(config: Parameters<typeof jiraBasicAuthenticator>[0]) {
+function basicFixture(
+  config: Parameters<typeof jiraBasicAuthenticator>[0],
+  authority = "test:member",
+) {
   const { calls, options } = fixture();
+  const policy = { ...options.webPolicy["write.one"], authority: [authority] };
   const contextArgs: unknown[] = [];
   const events: { type: string; data: { reason: string } }[] = [];
   const failures: string[] = [];
@@ -98,6 +102,15 @@ function basicFixture(config: Parameters<typeof jiraBasicAuthenticator>[0]) {
     failures,
     options: {
       ...options,
+      catalog: {
+        ...catalog,
+        methods: catalog.methods.map((command) => ({
+          ...command,
+          "x-forge-ahead": { ...policy, web: true },
+        })),
+      },
+      webPolicy: { "write.one": policy },
+      authorities: { "test:member": () => true },
       installation: jiraSiteInstallation,
       authenticate: jiraBasicAuthenticator(config),
       environment: { read: () => "DEVELOPMENT" },
@@ -125,6 +138,165 @@ function basicFixture(config: Parameters<typeof jiraBasicAuthenticator>[0]) {
 
 type BasicOptions = NonNullable<Parameters<typeof jiraBasicAuthenticator>[0]>;
 const fakeFetch = (fetch: NonNullable<BasicOptions["fetch"]>) => fetch;
+
+test("Basic admission requires an authority on every reviewed web Command", () => {
+  const { options } = basicFixture({});
+  const unguarded = { execution: "asApp", audit: "standard" } as const;
+  const mixed = {
+    ...options,
+    catalog: {
+      ...options.catalog,
+      methods: [
+        ...options.catalog.methods,
+        ...catalog.methods.map((command) => ({
+          ...command,
+          name: "write.two",
+          "x-forge-ahead": { ...unguarded, web: true },
+        })),
+      ],
+    },
+    webPolicy: { ...options.webPolicy, "write.two": unguarded },
+  };
+  expect(() => createWebtrigger(mixed)).toThrow(
+    expect.objectContaining({ kind: "config-invalid" }),
+  );
+  expect(() => createWebtrigger(options)).not.toThrow();
+  expect(() =>
+    createWebtrigger({
+      ...mixed,
+      installation: (_context: { installContext: string }) => ({
+        apiBase: "https://confluence.example.test",
+      }),
+      authenticate: fixture().options.authenticate,
+    }),
+  ).not.toThrow();
+});
+
+const permissionsUrl = myselfUrl.replace(
+  "/myself",
+  "/mypermissions?permissions=ADMINISTER",
+);
+
+test("dispatches a Basic caller with Jira ADMINISTER through the wrapped reader", async () => {
+  const wrapped: unknown[] = [];
+  const { options, calls, events, contextArgs, failures } = basicFixture(
+    {
+      fetch: async (url) =>
+        Response.json(
+          url === myselfUrl
+            ? activeAccount
+            : { permissions: { ADMINISTER: { havePermission: true } } },
+        ),
+      wrap: (fetch) => async (url, init) => {
+        wrapped.push([url, init]);
+        return fetch(url, init);
+      },
+    },
+    "jira:administer",
+  );
+  const response = await createWebtrigger(options)(
+    basicRequest(),
+    basicContext,
+  );
+  expect(response.statusCode).toBe(200);
+  expect(JSON.parse(response.body)).toEqual({
+    jsonrpc: "2.0",
+    id: 7,
+    result: "saved",
+  });
+  expect(wrapped).toEqual(
+    [myselfUrl, permissionsUrl].map((url) => [
+      url,
+      {
+        method: "GET",
+        headers: { Authorization: basicHeader, Accept: "application/json" },
+        redirect: "error",
+      },
+    ]),
+  );
+  expect(calls).toEqual(["jira-user"]);
+  expect(contextArgs).toEqual([
+    [jiraSiteInstallation(basicContext), { accountId: "jira-user" }],
+  ]);
+  expect(events.map(({ data }) => data.reason)).toContain("allowed");
+  const observed = JSON.stringify({ response, events, contextArgs, failures });
+  expect(observed).not.toContain(basicHeader);
+  expect(observed).not.toContain(basicCredential);
+});
+
+test.each([
+  [
+    "denied",
+    () =>
+      Response.json({ permissions: { ADMINISTER: { havePermission: false } } }),
+  ],
+  ["unavailable", () => new Response(null, { status: 503 })],
+  [
+    "unavailable",
+    () => {
+      throw new Error(basicHeader);
+    },
+  ],
+] as const)(
+  "refuses a Basic Jira Command when permission is %s",
+  async (reason, permission) => {
+    const { options, calls, events } = basicFixture(
+      {
+        fetch: async (url) =>
+          url === myselfUrl ? Response.json(activeAccount) : permission(),
+      },
+      "jira:administer",
+    );
+    const response = await createWebtrigger(options)(
+      basicRequest(),
+      basicContext,
+    );
+    expect(response.statusCode).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({
+      jsonrpc: "2.0",
+      id: 7,
+      error: { code: -32001, message: "Not permitted" },
+    });
+    expect(
+      events
+        .filter(({ type }) => type === "com.forge-ahead.rpc.authorization")
+        .map(({ data }) => data.reason),
+    ).toEqual([reason]);
+    expect(calls).toEqual([]);
+    expect(JSON.stringify({ response, events })).not.toContain(basicHeader);
+  },
+);
+
+test("refuses non-relative paths from a Basic Command authority without fetching", async () => {
+  const requests: string[] = [];
+  const { options, calls } = basicFixture({
+    fetch: async (url) => {
+      requests.push(url);
+      return Response.json(activeAccount);
+    },
+  });
+  const handle = createWebtrigger({
+    ...options,
+    authorities: {
+      "test:member": async ({ reader, context }) => {
+        expect(context).toEqual({ principal: { accountId: "jira-user" } });
+        if (!reader) return false;
+        await expect(reader("rest/api/3/myself")).rejects.toThrow();
+        await expect(reader("//example.test")).rejects.toThrow();
+        await expect(reader("https://example.test")).rejects.toThrow();
+        return true;
+      },
+    },
+  });
+  const response = await handle(basicRequest(), basicContext);
+  expect(JSON.parse(response.body)).toEqual({
+    jsonrpc: "2.0",
+    id: 7,
+    result: "saved",
+  });
+  expect(requests).toEqual([myselfUrl]);
+  expect(calls).toEqual(["jira-user"]);
+});
 
 test("admits an active Jira account with one fresh myself call per Command", async () => {
   const requests: unknown[] = [];
@@ -372,19 +544,22 @@ test.each(["success", "wrap throws", "wrapped fetch throws"] as const)(
   },
 );
 
-test("rpc.discover verifies Basic credentials using global fetch by default", async () => {
+test("rpc.discover verifies Basic credentials without reading or publishing authorities", async () => {
   const requests: string[] = [];
-  const { options, events, calls } = basicFixture({
-    wrap: (fetch) => {
-      expect(fetch).toBe(globalThis.fetch);
-      return async (url) => {
-        requests.push(url);
-        return requests.length === 1
-          ? Response.json(activeAccount)
-          : new Response(null, { status: 401 });
-      };
+  const { options, events, calls } = basicFixture(
+    {
+      wrap: (fetch) => {
+        expect(fetch).toBe(globalThis.fetch);
+        return async (url) => {
+          requests.push(url);
+          return requests.length === 1
+            ? Response.json(activeAccount)
+            : new Response(null, { status: 401 });
+        };
+      },
     },
-  });
+    "jira:administer",
+  );
   const handle = createWebtrigger(options);
   const discovery = basicRequest(basicHeader, "rpc.discover");
   const admitted = await handle(discovery, basicContext);
@@ -392,8 +567,9 @@ test("rpc.discover verifies Basic credentials using global fetch by default", as
   expect(JSON.parse(admitted.body)).toMatchObject({
     jsonrpc: "2.0",
     id: 7,
-    result: { openrpc: "1.3.2" },
+    result: { openrpc: "1.3.2", methods: [{ name: "write.one" }] },
   });
+  expect(admitted.body).not.toContain("jira:administer");
   const refused = await handle(discovery, basicContext);
   expect(refused.statusCode).toBe(401);
   expect(refused.body).toBe('{"error":"Request rejected"}');

@@ -140,6 +140,9 @@ export function reviewedCatalog(
     };
   };
   return {
+    hasUnprotectedCommands: [...reviewed.values()].some(
+      ({ authority }) => !authority?.length,
+    ),
     requiredAuthorities: new Set(
       [...reviewed.values()].flatMap(({ authority }) => authority ?? []),
     ),

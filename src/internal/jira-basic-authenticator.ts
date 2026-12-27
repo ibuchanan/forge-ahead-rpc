@@ -1,4 +1,5 @@
 import { isPlainObject } from "./shapes";
+import type { UserReader } from "./user-reader";
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -36,12 +37,19 @@ export function jiraBasicAuthenticator({
     const unavailable = { kind: "unavailable" as const };
     try {
       const request = wrap ? wrap(fetch) : fetch;
-      const response = await request(`${apiBase}/rest/api/3/myself`, {
-        method: "GET",
-        headers: { Authorization: authorization, Accept: "application/json" },
-        redirect: "error",
-      });
-      if (response.redirected) return unavailable;
+      const get = async (path: string, signal?: AbortSignal) => {
+        if (!path.startsWith("/") || path.startsWith("//"))
+          throw new TypeError("Expected a single-slash relative product path");
+        const response = await request(`${apiBase}${path}`, {
+          method: "GET",
+          headers: { Authorization: authorization, Accept: "application/json" },
+          redirect: "error",
+          ...(signal && { signal }),
+        });
+        if (response.redirected) throw new Error("Unexpected redirect");
+        return response;
+      };
+      const response = await get("/rest/api/3/myself");
       if (response.status === 401 || response.status === 403)
         return unauthorized;
       if (response.status !== 200) return unavailable;
@@ -50,7 +58,16 @@ export function jiraBasicAuthenticator({
       const { accountId, accountType, active } = account;
       if (typeof accountId !== "string" || !accountId) return unavailable;
       if (accountType !== "atlassian" || active !== true) return unauthorized;
-      return { kind: "authenticated" as const, principal: { accountId } };
+      const reader: UserReader = async (path, signal) => {
+        const result = await get(path, signal);
+        const body: unknown = await result.json();
+        return { status: result.status, body };
+      };
+      return {
+        kind: "authenticated" as const,
+        principal: { accountId },
+        reader,
+      };
     } catch {
       return unavailable;
     }

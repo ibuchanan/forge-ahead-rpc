@@ -110,11 +110,18 @@ export function createWebtrigger<
     );
 
   const { environment } = options;
-  if (!environment && isJiraBasicAuthenticator(options.authenticate))
-    throw new RpcConfigurationError(
-      "config-invalid",
-      "Jira Basic authentication requires an environment gate",
-    );
+  if (isJiraBasicAuthenticator(options.authenticate)) {
+    if (!environment)
+      throw new RpcConfigurationError(
+        "config-invalid",
+        "Jira Basic authentication requires an environment gate",
+      );
+    if (view.hasUnprotectedCommands)
+      throw new RpcConfigurationError(
+        "config-invalid",
+        "Jira Basic authentication requires an authority on every web Command",
+      );
+  }
   const allow =
     environment?.allow === undefined ? ["DEVELOPMENT"] : environment.allow;
   if (!Array.isArray(allow))
