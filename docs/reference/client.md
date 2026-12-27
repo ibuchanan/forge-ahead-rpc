@@ -3,6 +3,10 @@
 `src/client-entry.ts` exports the Result-returning JSON-RPC client and its
 transports.
 
+`RpcCallOptions` names the options for `client.call`. The client entry also
+exports `ErrorMember` (the same shape as `RpcError`), `WebtriggerRequest`, and
+`WebtriggerResponse` for the wire and in-process transport signatures.
+
 ## RPC client
 
 Import from `forge-ahead-rpc/client` to call a Command by name from a test or an

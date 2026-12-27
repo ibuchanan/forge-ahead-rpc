@@ -11,9 +11,10 @@ import type {
   createDispatcher,
   createExecutor,
   createWebDispatcher,
+  DiscoveryMismatch,
   DispatchAudit,
   DispatcherOptions,
-  DiscoveryMismatch,
+  ErrorMember,
   ExecutionFailure,
   ExecutionMode,
   JsonRpcResponse,
@@ -65,6 +66,10 @@ import type {
   CommonJsWebDispatcher,
 } from "./consumer-package.types.cjs";
 
+import type { NamedPublicTypes } from "./fixtures/packed-vitest/client.types.cjs";
+
+void (0 as unknown as NamedPublicTypes);
+
 function configurationErrorPayload(error: unknown) {
   if (!(error instanceof RpcConfigurationError)) throw error;
   const commonJs: CommonJsRpcConfigurationError = error;
@@ -95,6 +100,9 @@ void configurationErrorPayload;
 const clientFailureMatchesCjs: Same<CommonJsClientFailure, RpcClientFailure> =
   true;
 void clientFailureMatchesCjs;
+
+const errorMemberMatchesClient: Same<ErrorMember, RpcError> = true;
+void errorMemberMatchesClient;
 
 const notificationFailureMatchesCjs: Same<
   CommonJsNotificationFailure,

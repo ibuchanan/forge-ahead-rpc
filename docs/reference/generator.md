@@ -7,6 +7,11 @@
 deployed handlers. The input catalog follows the
 [supported OpenRPC profile](openrpc-profile.md).
 
+The generator exports `ValidatorOptions`, `FileValidatorOptions`, and
+`ContractDrift`, plus the configuration error types `RpcConfigurationError`,
+`RpcConfigurationErrorKind`, `RpcConfigurationFailure`,
+`RpcConfigurationErrorArgs`, `RpcCatalogIssue`, and `RpcContractDriftEntry`.
+
 ## Contract generation
 
 `generateContract(document, source)` validates an OpenRPC document against the

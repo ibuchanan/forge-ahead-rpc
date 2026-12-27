@@ -9,7 +9,7 @@ import type {
   WebtriggerResponse,
 } from "./internal/webtrigger-types";
 
-type HarnessRequest = Omit<Partial<WebtriggerRequest>, "headers"> & {
+export type HarnessRequest = Omit<Partial<WebtriggerRequest>, "headers"> & {
   headers?: WebtriggerRequest["headers"];
 };
 
@@ -48,7 +48,19 @@ export function createRpcTestHarness<ForgeContext>(
   };
 }
 
+export type {
+  RpcCallOptions,
+  RpcClient,
+  RpcClientFailure,
+  RpcError,
+} from "./internal/client";
+export type { ErrorMember } from "./internal/errors";
+export type { ObservedRequest, RpcPeerFake } from "./internal/testing-peer";
 export { createRpcPeerFake } from "./internal/testing-peer";
+export type {
+  WebtriggerRequest,
+  WebtriggerResponse,
+} from "./internal/webtrigger-types";
 
 /** Record outbound notification deliveries in call order. */
 export function createRecordingSend<Envelope = unknown>() {

@@ -3,7 +3,10 @@ import type { AuthenticationResult } from "../authentication-result";
 import { isPlainObject } from "../shapes";
 import type { UserReader } from "../user-reader";
 
-type Fetch = (input: string, init: RequestInit) => Promise<Response>;
+export type JiraBasicFetch = (
+  input: string,
+  init: RequestInit,
+) => Promise<Response>;
 
 const unauthorized = { kind: "unauthorized" as const };
 
@@ -20,11 +23,13 @@ function validBasicAuthorization(authorization: string): boolean {
 }
 
 export type JiraBasicAuthenticatorOptions = {
-  fetch?: Fetch;
-  wrap?: (fetch: Fetch) => Fetch;
+  fetch?: JiraBasicFetch;
+  wrap?: (fetch: JiraBasicFetch) => JiraBasicFetch;
 };
 
-type JiraAuthenticationResult = AuthenticationResult<{ accountId: string }>;
+export type JiraAuthenticationResult = AuthenticationResult<{
+  accountId: string;
+}>;
 
 export type JiraBasicAuthenticationResult =
   | (Extract<JiraAuthenticationResult, { kind: "authenticated" }> & {

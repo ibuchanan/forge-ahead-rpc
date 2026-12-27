@@ -1,8 +1,11 @@
 export type {
   AuditEvent,
+  AuditEventFor,
   AuditPhase,
   AuditPort,
   AuditReason,
+  AuditReasonFor,
+  AuditReasonsByPhase,
   DispatchAudit,
 } from "./internal/audit";
 export { createAuditSession } from "./internal/audit";
@@ -12,12 +15,22 @@ export type {
   AuthorityInput,
 } from "./internal/authority";
 export type {
+  AuditLevel,
   ExecutionMode,
   ReviewedPolicy,
   ReviewedPolicyTable,
 } from "./internal/catalog";
 export type {
+  RpcCallOptions,
+  RpcClient,
+  RpcClientFailure,
+  RpcError,
+} from "./internal/client";
+export type {
+  RpcCatalogIssue,
+  RpcConfigurationErrorArgs,
   RpcConfigurationErrorKind,
+  RpcConfigurationFailure,
   RpcContractDriftEntry,
 } from "./internal/configuration-error";
 export { RpcConfigurationError } from "./internal/configuration-error";
@@ -29,14 +42,36 @@ export { checkDiscovery } from "./internal/discovery-check";
 export type {
   DispatcherOptions,
   ExecutionFailure,
+  JsonRpcId,
   JsonRpcResponse,
+  RpcHandler,
+  RpcValidator,
 } from "./internal/dispatch";
 export { createDispatcher, createExecutor } from "./internal/dispatch";
+export type {
+  BuiltinErrorName,
+  ErrorFailure,
+  ErrorMember,
+} from "./internal/errors";
 export { resolveRpcProblem, rpcErrorCatalog } from "./internal/errors";
-export type { NotificationFailure } from "./internal/notifier";
+export type {
+  NotificationEnvelope,
+  NotificationFailure,
+  NotificationValidator,
+  WireNotification,
+} from "./internal/notifier";
 export { createNotifier } from "./internal/notifier";
-export type { OpenRpcDocument } from "./internal/openrpc";
-export type { PreHandlerFailure } from "./internal/remediation";
+export type {
+  JsonValue,
+  OpenRpcDocument,
+  OpenRpcError,
+  OpenRpcMethod,
+  OpenRpcSchema,
+} from "./internal/openrpc";
+export type {
+  PreHandlerFailure,
+  RemediationOptions,
+} from "./internal/remediation";
 export { publishedDocument } from "./internal/reviewed-catalog";
 export { createTestProfileSelection } from "./internal/test-profile";
 export type { UserReader } from "./internal/user-reader";

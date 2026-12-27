@@ -12,8 +12,8 @@ import {
   type ErrorMember,
   errorMember,
   type ReportableErrorName,
-  resolveErrors,
   type ResolvedErrors,
+  resolveErrors,
 } from "./errors";
 import {
   createRemediation,
@@ -25,11 +25,11 @@ import type { UserReader } from "./user-reader";
 
 const discoveryMethod = "rpc.discover";
 
-type Id = string | number | null;
+export type JsonRpcId = string | number | null;
 
 export type JsonRpcResponse =
-  | { jsonrpc: "2.0"; id: Id; result: unknown }
-  | { jsonrpc: "2.0"; id: Id; error: ErrorMember };
+  | { jsonrpc: "2.0"; id: JsonRpcId; result: unknown }
+  | { jsonrpc: "2.0"; id: JsonRpcId; error: ErrorMember };
 
 /**
  * A public failure name with optional handler-supplied JSON `data`.
@@ -38,27 +38,30 @@ export type JsonRpcResponse =
 export type ExecutionFailure<ApplicationName extends string = never> =
   ErrorFailure<BuiltinErrorName | ApplicationName>;
 
-type Validator = (value: unknown) => boolean;
-type Handler<Context> = (
+export type RpcValidator = (value: unknown) => boolean;
+export type RpcHandler<Context> = (
   params: never,
   context: Context,
 ) => Promise<Result<unknown, unknown>>;
 
 export type DispatcherOptions<Context> = RemediationOptions & {
-  handlers: Record<string, Handler<Context>>;
+  handlers: Record<string, RpcHandler<Context>>;
   /** Named app definitions can override built-in titles (not codes) and register failures. */
   errorCatalog?: Record<string, CatalogProblemDefinition>;
-  inputValidators: Record<string, Validator>;
-  outputValidators: Record<string, Validator>;
+  inputValidators: Record<string, RpcValidator>;
+  outputValidators: Record<string, RpcValidator>;
   critical?: (method: string) => boolean;
 };
 
 type Request = {
   method: string;
   params: Record<string, unknown>;
-  id: Exclude<Id, null>;
+  id: Exclude<JsonRpcId, null>;
 };
-type EnvelopeFailure = { id: Id; kind: "parse-error" | "invalid-request" };
+type EnvelopeFailure = {
+  id: JsonRpcId;
+  kind: "parse-error" | "invalid-request";
+};
 
 type GuardRejection =
   | { kind: "method-not-found" }
@@ -137,9 +140,9 @@ function handlerFailure<ApplicationName extends string>(
 }
 
 type Command<Context> = {
-  handler: Handler<Context>;
-  input: Validator;
-  output: Validator;
+  handler: RpcHandler<Context>;
+  input: RpcValidator;
+  output: RpcValidator;
 };
 
 /** Routable Commands: own handler, input validator, and output validator entries. */

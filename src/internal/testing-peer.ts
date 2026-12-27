@@ -7,12 +7,39 @@ type PeerScript = (
   observed: ObservedRequest,
   request: Request,
 ) => Response | Promise<Response>;
-type ObservedRequest = Pick<Request, "url" | "method" | "headers"> & {
+export type ObservedRequest = Pick<Request, "url" | "method" | "headers"> & {
   body: string;
 };
 
+/** A scriptable HTTP peer and its record of observed requests. */
+export type RpcPeerFake = {
+  fetch: (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => Promise<Response>;
+  readonly requests: readonly ObservedRequest[];
+  result(endpoint: string | URL, result: unknown): void;
+  error(endpoint: string | URL, error: ErrorMember): void;
+  /** Route this peer to a local handler with independently supplied context. */
+  webtrigger<Context>(
+    endpoint: string | URL,
+    handle: (
+      request: WebtriggerRequest,
+      context: Context,
+    ) => Promise<WebtriggerResponse>,
+    context: Context,
+  ): void;
+  /** Script exact HTTP fields without interpreting the request envelope. */
+  raw(
+    endpoint: string | URL,
+    init: ResponseInit & { body?: string | null },
+  ): void;
+  pendingUntilAbort(endpoint: string | URL): void;
+  disconnect(endpoint: string | URL): void;
+};
+
 /** Script an HTTP peer without replacing global fetch or opening a connection. */
-export function createRpcPeerFake() {
+export function createRpcPeerFake(): RpcPeerFake {
   const scripts = new Map<string, PeerScript>();
   const requests: ObservedRequest[] = [];
   const script = (endpoint: string | URL, reply: PeerScript) => {

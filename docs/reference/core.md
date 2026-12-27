@@ -20,6 +20,25 @@ below documents one module in `src/internal/`.
 | [Notifier](#notifier)                                 | `notifier.ts`                  |
 | [Development test profile](#development-test-profile) | `test-profile.ts`              |
 
+## Named signature types
+
+The root also exports:
+
+- `AuditEventFor`, `AuditReasonFor`, `AuditReasonsByPhase`, and `AuditLevel`
+  for phase-specific events, reasons, and reviewed policy.
+- `JsonRpcId`, `ErrorMember`, `ErrorFailure`, and `BuiltinErrorName` for
+  JSON-RPC responses and execution failures.
+- `RpcHandler`, `RpcValidator`, and `RemediationOptions` for dispatcher options.
+- `OpenRpcMethod`, `OpenRpcSchema`, `OpenRpcError`, and `JsonValue` for OpenRPC
+  documents.
+- `RpcClient`, `RpcClientFailure`, `RpcCallOptions`, and `RpcError` for
+  discovery checks. Use the client entry to construct a client.
+- `RpcCatalogIssue`, `RpcConfigurationFailure`, and `RpcConfigurationErrorArgs`
+  for configuration error payloads and constructor arguments.
+- `WireNotification`, `NotificationValidator`, and
+  `NotificationEnvelope<Validators, Name>` for typed notification delivery.
+  Omit `Name` to name the union delivered to `send`.
+
 ## Configuration errors
 
 The package root exports `RpcConfigurationError` and its `RpcConfigurationErrorKind` type.

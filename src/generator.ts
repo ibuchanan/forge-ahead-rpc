@@ -37,8 +37,8 @@ const emitDataTable = (entries: Iterable<readonly [string, unknown]>) =>
     true,
   );
 
-type ValidatorOptions = { components?: readonly string[] };
-type FileValidatorOptions = ValidatorOptions & {
+export type ValidatorOptions = { components?: readonly string[] };
+export type FileValidatorOptions = ValidatorOptions & {
   schemas?: Readonly<Record<string, { path: string; out: string }>>;
 };
 
@@ -220,7 +220,18 @@ function buildRemediation(
   return `${heading}export const remediationActions = ${actions} as const;\n${descriptions.length ? `export const remediationDescriptions = ${emitDataTable(descriptions)} as const;\n` : ""}`;
 }
 
-type ContractDrift = Extract<RpcConfigurationError, { kind: "contract-drift" }>;
+export type ContractDrift = Extract<
+  RpcConfigurationError,
+  { kind: "contract-drift" }
+>;
+export type {
+  RpcCatalogIssue,
+  RpcConfigurationError,
+  RpcConfigurationErrorArgs,
+  RpcConfigurationErrorKind,
+  RpcConfigurationFailure,
+  RpcContractDriftEntry,
+} from "./internal/configuration-error";
 
 /**
  * Write the catalog's artifacts, or check them without writing and return any

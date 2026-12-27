@@ -3,10 +3,13 @@ export type RpcContractDriftEntry = {
   readonly reason: "missing" | "differs";
 };
 
-type CatalogIssue = { readonly where: string; readonly reason: string };
+export type RpcCatalogIssue = {
+  readonly where: string;
+  readonly reason: string;
+};
 
-type ConfigurationFailure =
-  | { readonly kind: "catalog-invalid"; readonly issue: CatalogIssue }
+export type RpcConfigurationFailure =
+  | { readonly kind: "catalog-invalid"; readonly issue: RpcCatalogIssue }
   | {
       readonly kind: "contract-drift";
       readonly drift: readonly RpcContractDriftEntry[];
@@ -14,15 +17,15 @@ type ConfigurationFailure =
   | { readonly kind: "config-invalid" }
   | { readonly kind: "selection-invalid" };
 
-export type RpcConfigurationErrorKind = ConfigurationFailure["kind"];
+export type RpcConfigurationErrorKind = RpcConfigurationFailure["kind"];
 
 /** A programmer error detected while configuring RPC. */
 export type RpcConfigurationError = Error & {
   readonly name: "RpcConfigurationError";
-} & ConfigurationFailure;
+} & RpcConfigurationFailure;
 
-type ConfigurationErrorArgs =
-  | [kind: "catalog-invalid", message: string, issue: CatalogIssue]
+export type RpcConfigurationErrorArgs =
+  | [kind: "catalog-invalid", message: string, issue: RpcCatalogIssue]
   | [
       kind: "contract-drift",
       message: string,
@@ -35,19 +38,19 @@ export const RpcConfigurationError = class RpcConfigurationError extends Error {
   override readonly name = "RpcConfigurationError";
   readonly kind: RpcConfigurationErrorKind;
 
-  constructor(...[kind, message, payload]: ConfigurationErrorArgs) {
+  constructor(...[kind, message, payload]: RpcConfigurationErrorArgs) {
     super(message);
     this.kind = kind;
     if (kind === "catalog-invalid") Object.assign(this, { issue: payload });
     if (kind === "contract-drift") Object.assign(this, { drift: payload });
   }
 } as {
-  new (...args: ConfigurationErrorArgs): RpcConfigurationError;
+  new (...args: RpcConfigurationErrorArgs): RpcConfigurationError;
   readonly prototype: RpcConfigurationError;
 };
 
 export function catalogInvalid(
-  issue: CatalogIssue,
+  issue: RpcCatalogIssue,
   message = `${issue.where}: ${issue.reason}`,
 ): RpcConfigurationError {
   return new RpcConfigurationError("catalog-invalid", message, issue);

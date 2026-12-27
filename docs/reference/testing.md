@@ -9,6 +9,11 @@ Vitest, without globals, plugins, or custom matchers. Do not import it from
 deployed code. These helpers run in-process; they are not evidence of
 deployed Forge authentication, egress, or cross-installation delivery.
 
+The testing entry exports `HarnessRequest`, `RpcPeerFake`, and
+`ObservedRequest`, together with `ErrorMember`, `WebtriggerRequest`,
+`WebtriggerResponse`, `RpcClient`, `RpcClientFailure`, `RpcCallOptions`, and
+`RpcError` used by the helpers.
+
 ## Inbound test harness
 
 `createRpcTestHarness(handle, context, defaults?)` binds a webtrigger handler,

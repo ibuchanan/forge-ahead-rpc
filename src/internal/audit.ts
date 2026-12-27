@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { configInvalid } from "./configuration-error";
 
-type AuditReasonsByPhase = {
+export type AuditReasonsByPhase = {
   authentication:
     | "authenticated"
     | "invalid-credentials"
@@ -13,7 +13,10 @@ type AuditReasonsByPhase = {
 };
 export type AuditPhase = keyof AuditReasonsByPhase;
 export type AuditReason = AuditReasonsByPhase[AuditPhase];
-type AuditEventFor<Phase extends AuditPhase> = {
+export type AuditReasonFor<Phase extends AuditPhase> =
+  AuditReasonsByPhase[Phase];
+
+export type AuditEventFor<Phase extends AuditPhase> = {
   specversion: "1.0";
   id: string;
   source: string;
@@ -49,7 +52,7 @@ export type AuditPort<Installation, Principal> = {
 export type DispatchAudit = {
   emit<Phase extends AuditPhase>(
     phase: Phase,
-    reason: AuditReasonsByPhase[NoInfer<Phase>],
+    reason: AuditReasonFor<NoInfer<Phase>>,
     method?: string,
   ): Promise<boolean>;
 };
@@ -84,10 +87,6 @@ function assertAuditPort<Installation, Principal>(
     throw configInvalid("invalid audit configuration");
 }
 
-/**
- * Create one correlated audit session for a dispatch or invoke outside the webtrigger.
- * The port is validated and copied, so later mutation cannot change its timeout.
- */
 type OpenAuditPort<Installation, Principal> = {
   createSession: (
     installation: Installation,
@@ -116,6 +115,10 @@ export function openAuditPort<Installation, Principal>(
   };
 }
 
+/**
+ * Create one correlated audit session for a dispatch or invoke outside the webtrigger.
+ * The port is validated and copied, so later mutation cannot change its timeout.
+ */
 export function createAuditSession<Installation, Principal>(
   port: AuditPort<Installation, Principal>,
   installation: Installation,

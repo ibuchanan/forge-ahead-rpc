@@ -11,7 +11,7 @@ import { failureError } from "./failure";
 import { isPlainObject } from "./shapes";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
-type Request = { params: Record<string, unknown>; id: string | number };
+export type RpcCallOptions = { id?: string | number };
 
 /** Default a JSON Content-Type unless the caller supplied one in any letter case. */
 export function jsonContentType(
@@ -33,8 +33,8 @@ export type RpcTransport = (
 export interface RpcClient {
   call(
     method: string,
-    params?: Request["params"],
-    options?: { id?: Request["id"] },
+    params?: Record<string, unknown>,
+    options?: RpcCallOptions,
   ): ResultAsync<unknown, RpcClientFailure>;
 }
 
@@ -44,8 +44,8 @@ export function createRpcClient(transport: RpcTransport): RpcClient {
   return {
     call(
       method: string,
-      params: Request["params"] = {},
-      { id = next++ }: { id?: Request["id"] } = {},
+      params: Record<string, unknown> = {},
+      { id = next++ }: RpcCallOptions = {},
     ): ResultAsync<unknown, RpcClientFailure> {
       const send = async () =>
         transport(JSON.stringify({ jsonrpc: "2.0", method, params, id }));
@@ -85,7 +85,7 @@ function transportFailure(cause: unknown): RpcClientFailure {
 
 function decodeResponse(
   body: string,
-  id: Request["id"],
+  id: string | number,
 ): Result<unknown, RpcClientFailure> {
   const envelope = readJson(body);
   if (

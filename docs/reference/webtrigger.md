@@ -7,6 +7,18 @@
 the [web dispatcher](core.md#web-dispatcher) with HTTP ingress and
 authentication.
 
+The adapter exports `WebtriggerEnvironmentOptions`, `JiraBasicFetch`, and
+`JiraAuthenticationResult`. It also re-exports types used in its options:
+
+- `AuditPort`, `AuditEvent`, `AuditEventFor`, `AuditPhase`, `AuditReasonFor`,
+  and `AuditReasonsByPhase`.
+- `WebOptions`, `DispatcherOptions`, `RpcHandler`, `RpcValidator`,
+  `RemediationOptions`, and `PreHandlerFailure`.
+- `Authority`, `AuthorityInput`, `AuthorityDecision`, `ExecutionMode`,
+  `AuditLevel`, `ReviewedPolicy`, and `ReviewedPolicyTable`.
+- `OpenRpcDocument`, `OpenRpcMethod`, `OpenRpcSchema`, `OpenRpcError`,
+  `ErrorMember`, and `JsonValue`.
+
 ## Forge dynamic webtrigger adapter
 
 Import `createWebtrigger` from `forge-ahead-rpc/webtrigger` (the opt-in
