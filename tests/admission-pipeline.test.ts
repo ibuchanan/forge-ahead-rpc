@@ -31,7 +31,7 @@ function command() {
 
 test("dispatch without a guard audits the critical attempt before execution", async () => {
   const { options, steps, audit } = command();
-  const { dispatch } = admissionPipeline(options, () => ({}));
+  const { dispatch } = admissionPipeline(options);
 
   expect(await dispatch(request, {}, audit)).toEqual({
     jsonrpc: "2.0",
@@ -49,12 +49,12 @@ test.each(["denied", "allowed"] as const)(
   "dispatch honors a guard that reports %s before attempting a critical Command",
   async (reason) => {
     const { options, steps, audit } = command();
-    const { dispatch } = admissionPipeline(options, () => ({
+    const { dispatch } = admissionPipeline(options, {
       async guard(method, _context, emit) {
         await emit("authorization", reason, method);
         return reason === "denied" ? { name: "forbidden", reason } : undefined;
       },
-    }));
+    });
 
     expect(await dispatch(request, {}, audit)).toEqual({
       jsonrpc: "2.0",

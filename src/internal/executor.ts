@@ -65,7 +65,7 @@ type Command<Context> = {
 };
 
 /** Routable Commands: own handler, input validator, and output validator entries. */
-function routableCommands<Context>({
+export function routableCommands<Context>({
   handlers,
   inputValidators,
   outputValidators,
@@ -81,19 +81,17 @@ function routableCommands<Context>({
   return commands;
 }
 
-/** Build routability and execution from the same Command table. */
+/** Execute using the supplied routable Command table. */
 export function executor<
   Context,
   const Catalog extends Record<string, CatalogProblemDefinition>,
 >(
-  options: Options<Context> & { errorCatalog?: Catalog },
+  commands: ReadonlyMap<string, Command<Context>>,
   remediation: ReturnType<typeof createRemediation>,
   errors: ResolvedErrors<Extract<keyof Catalog, string>>,
 ) {
   type ApplicationName = Extract<keyof Catalog, string>;
-  const commands = routableCommands(options);
-  const routable = (method: string) => commands.has(method);
-  const execute = async (
+  return async (
     method: string,
     params: unknown,
     context: Context,
@@ -114,5 +112,4 @@ export function executor<
       ? ok(result.value)
       : err({ name: "internal-error" });
   };
-  return { execute, routable };
 }

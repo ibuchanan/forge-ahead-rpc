@@ -11,7 +11,12 @@ import {
   errorMember,
   resolveErrors,
 } from "./errors";
-import { type ExecutionFailure, executor, type Options } from "./executor";
+import {
+  type ExecutionFailure,
+  executor,
+  type Options,
+  routableCommands,
+} from "./executor";
 import { createRemediation } from "./remediation";
 import { isPlainObject, isRequestId } from "./shapes";
 
@@ -77,20 +82,15 @@ function validateEnvelope(
 export function admissionPipeline<
   Context,
   const Catalog extends Record<string, CatalogProblemDefinition>,
-  Routing extends Adapter<Context> = Adapter<Context>,
 >(
   options: Options<Context> & { errorCatalog?: Catalog },
-  adapt: (routable: (method: string) => boolean) => Adapter<Context> & Routing,
+  { guard, discover }: Adapter<Context> = {},
+  commands = routableCommands(options),
 ) {
   type Failure = ExecutionFailure<Extract<keyof Catalog, string>>;
   const errors = resolveErrors<Catalog>(options.errorCatalog);
   const remediation = createRemediation(options);
-  const { execute, routable } = executor<Context, Catalog>(
-    options,
-    remediation,
-    errors,
-  );
-  const adapter = adapt(routable);
+  const execute = executor<Context, Catalog>(commands, remediation, errors);
 
   const enter =
     (entry: "dispatch" | "invoke" | "execute") =>
@@ -104,18 +104,9 @@ export function admissionPipeline<
       let outcome: Result<unknown, Failure>;
       try {
         if (entry !== "execute") {
-          if (
-            entry === "dispatch" &&
-            method === "rpc.discover" &&
-            adapter.discover
-          )
-            return await adapter.discover(
-              params as Request["params"],
-              context,
-              emit,
-            );
-          const rejection =
-            adapter.guard && (await adapter.guard(method, context, emit));
+          if (entry === "dispatch" && method === "rpc.discover" && discover)
+            return await discover(params as Request["params"], context, emit);
+          const rejection = guard && (await guard(method, context, emit));
           if (rejection)
             return err(
               rejection.name === "forbidden"
@@ -156,7 +147,6 @@ export function admissionPipeline<
   const invoke = enter("invoke");
   const executeDirect = enter("execute");
   return {
-    adapter,
     async dispatch(
       request: unknown,
       context: Context,

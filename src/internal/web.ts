@@ -3,7 +3,7 @@ import type { DispatchAudit } from "./audit";
 import type { Mode, Policy } from "./catalog";
 import { admissionPipeline, type Response } from "./dispatch";
 import type { ErrorMember } from "./errors";
-import type { Options } from "./executor";
+import { type Options, routableCommands } from "./executor";
 import type { OpenRpcDocument } from "./openrpc";
 import { reviewedCatalog } from "./reviewed-catalog";
 
@@ -73,50 +73,42 @@ export function webDispatcher<Context>(
     await emit("authorization", reason, method);
     return reason;
   };
-  const { adapter, dispatch, invoke } = admissionPipeline(
+  const commands = routableCommands(options);
+  const served = view.serve((name) => commands.has(name));
+  // Callers can edit returned documents without changing the reviewed catalog.
+  const discoverySnapshot = (selected?: Record<string, Mode>) =>
+    structuredClone(served.publish(selected));
+  const { dispatch, invoke } = admissionPipeline(
     {
       ...options,
       critical: view.critical,
       remediationActions: view.remediationActions,
       remediationDescriptions: view.remediationDescriptions,
     },
-    (routable) => {
-      const served = view.serve(routable);
-      // Callers can edit returned documents without changing the reviewed catalog.
-      const discoverySnapshot = (selected?: Record<string, Mode>) =>
-        structuredClone(served.publish(selected));
-      return {
-        publicDocument: discoverySnapshot(),
-        async guard(method, context, emit) {
-          const policy = served.select(selection(context)).get(method);
-          if (!policy) {
-            await emit("authorization", "unknown");
-            return { name: "method-not-found" };
-          }
-          const reason = await authorize(
-            method,
-            policy.execution,
-            context,
-            emit,
-          );
-          return reason === "allowed"
-            ? undefined
-            : { name: "forbidden", reason };
-        },
-        async discover(params, context, emit) {
-          // Discovery makes no product call as the user, so it is authorized asApp.
-          if (
-            options.authorizeDiscovery === true &&
-            (await authorize("rpc.discover", "asApp", context, emit)) !==
-              "allowed"
-          )
-            return err({ name: "forbidden" });
-          if (Object.keys(params).length !== 0)
-            return err({ name: "invalid-params" });
-          return ok(discoverySnapshot(selection(context)));
-        },
-      };
+    {
+      async guard(method, context, emit) {
+        const policy = served.select(selection(context)).get(method);
+        if (!policy) {
+          await emit("authorization", "unknown");
+          return { name: "method-not-found" };
+        }
+        const reason = await authorize(method, policy.execution, context, emit);
+        return reason === "allowed" ? undefined : { name: "forbidden", reason };
+      },
+      async discover(params, context, emit) {
+        // Discovery makes no product call as the user, so it is authorized asApp.
+        if (
+          options.authorizeDiscovery === true &&
+          (await authorize("rpc.discover", "asApp", context, emit)) !==
+            "allowed"
+        )
+          return err({ name: "forbidden" });
+        if (Object.keys(params).length !== 0)
+          return err({ name: "invalid-params" });
+        return ok(discoverySnapshot(selection(context)));
+      },
     },
+    commands,
   );
-  return { publicDocument: adapter.publicDocument, dispatch, invoke };
+  return { publicDocument: discoverySnapshot(), dispatch, invoke };
 }

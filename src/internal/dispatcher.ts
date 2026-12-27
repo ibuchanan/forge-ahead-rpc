@@ -11,7 +11,7 @@ export function createDispatcher<Context>(
   context: Context,
   audit?: DispatchAudit,
 ) => Promise<Response> {
-  return admissionPipeline(options, () => ({})).dispatch;
+  return admissionPipeline(options).dispatch;
 }
 
 /** Execute one catalog command without JSON-RPC framing; failure names are typed by the catalog's keys. */
@@ -30,5 +30,5 @@ export function createExecutor<
 ) => Promise<
   Result<unknown, ExecutionFailure<Extract<keyof Catalog, string>>>
 > {
-  return admissionPipeline<Context, Catalog>(options, () => ({})).execute;
+  return admissionPipeline<Context, Catalog>(options).execute;
 }
