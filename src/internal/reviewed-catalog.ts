@@ -6,7 +6,11 @@ import {
   type ReviewedPolicy,
   type ReviewedPolicyTable,
 } from "./catalog";
-import { RpcConfigurationError } from "./configuration-error";
+import {
+  configInvalid,
+  contractDrift,
+  selectionInvalid,
+} from "./configuration-error";
 import type { OpenRpcDocument, OpenRpcSchema } from "./openrpc";
 import type { RemediationOptions } from "./remediation";
 import { mapSchema, type SchemaRecord } from "./schema-keywords";
@@ -56,11 +60,9 @@ function assertReviewedArtifact(
   expected: unknown,
 ) {
   if (canonical(supplied) !== canonical(expected))
-    throw new RpcConfigurationError(
-      "contract-drift",
-      `reviewed ${artifact} drift; regenerate contract`,
-      [{ artifact, reason: "differs" }],
-    );
+    throw contractDrift(`reviewed ${artifact} drift; regenerate contract`, [
+      { artifact, reason: "differs" },
+    ]);
 }
 
 function checkReview(
@@ -79,16 +81,13 @@ function checkReview(
       const expected = reviewed.get(name)?.authority;
       const actual = suppliedPolicies.get(name)?.authority;
       if (canonical(actual) !== canonical(expected))
-        throw new RpcConfigurationError(
-          "config-invalid",
+        throw configInvalid(
           `reviewed authority drift for ${name}; regenerate contract`,
         );
     }
-    throw new RpcConfigurationError(
-      "contract-drift",
-      "reviewed web policy drift; regenerate contract",
-      [{ artifact: "web policy", reason: "differs" }],
-    );
+    throw contractDrift("reviewed web policy drift; regenerate contract", [
+      { artifact: "web policy", reason: "differs" },
+    ]);
   }
   if (supplied.remediationActions !== undefined)
     assertReviewedArtifact(
@@ -123,10 +122,7 @@ export function reviewedCatalog(
       for (const [name, policy] of served) {
         if (!Object.hasOwn(selection, name)) continue;
         if (selection[name] !== policy.execution)
-          throw new RpcConfigurationError(
-            "selection-invalid",
-            `selection mode mismatch for ${name}`,
-          );
+          throw selectionInvalid(`selection mode mismatch for ${name}`);
         selected.set(name, policy);
       }
       return selected;

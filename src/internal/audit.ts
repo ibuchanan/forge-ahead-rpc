@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { RpcConfigurationError } from "./configuration-error";
+import { configInvalid } from "./configuration-error";
 
 type AuditReasonsByPhase = {
   authentication:
@@ -81,10 +81,7 @@ function assertAuditPort<Installation, Principal>(
     !Number.isFinite(port.timeoutMs) ||
     port.timeoutMs <= 0
   )
-    throw new RpcConfigurationError(
-      "config-invalid",
-      "invalid audit configuration",
-    );
+    throw configInvalid("invalid audit configuration");
 }
 
 /**

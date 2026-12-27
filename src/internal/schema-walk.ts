@@ -1,5 +1,5 @@
+import { fail, object } from "./catalog-validation";
 import type { OpenRpcSchema } from "./openrpc";
-import { fail, object } from "./shapes";
 
 export type Walk = (value: unknown, where: string) => OpenRpcSchema;
 

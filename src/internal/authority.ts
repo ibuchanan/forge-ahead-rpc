@@ -1,9 +1,9 @@
-import { RpcConfigurationError } from "./configuration-error";
+import { fail } from "./catalog-validation";
+import { configInvalid } from "./configuration-error";
 import {
   isReservedJiraAuthority as isReserved,
   jiraAuthorities,
 } from "./jira/authority";
-import { fail } from "./shapes";
 import type { UserReader } from "./user-reader";
 
 /** Inputs to an app Authority for the selected Command. */
@@ -61,18 +61,12 @@ export function resolveAuthorities<Context>(
   >(Object.entries(registered ?? {}));
   for (const name of authorities.keys()) {
     if (isReserved(name))
-      throw new RpcConfigurationError(
-        "config-invalid",
-        `Reserved app authority: ${name}`,
-      );
+      throw configInvalid(`Reserved app authority: ${name}`);
   }
   for (const [name, check] of builtInAuthorities) authorities.set(name, check);
   for (const name of required) {
     if (typeof authorities.get(name) !== "function")
-      throw new RpcConfigurationError(
-        "config-invalid",
-        `Missing app authority: ${name}`,
-      );
+      throw configInvalid(`Missing app authority: ${name}`);
   }
   return async (
     names: readonly string[],

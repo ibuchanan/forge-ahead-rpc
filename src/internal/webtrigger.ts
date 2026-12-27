@@ -7,7 +7,7 @@ import {
   openAuditPort,
 } from "./audit";
 import type { AuthenticationResult } from "./authentication-result";
-import { RpcConfigurationError } from "./configuration-error";
+import { configInvalid } from "./configuration-error";
 import { reviewedCatalog } from "./reviewed-catalog";
 import { type WebOptions, webDispatcher } from "./web";
 import {
@@ -118,26 +118,17 @@ export function createWebtrigger<
   const web = webDispatcher(options, view);
   const auditPort = options.audit && openAuditPort(options.audit);
   if (view.hasCritical && !auditPort)
-    throw new RpcConfigurationError(
-      "config-invalid",
-      "critical web methods require an audit publisher",
-    );
+    throw configInvalid("critical web methods require an audit publisher");
 
   const { environment } = options;
   const requirements = admissionRequirements.get(options.authenticate);
   if (requirements?.environmentGate !== undefined && !environment)
-    throw new RpcConfigurationError(
-      "config-invalid",
-      requirements.environmentGate,
-    );
+    throw configInvalid(requirements.environmentGate);
   if (
     requirements?.commandAuthority !== undefined &&
     view.hasUnprotectedCommands
   )
-    throw new RpcConfigurationError(
-      "config-invalid",
-      requirements.commandAuthority,
-    );
+    throw configInvalid(requirements.commandAuthority);
   const environmentGate = createEnvironmentGate(environment);
 
   return async (

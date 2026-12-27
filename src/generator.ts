@@ -2,14 +2,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { err, ok, type Result } from "@forge-ahead/errors";
 import { type Catalog, parseCatalog } from "./internal/catalog";
+import { fail } from "./internal/catalog-validation";
 import {
-  failConfiguration,
-  RpcConfigurationError,
+  configInvalid,
+  contractDrift,
+  type RpcConfigurationError,
   type RpcContractDriftEntry,
 } from "./internal/configuration-error";
 import { generateExternalSchema } from "./internal/external-schema";
 import { checkTypeName, emitSchemaType } from "./internal/generator-schema";
-import { fail } from "./internal/shapes";
 import { buildValidatorModule } from "./internal/validator-module";
 
 // A literal __proto__ key sets the prototype; a computed key creates data.
@@ -76,9 +77,9 @@ function selectComponents(
   return (validatorsOption?.components ?? []).map((name) => {
     const where = "validators.components";
     const schema = componentSchemas.get(name);
-    if (!schema) failConfiguration(where, `unknown component ${name}`);
+    if (!schema) throw configInvalid(`${where}: unknown component ${name}`);
     if (selected.has(name))
-      failConfiguration(where, `duplicate component ${name}`);
+      throw configInvalid(`${where}: duplicate component ${name}`);
     checkTypeName(name, where, "component");
     selected.add(name);
     return { name, schema, validator: `validate${name}` };
@@ -229,10 +230,7 @@ export function generateContractFiles(options: {
 }): Result<void, ContractDrift> {
   const { mode, spec, out, validators } = options;
   if (mode !== "generate" && mode !== "check")
-    throw new RpcConfigurationError(
-      "config-invalid",
-      `Expected mode "generate" or "check", got ${mode}`,
-    );
+    throw configInvalid(`Expected mode "generate" or "check", got ${mode}`);
   const catalog = parseCatalog(readJson(spec));
   const contractFiles = Object.entries(
     emitContract(catalog, basename(spec), validators),
@@ -264,11 +262,10 @@ export function generateContractFiles(options: {
       `${artifact} ${reason === "missing" ? "is missing" : "differs"}`,
   );
   return err(
-    new RpcConfigurationError(
-      "contract-drift",
+    contractDrift(
       `Generated artifact drift: ${report.join(", ")}; run generate`,
       drift,
-    ) as ContractDrift,
+    ),
   );
 }
 
@@ -293,9 +290,8 @@ function buildExternalFiles(
     const where = "validators.schemas";
     checkTypeName(name, where, "external schema");
     if (componentSchemas.has(name))
-      failConfiguration(
-        where,
-        `external schema name collides with component ${name}`,
+      throw configInvalid(
+        `${where}: external schema name collides with component ${name}`,
       );
     const { code, declarations } = generateExternalSchema(
       readJson(entry.path),
@@ -307,7 +303,7 @@ function buildExternalFiles(
       [`${entry.out}.d.ts`, declarations],
     ] as const) {
       if (paths.has(resolve(path)))
-        failConfiguration(where, `duplicate output path ${path}`);
+        throw configInvalid(`${where}: duplicate output path ${path}`);
       paths.add(resolve(path));
       files.push([path, content]);
     }

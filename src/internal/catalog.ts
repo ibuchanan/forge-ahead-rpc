@@ -1,17 +1,14 @@
 import { parseAuthorityNames } from "./authority";
+import { boundedString, fail, list, object } from "./catalog-validation";
 import type { OpenRpcDocument, OpenRpcMethod, OpenRpcSchema } from "./openrpc";
 import { annotationLimits } from "./schema-keywords";
 import { catalogSchemas } from "./schema-profile";
 import { componentPointer } from "./schema-walk";
 import {
-  boundedString,
   copyDefined,
-  fail,
   isIdentifier,
   isJsonValue,
   isPlainObject,
-  list,
-  object,
 } from "./shapes";
 
 const isMethodName = (name: unknown): name is string =>

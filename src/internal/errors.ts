@@ -5,7 +5,7 @@ import {
   type DomainProblemDetails,
   type ProblemDefinition,
 } from "@forge-ahead/errors";
-import { RpcConfigurationError } from "./configuration-error";
+import { catalogInvalid } from "./configuration-error";
 
 export type ErrorMember = { code: number; message: string; data?: unknown };
 export type ErrorFailure<Name extends string = string> = {
@@ -106,11 +106,8 @@ function resolveCatalog(
         ? code !== standard.code
         : code < -32099 || code > -32002 || namesByCode.has(code))
     ) {
-      throw new RpcConfigurationError(
-        "catalog-invalid",
-        "invalid application error mapping",
-        { where: name, reason: "invalid application error mapping" },
-      );
+      const reason = "invalid application error mapping";
+      throw catalogInvalid({ where: name, reason }, reason);
     }
     add(name, code, title, entry);
   }

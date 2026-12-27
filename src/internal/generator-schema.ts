@@ -1,4 +1,4 @@
-import { failConfiguration } from "./configuration-error";
+import { configInvalid } from "./configuration-error";
 import type { OpenRpcSchema } from "./openrpc";
 import { kindOf } from "./schema-keywords";
 import { isIdentifier } from "./shapes";
@@ -25,11 +25,10 @@ export function checkTypeName(
   kind: "component" | "external schema",
 ) {
   if (reservedNames.has(name))
-    failConfiguration(where, `reserved ${kind} name ${name}`);
+    throw configInvalid(`${where}: reserved ${kind} name ${name}`);
   if (!isIdentifier(name) || invalidTypeName.test(name))
-    failConfiguration(
-      where,
-      `invalid ${kind === "component" ? "component type" : kind} name ${name}`,
+    throw configInvalid(
+      `${where}: invalid ${kind === "component" ? "component type" : kind} name ${name}`,
     );
 }
 

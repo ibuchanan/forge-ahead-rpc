@@ -1,5 +1,3 @@
-import { RpcConfigurationError } from "./configuration-error";
-
 /** Copy a fixed set of own members whose values are defined, in key-list order. */
 export function copyDefined<T extends object, K extends keyof T>(
   source: T,
@@ -41,37 +39,6 @@ export function isPlainRecord(
   if (!isPlainObject(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
-}
-
-/** Throw a located issue in the catalog or schema being validated. */
-export function fail(where: string, reason: string): never {
-  throw new RpcConfigurationError("catalog-invalid", `${where}: ${reason}`, {
-    where,
-    reason,
-  });
-}
-
-/** Require an object at an untrusted-input boundary. */
-export function object(value: unknown, where: string): Record<string, unknown> {
-  return isPlainObject(value) ? value : fail(where, "expected object");
-}
-
-/** Require a list at an untrusted-input boundary. */
-export function list(value: unknown, where: string): unknown[] {
-  return Array.isArray(value) ? value : fail(where, "expected array");
-}
-
-/** Validate an annotation string using the profile's code-point limit. */
-export function boundedString(
-  where: string,
-  field: string,
-  value: unknown,
-  limit: number,
-): string {
-  if (typeof value !== "string") fail(where, `${field} must be a string`);
-  if (Array.from(value).length > limit)
-    fail(where, `${field} exceeds ${limit} characters`);
-  return value;
 }
 
 /** JSON-RPC request IDs are strings or finite numbers. */

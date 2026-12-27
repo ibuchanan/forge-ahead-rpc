@@ -63,6 +63,51 @@ test("an installation selection cannot change a reviewed execution mode", () => 
   `);
 });
 
+test("an unsupported generation mode is rejected before reading the spec", () => {
+  checkConsumers(`
+    const { RpcConfigurationError } = await load("forge-ahead-rpc");
+    const { generateContractFiles } = await load("forge-ahead-rpc/generator");
+    assert.throws(() => generateContractFiles({ mode: "invalid", spec: "", out: "" }), (error) => {
+      assert.ok(error instanceof RpcConfigurationError);
+      assert.equal(error.kind, "config-invalid");
+      assert.equal(error.message, 'Expected mode "generate" or "check", got invalid');
+      return true;
+    });
+  `);
+});
+
+test("external schemas cannot generate to the same resolved output path", () => {
+  checkConsumers(`
+    const { RpcConfigurationError } = await load("forge-ahead-rpc");
+    const { generateContractFiles } = await load("forge-ahead-rpc/generator");
+    const { mkdtempSync, rmSync, writeFileSync } = await load("node:fs");
+    const root = mkdtempSync("tmp_rovo_schema_");
+    try {
+      const first = root + "/first.json";
+      const second = root + "/second.json";
+      writeFileSync(first, JSON.stringify({ type: "string" }));
+      writeFileSync(second, JSON.stringify({ type: "number" }));
+      const alias = root + "/./validator";
+      assert.throws(() => generateContractFiles({
+        mode: "generate",
+        spec: "examples/tracer/openrpc.json",
+        out: root + "/contract",
+        validators: { schemas: {
+          First: { path: first, out: root + "/validator" },
+          Second: { path: second, out: alias },
+        } },
+      }), (error) => {
+        assert.ok(error instanceof RpcConfigurationError);
+        assert.equal(error.kind, "config-invalid");
+        assert.equal(error.message, "validators.schemas: duplicate output path " + alias + ".js");
+        return true;
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  `);
+});
+
 test("catalog validation exposes its location and reason to both module formats", () => {
   checkConsumers(`
     const { RpcConfigurationError, publishedDocument } = await load("forge-ahead-rpc");

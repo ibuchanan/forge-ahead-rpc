@@ -46,6 +46,27 @@ export const RpcConfigurationError = class RpcConfigurationError extends Error {
   readonly prototype: RpcConfigurationError;
 };
 
-export function failConfiguration(where: string, reason: string): never {
-  throw new RpcConfigurationError("config-invalid", `${where}: ${reason}`);
+export function catalogInvalid(
+  issue: CatalogIssue,
+  message = `${issue.where}: ${issue.reason}`,
+): RpcConfigurationError {
+  return new RpcConfigurationError("catalog-invalid", message, issue);
+}
+
+export function configInvalid(message: string): RpcConfigurationError {
+  return new RpcConfigurationError("config-invalid", message);
+}
+
+export function contractDrift(
+  message: string,
+  drift: readonly RpcContractDriftEntry[],
+): Extract<RpcConfigurationError, { kind: "contract-drift" }> {
+  return new RpcConfigurationError("contract-drift", message, drift) as Extract<
+    RpcConfigurationError,
+    { kind: "contract-drift" }
+  >;
+}
+
+export function selectionInvalid(message: string): RpcConfigurationError {
+  return new RpcConfigurationError("selection-invalid", message);
 }

@@ -1,3 +1,4 @@
+import { fail, object } from "./catalog-validation";
 import { emitSchemaType } from "./generator-schema";
 import {
   isNullable,
@@ -7,7 +8,7 @@ import {
   scalarKind,
 } from "./schema-keywords";
 import { inlineReferences, walkSchemas } from "./schema-walk";
-import { fail, isPlainObject, object } from "./shapes";
+import { isPlainObject } from "./shapes";
 import { buildValidatorModule } from "./validator-module";
 
 const draft07 = "http://json-schema.org/draft-07/schema";

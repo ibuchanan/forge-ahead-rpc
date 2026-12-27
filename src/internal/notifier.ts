@@ -1,6 +1,6 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
 import { parseCatalog } from "./catalog";
-import { RpcConfigurationError } from "./configuration-error";
+import { configInvalid } from "./configuration-error";
 import type { OpenRpcDocument } from "./openrpc";
 import { ownValue } from "./shapes";
 
@@ -31,18 +31,14 @@ export function createNotifier<
   for (const { name } of parseCatalog(catalog).notifications) {
     const validate = ownValue(validators, name);
     if (typeof validate !== "function")
-      throw new RpcConfigurationError(
-        "config-invalid",
+      throw configInvalid(
         `Notification validator missing or not callable: ${name}`,
       );
     checked.set(name, validate);
   }
   for (const name of Reflect.ownKeys(validators)) {
     if (typeof name !== "string" || !checked.has(name))
-      throw new RpcConfigurationError(
-        "config-invalid",
-        `Unexpected notification validator: ${String(name)}`,
-      );
+      throw configInvalid(`Unexpected notification validator: ${String(name)}`);
   }
   return async <Name extends keyof Validators & string>(
     method: Name,

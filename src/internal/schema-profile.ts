@@ -1,3 +1,4 @@
+import { boundedString, fail, list, object } from "./catalog-validation";
 import type { OpenRpcSchema } from "./openrpc";
 import {
   isNullable,
@@ -8,14 +9,7 @@ import {
   scalarKind,
 } from "./schema-keywords";
 import { componentName, inlineReferences, walkSchemas } from "./schema-walk";
-import {
-  boundedString,
-  fail,
-  isJsonValue,
-  isPlainObject,
-  list,
-  object,
-} from "./shapes";
+import { isJsonValue, isPlainObject } from "./shapes";
 
 export { keywordRule } from "./schema-keywords";
 

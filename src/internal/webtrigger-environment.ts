@@ -1,5 +1,5 @@
 import { fromThrowable } from "@forge-ahead/errors";
-import { RpcConfigurationError } from "./configuration-error";
+import { configInvalid } from "./configuration-error";
 
 export type WebtriggerEnvironmentOptions = {
   allow?: readonly ("DEVELOPMENT" | "STAGING")[];
@@ -19,10 +19,7 @@ export function createEnvironmentGate(
     allowed.size !== allow.length ||
     [...allowed].some((name) => name !== "DEVELOPMENT" && name !== "STAGING")
   )
-    throw new RpcConfigurationError(
-      "config-invalid",
-      "invalid environment allowlist",
-    );
+    throw configInvalid("invalid environment allowlist");
 
   return (): "admitted" | "refused" | "unreadable" => {
     const current = fromThrowable(() => environment.read())().unwrapOr(
