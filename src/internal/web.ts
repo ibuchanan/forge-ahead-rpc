@@ -1,5 +1,9 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
-import { auditEmitter, type DispatchAudit } from "./audit";
+import {
+  type AuthorizationOutcome,
+  auditEmitter,
+  type DispatchAudit,
+} from "./audit";
 import { type Authority, resolveAuthorities } from "./authority";
 import type { ExecutionMode, ReviewedPolicyTable } from "./catalog";
 import {
@@ -37,6 +41,9 @@ export type WebOptions<Context> = Omit<
   /** Authorize and audit `rpc.discover` as `authorize("rpc.discover", "asApp", context)`; defaults to open discovery. */
   authorizeDiscovery?: boolean;
 };
+
+/** Web per-call inputs: the caller-scoped reader goes only to authorities. */
+type WebInputs = CallInputs & { reader?: UserReader };
 
 /** A reviewed web dispatcher for calls with trusted context. */
 export type WebDispatcher<Context> = {
@@ -88,22 +95,17 @@ export function webDispatcher<Context>(
     method: string,
     mode: ExecutionMode,
     context: Context,
-    { emit, reader }: CallInputs,
-    required: readonly string[] = [],
-  ): Promise<"allowed" | "denied" | "unavailable"> => {
-    let reason: "allowed" | "denied" | "unavailable";
+    required: readonly string[],
+    { emit, reader }: WebInputs,
+  ): Promise<AuthorizationOutcome> => {
+    let reason: AuthorizationOutcome;
     try {
-      reason =
+      const authorized =
         (await options.authorize?.(method, mode, context)) === true &&
-        (mode !== "asUser" || (await options.canActAsUser?.(context)) === true)
-          ? "allowed"
-          : "denied";
-      if (reason === "allowed" && required.length > 0)
-        reason = await evaluateAuthorities(required, {
-          method,
-          context,
-          reader,
-        });
+        (mode !== "asUser" || (await options.canActAsUser?.(context)) === true);
+      reason = authorized
+        ? await evaluateAuthorities(required, { method, context, reader })
+        : "denied";
     } catch {
       reason = "unavailable";
     }
@@ -123,7 +125,7 @@ export function webDispatcher<Context>(
       remediationDescriptions: view.remediationDescriptions,
     },
     {
-      async guard(method, context, inputs) {
+      async guard(method, context, inputs: WebInputs) {
         const policy = await selectForCall(method, inputs, () =>
           served.select(selection(context)).get(method),
         );
@@ -135,12 +137,12 @@ export function webDispatcher<Context>(
           method,
           policy.execution,
           context,
+          policy.authority ?? [],
           inputs,
-          policy.authority,
         );
         return reason === "allowed" ? undefined : { kind: "forbidden", reason };
       },
-      async discover(method, params, context, inputs) {
+      async discover(method, params, context, inputs: WebInputs) {
         const hasParams = Object.keys(params).length !== 0;
         let document: OpenRpcDocument | undefined;
         if (options.authorizeDiscovery === true) {
@@ -150,7 +152,10 @@ export function webDispatcher<Context>(
               discoverySnapshot(selection(context)),
             );
           // Discovery makes no product call as the user, so it is authorized asApp.
-          if ((await authorize(method, "asApp", context, inputs)) !== "allowed")
+          if (
+            (await authorize(method, "asApp", context, [], inputs)) !==
+            "allowed"
+          )
             return err({ kind: "forbidden" });
         }
         if (hasParams) return err({ kind: "invalid-params" });

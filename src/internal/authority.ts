@@ -1,3 +1,4 @@
+import type { AuthorizationOutcome } from "./audit";
 import { fail } from "./catalog-validation";
 import { configInvalid } from "./configuration-error";
 import {
@@ -73,7 +74,7 @@ export function resolveAuthorities<Context>(
   return async (
     names: readonly string[],
     input: AuthorityInput<Context>,
-  ): Promise<"allowed" | "denied" | "unavailable"> => {
+  ): Promise<AuthorizationOutcome> => {
     try {
       for (const name of names) {
         const decision = await authorities.get(name)?.({ ...input });

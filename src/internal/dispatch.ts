@@ -5,7 +5,11 @@ import {
   ok,
   type Result,
 } from "@forge-ahead/errors";
-import { auditEmitter, type DispatchAudit } from "./audit";
+import {
+  type AuthorizationOutcome,
+  auditEmitter,
+  type DispatchAudit,
+} from "./audit";
 import {
   type BuiltinErrorName,
   type ErrorFailure,
@@ -15,13 +19,8 @@ import {
   type ResolvedErrors,
   resolveErrors,
 } from "./errors";
-import {
-  createRemediation,
-  type PreHandlerFailure,
-  type RemediationOptions,
-} from "./remediation";
+import { createRemediation, type RemediationOptions } from "./remediation";
 import { isJsonValue, isPlainObject, isRequestId, ownValue } from "./shapes";
-import type { UserReader } from "./user-reader";
 
 const discoveryMethod = "rpc.discover";
 
@@ -65,28 +64,26 @@ type EnvelopeFailure = {
 
 type GuardRejection =
   | { kind: "method-not-found" }
-  | { kind: "forbidden"; reason: "denied" | "unavailable" };
+  | { kind: "forbidden"; reason: Exclude<AuthorizationOutcome, "allowed"> };
 
-export type CallInputs = {
-  emit: DispatchAudit["emit"];
-  reader?: UserReader;
-};
+/** Per-call inputs: the core needs only `emit`; an adapter may add its own and gets them back untouched. */
+export type CallInputs = { emit: DispatchAudit["emit"] };
 
-type Adapter<Context> = {
+type Adapter<Context, Inputs extends CallInputs> = {
   guard: (
     method: string,
     context: Context,
-    inputs: CallInputs,
+    inputs: Inputs,
   ) => Promise<GuardRejection | undefined> | undefined;
   discover: (
     method: string,
     params: Request["params"],
     context: Context,
-    inputs: CallInputs,
+    inputs: Inputs,
   ) => Promise<Result<unknown, ExecutionFailure>> | undefined;
 };
 
-const inMemory: Adapter<unknown> = {
+const inMemory: Adapter<unknown, CallInputs> = {
   guard: () => undefined,
   discover: () => undefined,
 };
@@ -122,6 +119,7 @@ function validateEnvelope(request: unknown): Result<Request, EnvelopeFailure> {
 function handlerFailure<ApplicationName extends string>(
   error: unknown,
   errors: ResolvedErrors<ApplicationName>,
+  sanitizeData: (data: unknown) => unknown,
 ): ErrorFailure<ReportableErrorName<ApplicationName>> {
   if (isProblemDetailsWithCode(error)) {
     const registered = errors.nameByCode(error.code);
@@ -134,9 +132,9 @@ function handlerFailure<ApplicationName extends string>(
   const kind =
     typeof reported === "string" ? errors.reportable(reported) : undefined;
   if (!kind) return { kind: "command-failed" };
-  return explicit && Object.hasOwn(explicit, "data")
-    ? { kind, data: explicit["data"] }
-    : { kind };
+  if (!explicit || !Object.hasOwn(explicit, "data")) return { kind };
+  const data = sanitizeData(explicit["data"]);
+  return isJsonValue(data) ? { kind, data } : { kind: "internal-error" };
 }
 
 type Command<Context> = {
@@ -166,16 +164,13 @@ export function routableCommands<Context>({
 export function admissionPipeline<
   Context,
   const Catalog extends Record<string, CatalogProblemDefinition>,
+  Inputs extends CallInputs = CallInputs,
 >(
   options: DispatcherOptions<Context> & { errorCatalog?: Catalog },
-  adapter: Adapter<Context> = inMemory,
+  adapter: Adapter<Context, Inputs> = inMemory,
   commands = routableCommands(options),
 ) {
   type Failure = ExecutionFailure<Extract<keyof Catalog, string>>;
-  type RawFailure =
-    | Failure
-    | { rejected: PreHandlerFailure }
-    | { reported: Failure; method: string };
   type Outcome = Result<unknown, Failure>;
   type Call = { method: string; context: Context } & (
     | { entry: "dispatch"; params: Request["params"] }
@@ -186,87 +181,84 @@ export function admissionPipeline<
     options,
     (method) => method !== discoveryMethod,
   );
+  const internalError = { kind: "internal-error" } as const;
 
-  function projectFailure(failure: RawFailure): Outcome {
-    if ("rejected" in failure)
-      return err(remediation.preHandlerFailure(failure.rejected));
-    if ("reported" in failure) {
-      const { reported, method } = failure;
-      if (!Object.hasOwn(reported, "data")) return err(reported);
-      const data = remediation.handlerData(method, reported.data);
-      return err(
-        isJsonValue(data)
-          ? { kind: reported.kind, data }
-          : { kind: "internal-error" },
-      );
+  /** Contain a throw as `internal-error`; callers decide what is audited. */
+  async function contained<T>(work: () => Promise<T>): Promise<T | Outcome> {
+    try {
+      return await work();
+    } catch {
+      return err(internalError);
     }
-    return err(failure);
   }
 
-  function project(result: Result<unknown, RawFailure>): Outcome {
-    return result.isErr() ? projectFailure(result.error) : ok(result.value);
-  }
-
-  async function executeCommand(
+  /** Settle discovery or a guard rejection, or return undefined to execute. */
+  async function admit(
     call: Call,
-  ): Promise<Result<unknown, RawFailure>> {
+    inputs: Inputs,
+  ): Promise<Outcome | undefined> {
+    const { method, context, entry } = call;
+    if (call.entry === "dispatch" && method === discoveryMethod) {
+      const discovery = adapter.discover(method, call.params, context, inputs);
+      if (discovery) return discovery;
+    }
+    const rejection = await adapter.guard(method, context, inputs);
+    if (!rejection) return undefined;
+    return err(
+      rejection.kind === "forbidden"
+        ? remediation.preHandlerFailure({ ...rejection, method, entry })
+        : rejection,
+    );
+  }
+
+  async function executeCommand(call: Call): Promise<Outcome> {
     const { method, params, context, entry } = call;
     const command = commands.get(method);
     if (!command) return err({ kind: "method-not-found" });
     const { handler, input, output } = command;
     if (!input(params))
-      return err({ rejected: { kind: "invalid-params", method, entry } });
+      return err(
+        remediation.preHandlerFailure({
+          kind: "invalid-params",
+          method,
+          entry,
+        }),
+      );
     const result = await handler(params as never, context);
     if (result.isErr())
-      return err({ reported: handlerFailure(result.error, errors), method });
-    return output(result.value)
-      ? ok(result.value)
-      : err({ kind: "internal-error" });
+      return err(
+        handlerFailure(result.error, errors, (data) =>
+          remediation.handlerData(method, data),
+        ),
+      );
+    return output(result.value) ? ok(result.value) : err(internalError);
   }
 
   async function run(
     call: Call | EnvelopeFailure,
-    inputs: CallInputs,
+    inputs: Inputs,
   ): Promise<Outcome> {
-    if ("kind" in call) return projectFailure({ kind: call.kind });
-    const { method, context, entry } = call;
-    let auditOutcome = false;
-    let outcome: Outcome;
-    try {
-      if (entry === "dispatch" && method === discoveryMethod) {
-        const discovery = adapter.discover(
-          method,
-          call.params,
-          context,
-          inputs,
-        );
-        if (discovery) return project(await discovery);
-      }
-      const guard = adapter.guard(method, context, inputs);
-      const rejection = guard && (await guard);
-      if (rejection)
-        return projectFailure(
-          rejection.kind === "forbidden"
-            ? { rejected: { ...rejection, method, entry } }
-            : rejection,
-        );
-      // Only admitted, audited calls emit an outcome, even if execution throws.
-      auditOutcome = entry !== "execute";
-      outcome =
-        auditOutcome &&
+    if ("kind" in call) return err({ kind: call.kind });
+    const settled = await contained(() => admit(call, inputs));
+    if (settled) return settled;
+    if (call.entry === "execute") return contained(() => executeCommand(call));
+
+    // Only admitted, audited calls emit an outcome, even if execution throws.
+    const { method } = call;
+    const outcome = await contained(async () => {
+      // A critical Command runs only after its attempt is acknowledged.
+      if (
         options.critical?.(method) &&
         !(await inputs.emit("attempt", "started", method))
-          ? projectFailure({ kind: "internal-error" })
-          : project(await executeCommand(call));
-    } catch {
-      outcome = projectFailure({ kind: "internal-error" });
-    }
-    if (auditOutcome)
-      await inputs.emit(
-        "outcome",
-        outcome.isOk() ? "succeeded" : "failed",
-        method,
-      );
+      )
+        return err(internalError);
+      return executeCommand(call);
+    });
+    await inputs.emit(
+      "outcome",
+      outcome.isOk() ? "succeeded" : "failed",
+      method,
+    );
     return outcome;
   }
 
@@ -274,7 +266,7 @@ export function admissionPipeline<
     async dispatch(
       request: unknown,
       context: Context,
-      inputs: CallInputs,
+      inputs: Inputs,
     ): Promise<JsonRpcResponse> {
       const envelope = validateEnvelope(request);
       const call = envelope.isErr()
@@ -293,7 +285,7 @@ export function admissionPipeline<
       method: string,
       params: unknown,
       context: Context,
-      inputs: CallInputs,
+      inputs: Inputs,
     ): Promise<Result<unknown, ErrorMember & { kind: string }>> {
       const outcome = await run(
         { method, params, context, entry: "invoke" },
@@ -306,11 +298,12 @@ export function admissionPipeline<
             ...errorMember(errors, outcome.error),
           });
     },
-    execute: (method: string, params: unknown, context: Context) =>
-      run(
-        { method, params, context, entry: "execute" },
-        { emit: auditEmitter() },
-      ),
+    execute: (
+      method: string,
+      params: unknown,
+      context: Context,
+      inputs: Inputs,
+    ) => run({ method, params, context, entry: "execute" }, inputs),
   };
 }
 
@@ -343,5 +336,7 @@ export function createExecutor<
 ) => Promise<
   Result<unknown, ExecutionFailure<Extract<keyof Catalog, string>>>
 > {
-  return admissionPipeline<Context, Catalog>(options).execute;
+  const { execute } = admissionPipeline<Context, Catalog>(options);
+  return (method, params, context) =>
+    execute(method, params, context, { emit: auditEmitter() });
 }

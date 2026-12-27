@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { configInvalid } from "./configuration-error";
 
+/** How authorization settled for a known method. */
+export type AuthorizationOutcome = "allowed" | "denied" | "unavailable";
+
 export type AuditReasonsByPhase = {
   authentication:
     | "authenticated"
     | "invalid-credentials"
     | "not-admin"
     | "unavailable";
-  authorization: "allowed" | "denied" | "unavailable" | "unknown";
+  authorization: AuthorizationOutcome | "unknown";
   attempt: "started";
   outcome: "succeeded" | "failed";
 };

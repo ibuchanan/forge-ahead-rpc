@@ -1,3 +1,4 @@
+import type { AuthorizationOutcome } from "./audit";
 import type { ErrorFailure } from "./errors";
 import { isPlainRecord, ownValue } from "./shapes";
 
@@ -7,7 +8,7 @@ export type PreHandlerFailure = {
   entry: "execute" | "dispatch" | "invoke";
 } & (
   | { kind: "invalid-params"; reason?: never }
-  | { kind: "forbidden"; reason: "denied" | "unavailable" }
+  | { kind: "forbidden"; reason: Exclude<AuthorizationOutcome, "allowed"> }
 );
 
 export type RemediationOptions = {
