@@ -14,6 +14,11 @@ A named, contract-declared check over trusted context that a Command requires
 before its handler runs.
 _Avoid_: role, permission (for the check itself), guard
 
+**User reader**:
+A caller-scoped way for an Authority to read product data using verified
+credentials.
+_Avoid_: user impersonation, principal
+
 ### Remediation
 
 **Remediation**:

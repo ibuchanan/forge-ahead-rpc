@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ok } from "@forge-ahead/errors";
+import { type AuthenticationResult, createWebtrigger } from "../src/webtrigger";
 import { generateContractFiles } from "../src/generator";
 import {
   createDispatcher,
@@ -82,6 +83,161 @@ const recordAuthorization = (steps: string[]) => ({
     return true;
   },
 });
+
+test("reviewed dispatch and invoke hand off the per-call reader to authorities", async () => {
+  const received: unknown[] = [];
+  const reader = async () => ({ status: 200, body: { member: true } });
+  const dispatcher = createWebDispatcher(
+    setup({
+      authorities: {
+        "notes:member": (input) => {
+          received.push(input.reader);
+          return true;
+        },
+        enabled: () => true,
+      },
+    }),
+  );
+  const audit = recordAuthorization([]);
+
+  await dispatcher.dispatch(call(), context, audit, reader);
+  await dispatcher.invoke(method, {}, context, audit, reader);
+  await dispatcher.dispatch(call(), context, audit);
+  await dispatcher.invoke(method, {}, context, audit);
+
+  expect(received).toEqual([reader, reader, undefined, undefined]);
+});
+
+const readerRequest = (accountId: string) => ({
+  method: "POST",
+  headers: { "Content-Type": ["application/json"], Authorization: [accountId] },
+  body: JSON.stringify(call()),
+});
+
+const readerAudit = (observed: unknown[]) => ({
+  source: "urn:test",
+  identity: () => ({ installationId: "notes", environment: "development" }),
+  publish: async (event: unknown) => {
+    observed.push(event);
+  },
+  onFailure: () => {},
+  timeoutMs: 100,
+});
+
+test("webtrigger hands off a fresh caller reader without leaking its identity", async () => {
+  const observed: unknown[] = [];
+  const reads: unknown[] = [];
+  const signal = new AbortController().signal;
+  const makeReader =
+    (accountId: string) => async (path: string, received?: AbortSignal) => {
+      reads.push([accountId, path, received]);
+      return { status: 200, body: accountId };
+    };
+  const first = makeReader("first");
+  const second = makeReader("second");
+  const readers = new Map([
+    ["first", first],
+    ["second", second],
+  ]);
+  const handle = createWebtrigger({
+    ...setup({
+      authorities: {
+        "notes:member": async ({ reader, context }) => {
+          if (!reader || reader !== readers.get(context.accountId))
+            return false;
+          const response = await reader("/rest/api/3/myself", signal);
+          return response.status === 200 && response.body === context.accountId;
+        },
+        enabled: () => true,
+      },
+      handlers: {
+        [method]: async (_params, context) => {
+          observed.push(context);
+          return ok(context.accountId);
+        },
+      },
+    }),
+    installation: () => "notes",
+    authenticate: async (accountId) => ({
+      kind: "authenticated",
+      principal: { accountId },
+      reader: accountId === "first" ? first : second,
+    }),
+    context: (...args) => {
+      observed.push(args);
+      return args[1];
+    },
+    audit: readerAudit(observed),
+  });
+
+  const responses = await Promise.all([
+    handle(readerRequest("first"), {}),
+    handle(readerRequest("second"), {}),
+  ]);
+  const bodies = responses.map((response) => JSON.parse(response.body));
+  expect(bodies).toEqual([
+    { jsonrpc: "2.0", id: 1, result: "first" },
+    { jsonrpc: "2.0", id: 1, result: "second" },
+  ]);
+  expect(reads).toEqual(
+    expect.arrayContaining([
+      ["first", "/rest/api/3/myself", signal],
+      ["second", "/rest/api/3/myself", signal],
+    ]),
+  );
+  expect(reads).toHaveLength(2);
+  expect(observed).toHaveLength(10);
+  const containsReader = (value: unknown): boolean =>
+    value === first ||
+    value === second ||
+    (value !== null &&
+      typeof value === "object" &&
+      Object.values(value).some(containsReader));
+  expect(containsReader([...observed, ...bodies])).toBe(false);
+});
+
+test.each([undefined, null, "not a function"])(
+  "webtrigger treats a present non-function reader (%p) as unavailable",
+  async (reader) => {
+    const observed: unknown[] = [];
+    const handle = createWebtrigger({
+      ...setup({
+        handlers: {
+          [method]: async () => {
+            observed.push("handler ran");
+            return ok("notes");
+          },
+        },
+      }),
+      installation: () => "notes",
+      authenticate: async () =>
+        ({
+          kind: "authenticated",
+          principal: context,
+          reader,
+        }) as unknown as AuthenticationResult<typeof context>,
+      context: (_installation, principal) => {
+        observed.push("context ran");
+        return principal;
+      },
+      audit: {
+        ...readerAudit(observed),
+        accountId: (principal) => principal.accountId,
+      },
+    });
+
+    const response = await handle(readerRequest("test"), {});
+    expect(response.statusCode).toBe(503);
+    expect(JSON.parse(response.body)).toEqual({ error: "Request rejected" });
+    expect(observed).toEqual([
+      expect.objectContaining({
+        type: "com.forge-ahead.rpc.authentication",
+        data: expect.objectContaining({ reason: "unavailable" }),
+      }),
+    ]);
+    expect(observed[0]).not.toHaveProperty("data.accountId");
+  },
+);
 
 test("dispatch and invoke authorize in reviewed order before validation and execution", async () => {
   const steps: string[] = [];

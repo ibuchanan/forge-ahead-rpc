@@ -6,6 +6,7 @@ import {
 } from "./internal/audit";
 import { RpcConfigurationError } from "./internal/configuration-error";
 import { reviewedCatalog } from "./internal/reviewed-catalog";
+import type { UserReader } from "./internal/user-reader";
 import { type WebOptions, webDispatcher } from "./internal/web";
 import { validateWebtriggerRequest } from "./internal/webtrigger-request";
 import type {
@@ -13,11 +14,11 @@ import type {
   WebtriggerResponse,
 } from "./internal/webtrigger-types";
 
-export type { WebtriggerRequest, WebtriggerResponse };
+export type { UserReader, WebtriggerRequest, WebtriggerResponse };
 
 /** The result of verifying credentials for a webtrigger installation. */
 export type AuthenticationResult<Principal> =
-  | { kind: "authenticated"; principal: Principal }
+  | { kind: "authenticated"; principal: Principal; reader?: UserReader }
   | { kind: "unauthorized" | "forbidden" | "unavailable" };
 
 const authenticationOutcomes = {
@@ -45,10 +46,18 @@ async function authenticate<Installation, Principal>(
       case "unauthorized":
       case "forbidden":
         return { kind: result.kind };
-      case "authenticated":
-        return result.principal && typeof result.principal === "object"
-          ? result
-          : { kind: "unavailable" };
+      case "authenticated": {
+        const { principal, reader } = result;
+        if (
+          !principal ||
+          typeof principal !== "object" ||
+          ("reader" in result && typeof reader !== "function")
+        )
+          return { kind: "unavailable" };
+        return reader
+          ? { kind: "authenticated", principal, reader }
+          : { kind: "authenticated", principal };
+      }
       default:
         return { kind: "unavailable" };
     }
@@ -176,7 +185,9 @@ export function createWebtrigger<
         installation,
         authentication.principal,
       );
-      return context == null ? undefined : web.dispatch(body, context, audit);
+      return context == null
+        ? undefined
+        : web.dispatch(body, context, audit, authentication.reader);
     })();
     if (response.isErr() || response.value === undefined) return failure(503);
     return json(status, response.value);

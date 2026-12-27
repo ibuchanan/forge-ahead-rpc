@@ -7,11 +7,12 @@ import type { ErrorMember } from "./errors";
 import { type DispatcherOptions, routableCommands } from "./executor";
 import type { OpenRpcDocument } from "./openrpc";
 import { reviewedCatalog } from "./reviewed-catalog";
+import type { UserReader } from "./user-reader";
 
 type Authority<Context> = (input: {
   method: string;
   context: Context;
-  reader: undefined;
+  reader: UserReader | undefined;
 }) => boolean | Promise<boolean>;
 
 /** Criticality comes only from the reviewed policy, so the core `critical` callback is not accepted. */
@@ -45,12 +46,14 @@ export type WebDispatcher<Context> = {
     request: unknown,
     context: Context,
     audit?: DispatchAudit,
+    reader?: UserReader,
   ): Promise<JsonRpcResponse>;
   invoke(
     method: string,
     params: unknown,
     context: Context,
     audit?: DispatchAudit,
+    reader?: UserReader,
   ): Promise<Result<unknown, ErrorMember & { kind: string }>>;
 };
 
@@ -87,6 +90,7 @@ export function webDispatcher<Context>(
     context: Context,
     emit: DispatchAudit["emit"],
     required: readonly string[] = [],
+    reader?: UserReader,
   ): Promise<"allowed" | "denied" | "unavailable"> => {
     let reason: "allowed" | "denied" | "unavailable";
     try {
@@ -100,7 +104,7 @@ export function webDispatcher<Context>(
           const decision = await authorities.get(name)?.({
             method,
             context,
-            reader: undefined,
+            reader,
           });
           if (decision !== true) {
             reason = decision === false ? "denied" : "unavailable";
@@ -127,7 +131,7 @@ export function webDispatcher<Context>(
       remediationDescriptions: view.remediationDescriptions,
     },
     {
-      async guard(method, context, emit) {
+      async guard(method, context, emit, reader) {
         const policy = served.select(selection(context)).get(method);
         if (!policy) {
           await emit("authorization", "unknown");
@@ -139,6 +143,7 @@ export function webDispatcher<Context>(
           context,
           emit,
           policy.authority,
+          reader,
         );
         return reason === "allowed" ? undefined : { kind: "forbidden", reason };
       },

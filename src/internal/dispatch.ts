@@ -14,6 +14,7 @@ import {
 } from "./executor";
 import { createRemediation, type PreHandlerFailure } from "./remediation";
 import { isPlainObject, isRequestId } from "./shapes";
+import type { UserReader } from "./user-reader";
 
 const discoveryMethod = "rpc.discover";
 
@@ -37,6 +38,7 @@ type Adapter<Context> = {
     method: string,
     context: Context,
     emit: DispatchAudit["emit"],
+    reader: UserReader | undefined,
   ) => Promise<GuardRejection | undefined>;
   discover?: (
     params: Record<string, unknown>,
@@ -127,10 +129,10 @@ export function admissionPipeline<
   }
 
   const guardedExecute = guard
-    ? (call: Call, emit: Emit) =>
+    ? (call: Call, emit: Emit, reader?: UserReader) =>
         safely(async () => {
           const { method, context, entry } = call;
-          const rejection = await guard(method, context, emit);
+          const rejection = await guard(method, context, emit, reader);
           if (!rejection) return auditedExecute(call, emit);
           return err(
             rejection.kind === "forbidden"
@@ -141,10 +143,10 @@ export function admissionPipeline<
     : auditedExecute;
 
   const routeDispatch = discover
-    ? (call: Call<Request["params"]>, emit: Emit) =>
+    ? (call: Call<Request["params"]>, emit: Emit, reader?: UserReader) =>
         call.method === discoveryMethod
           ? safely(() => discover(call.params, call.context, emit))
-          : guardedExecute(call, emit)
+          : guardedExecute(call, emit, reader)
     : guardedExecute;
 
   return {
@@ -152,6 +154,7 @@ export function admissionPipeline<
       request: unknown,
       context: Context,
       audit?: DispatchAudit,
+      reader?: UserReader,
     ): Promise<JsonRpcResponse> {
       const validated = validateEnvelope(request, errors.member);
       if (validated.isErr()) return validated.error;
@@ -159,6 +162,7 @@ export function admissionPipeline<
       const outcome = await routeDispatch(
         { method, params, context, entry: "dispatch" },
         auditEmitter(audit),
+        reader,
       );
       return outcome.isOk()
         ? { jsonrpc: "2.0", id, result: outcome.value ?? null }
@@ -169,10 +173,12 @@ export function admissionPipeline<
       params: unknown,
       context: Context,
       audit?: DispatchAudit,
+      reader?: UserReader,
     ): Promise<Result<unknown, ErrorMember & { kind: string }>> {
       const outcome = await guardedExecute(
         { method, params, context, entry: "invoke" },
         auditEmitter(audit),
+        reader,
       );
       return outcome.isOk()
         ? ok(outcome.value)

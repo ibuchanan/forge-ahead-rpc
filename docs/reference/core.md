@@ -236,9 +236,20 @@ copies failure `data` or a peer's message into Problem Details.
 Declare named checks in `x-forge-ahead.authority`, for example
 `["notes:write", "enabled"]`, then regenerate `webPolicy`. Supply each
 named check in the web dispatcher's `authorities` map. Each check receives
-`{ method, context, reader }`, where `context` is trusted and `reader` is
-currently `undefined`. Checks run in declaration order only after the
-previous authorization steps allow. Unused registered checks never run.
+`{ method, context, reader }`, where `context` is trusted and `reader` is a
+per-call `UserReader` or `undefined`. Checks run in declaration order only
+after the previous authorization steps allow. Unused registered checks
+never run.
+
+A `UserReader` takes a library- or app-owned relative product path starting
+with a single `/` and an optional `AbortSignal`. It returns a promise of
+`{ status: number, body: unknown }`. It does not accept a URL. Bind it to
+verified credentials and a trusted product base, and refuse redirects.
+Pass it after the optional audit session to
+`dispatch(request, trustedContext, audit?, reader?)` or
+`invoke(method, params, trustedContext, audit?, reader?)`. The dispatcher
+passes it only to Command authorities, never to discovery, handler context,
+audit events, or responses.
 
 Only an explicit `true` (including from a promise) allows the next step.
 `false` stops the call as `denied`; any other result, throw, or rejection

@@ -46,6 +46,17 @@ binding. A webtrigger URL is not an authentication mechanism. Forge's dynamic we
 must pass its request and invocation context to the returned handler; no
 manifest or deployment is generated here.
 
+### User reader
+
+An authenticator may optionally return `{ kind: "authenticated", principal,
+reader }`. Bind the [`UserReader`](core.md#command-authorities) to the
+verified caller for that request. The adapter passes the reader only to
+Command authorities; it is not cached and does not enter the context
+factory, handlers, audit events, or responses. Omit the `reader` property
+when there is no reader. A present non-function value yields HTTP 503 and
+the `unavailable` authentication audit reason, just like a malformed
+principal.
+
 ### Environment gate
 
 To restrict a webtrigger to non-production environments, pass

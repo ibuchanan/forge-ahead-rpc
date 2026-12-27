@@ -31,5 +31,6 @@ export type { OpenRpcDocument } from "./internal/openrpc";
 export type { PreHandlerFailure } from "./internal/remediation";
 export { publishedDocument } from "./internal/reviewed-catalog";
 export { createTestProfileSelection } from "./internal/test-profile";
+export type { UserReader } from "./internal/user-reader";
 export type { WebDispatcher, WebOptions } from "./internal/web";
 export { createWebDispatcher } from "./internal/web";
