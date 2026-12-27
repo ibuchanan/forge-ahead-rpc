@@ -1,4 +1,4 @@
-import { jiraAdministerAuthority } from "./jira-administer";
+import { parseAuthorityNames } from "./authority";
 import type { OpenRpcDocument, OpenRpcMethod, OpenRpcSchema } from "./openrpc";
 import { annotationLimits } from "./schema-keywords";
 import { catalogSchemas } from "./schema-profile";
@@ -70,19 +70,11 @@ function parseReviewMetadata(
   if (execution === undefined || audit === undefined)
     fail(where, "invalid reviewed metadata");
   if (!declaresAuthority) return { execution, audit };
-  if (
-    !Array.isArray(authority) ||
-    authority.length === 0 ||
-    new Set(authority).size !== authority.length ||
-    Array.from(authority).some(
-      (name) =>
-        typeof name !== "string" ||
-        !/^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)?$/.test(name) ||
-        (name.startsWith("jira:") && name !== jiraAdministerAuthority),
-    )
-  )
-    fail(`${where}.authority`, "expected unique known or app authority names");
-  return { execution, audit, authority: [...authority] };
+  return {
+    execution,
+    audit,
+    authority: parseAuthorityNames(authority, `${where}.authority`),
+  };
 }
 
 function validateErrorMetadata(method: Record<string, unknown>): void {

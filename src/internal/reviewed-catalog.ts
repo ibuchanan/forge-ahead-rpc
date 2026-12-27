@@ -1,3 +1,4 @@
+import { requiredAuthorityNames } from "./authority";
 import {
   type Catalog,
   type ExecutionMode,
@@ -143,9 +144,7 @@ export function reviewedCatalog(
     hasUnprotectedCommands: [...reviewed.values()].some(
       ({ authority }) => !authority?.length,
     ),
-    requiredAuthorities: new Set(
-      [...reviewed.values()].flatMap(({ authority }) => authority ?? []),
-    ),
+    requiredAuthorities: requiredAuthorityNames(reviewed.values()),
     critical,
     hasCritical,
     remediationActions,
