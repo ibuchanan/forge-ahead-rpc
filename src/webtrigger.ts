@@ -5,6 +5,7 @@ import {
   openAuditPort,
 } from "./internal/audit";
 import { RpcConfigurationError } from "./internal/configuration-error";
+import { isJiraBasicAuthenticator } from "./internal/jira-basic-authenticator";
 import { reviewedCatalog } from "./internal/reviewed-catalog";
 import type { UserReader } from "./internal/user-reader";
 import { type WebOptions, webDispatcher } from "./internal/web";
@@ -109,6 +110,11 @@ export function createWebtrigger<
     );
 
   const { environment } = options;
+  if (!environment && isJiraBasicAuthenticator(options.authenticate))
+    throw new RpcConfigurationError(
+      "config-invalid",
+      "Jira Basic authentication requires an environment gate",
+    );
   const allow =
     environment?.allow === undefined ? ["DEVELOPMENT"] : environment.allow;
   if (!Array.isArray(allow))

@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { createProblemCatalog, err, ok } from "@forge-ahead/errors";
 import { createJiraAdminAuthenticator } from "../examples/tracer/jira-admin-authenticator";
 import { createDispatcher, createWebDispatcher } from "../src/index";
+// fallow-ignore-next-line boundary-violation -- Wire unpublished Basic admission into the webtrigger seam until ticket 08 exports it.
+import { jiraBasicAuthenticator } from "../src/internal/jira-basic-authenticator";
 // fallow-ignore-next-line boundary-violation -- Wire the unpublished resolver into the public webtrigger seam until ticket 08 exports it.
 import { jiraSiteInstallation } from "../src/internal/jira-site-installation";
 import { createWebtrigger } from "../src/webtrigger";
@@ -68,6 +70,340 @@ type Options = ReturnType<typeof fixture>["options"];
 const forgeContext = { installation: { id: "trusted" } };
 const jiraCloudId = "b1234567-1234-4234-8234-123456789abc";
 const jiraSiteAri = `ari:cloud:jira::site/${jiraCloudId}`;
+
+const basicCredential = "caller@example.test:synthetic-ticket-06";
+const basicHeader = `Basic ${Buffer.from(basicCredential).toString("base64")}`;
+const basicRequest = (authorization = basicHeader, method = "write.one") =>
+  request({
+    headers: { ...request().headers, Authorization: [authorization] },
+    body: body(method),
+  });
+const basicContext = { installContext: jiraSiteAri };
+const myselfUrl = `https://api.atlassian.com/ex/jira/${jiraCloudId}/rest/api/3/myself`;
+const activeAccount = {
+  accountId: "jira-user",
+  accountType: "atlassian",
+  active: true,
+};
+
+function basicFixture(config: Parameters<typeof jiraBasicAuthenticator>[0]) {
+  const { calls, options } = fixture();
+  const contextArgs: unknown[] = [];
+  const events: { type: string; data: { reason: string } }[] = [];
+  const failures: string[] = [];
+  return {
+    calls,
+    contextArgs,
+    events,
+    failures,
+    options: {
+      ...options,
+      installation: jiraSiteInstallation,
+      authenticate: jiraBasicAuthenticator(config),
+      environment: { read: () => "DEVELOPMENT" },
+      context: (...args: [{ apiBase: string }, { accountId: string }]) => {
+        contextArgs.push(args);
+        return { principal: args[1] };
+      },
+      audit: {
+        source: "urn:test:basic-admission",
+        identity: () => ({
+          installationId: jiraCloudId,
+          environment: "DEVELOPMENT",
+        }),
+        async publish(event: (typeof events)[number]) {
+          events.push(event);
+        },
+        onFailure(phase: string) {
+          failures.push(phase);
+        },
+        timeoutMs: 1000,
+      },
+    },
+  };
+}
+
+type BasicOptions = NonNullable<Parameters<typeof jiraBasicAuthenticator>[0]>;
+const fakeFetch = (fetch: NonNullable<BasicOptions["fetch"]>) => fetch;
+
+test("admits an active Jira account with one fresh myself call per Command", async () => {
+  const requests: unknown[] = [];
+  const { options, calls, events, contextArgs, failures } = basicFixture({
+    fetch: fakeFetch(async (...args) => {
+      requests.push(args);
+      return Response.json(activeAccount);
+    }),
+  });
+  const handle = createWebtrigger(options);
+  for (let i = 0; i < 2; i++) {
+    const response = await handle(basicRequest(), basicContext);
+    expect(response.statusCode).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({
+      jsonrpc: "2.0",
+      id: 7,
+      result: "saved",
+    });
+    const observed = JSON.stringify({
+      response,
+      events,
+      contextArgs,
+      failures,
+    });
+    expect(observed).not.toContain(basicHeader);
+    expect(observed).not.toContain(basicCredential);
+  }
+  const outbound = [
+    myselfUrl,
+    {
+      method: "GET",
+      headers: { Authorization: basicHeader, Accept: "application/json" },
+      redirect: "error",
+    },
+  ];
+  expect(requests).toEqual([outbound, outbound]);
+  expect(calls).toEqual(["jira-user", "jira-user"]);
+  expect(contextArgs).toEqual(
+    Array(2).fill([
+      {
+        cloudId: jiraCloudId,
+        apiBase: `https://api.atlassian.com/ex/jira/${jiraCloudId}`,
+      },
+      { accountId: "jira-user" },
+    ]),
+  );
+  expect(
+    events
+      .filter(({ type }) => type === "com.forge-ahead.rpc.authentication")
+      .map(({ data }) => data.reason),
+  ).toEqual(["authenticated", "authenticated"]);
+  expect(failures).toEqual([]);
+});
+
+test.each([
+  ["wrong scheme", basicHeader.replace("Basic", "Bearer")],
+  ["extra whitespace", basicHeader.replace(" ", "  ")],
+  ["invalid alphabet", "Basic ###"],
+  ["missing padding", "Basic YUBiLmM6eA"],
+  ["noncanonical pad bits", "Basic YUBiLmM6eB=="],
+  [
+    "invalid UTF-8",
+    `Basic ${Buffer.concat([Buffer.from("a@b.c:"), Buffer.from([255])]).toString("base64")}`,
+  ],
+  ["missing email", `Basic ${Buffer.from(":token").toString("base64")}`],
+  ["invalid email", `Basic ${Buffer.from("user:token").toString("base64")}`],
+  ["empty token", `Basic ${Buffer.from("a@b.c:").toString("base64")}`],
+  [
+    "multiline token",
+    `Basic ${Buffer.from("a@b.c:token\n").toString("base64")}`,
+  ],
+])(
+  "rejects malformed Basic authorization (%s) before calling Jira",
+  async (_label, authorization) => {
+    const { options, calls, events } = basicFixture({
+      fetch: fakeFetch(async () => {
+        calls.push("fetch");
+        return Response.json(activeAccount);
+      }),
+    });
+    const response = await createWebtrigger(options)(
+      basicRequest(authorization),
+      basicContext,
+    );
+    expect(response.statusCode).toBe(401);
+    expect(response.body).toBe('{"error":"Request rejected"}');
+    expect(events.map(({ data }) => data.reason)).toEqual([
+      "invalid-credentials",
+    ]);
+    expect(calls).toEqual([]);
+  },
+);
+
+test.each([
+  ["401", () => new Response(null, { status: 401 }), 401],
+  ["403", () => new Response(null, { status: 403 }), 401],
+  ["inactive", () => Response.json({ ...activeAccount, active: false }), 401],
+  [
+    "missing active flag",
+    () => Response.json({ ...activeAccount, active: undefined }),
+    401,
+  ],
+  [
+    "non-Atlassian account",
+    () => Response.json({ ...activeAccount, accountType: "app" }),
+    401,
+  ],
+  [
+    "missing account type",
+    () => Response.json({ ...activeAccount, accountType: undefined }),
+    401,
+  ],
+  ["redirect status", () => Response.redirect("https://example.test/"), 503],
+  [
+    "redirected success",
+    () =>
+      Object.defineProperty(Response.json(activeAccount), "redirected", {
+        value: true,
+      }),
+    503,
+  ],
+  ["outage", () => new Response(null, { status: 503 }), 503],
+  [
+    "unexpected success status",
+    () => Response.json(activeAccount, { status: 201 }),
+    503,
+  ],
+  ["rate limit", () => Response.json(activeAccount, { status: 429 }), 503],
+  [
+    "network error",
+    () => {
+      throw new Error(basicHeader);
+    },
+    503,
+  ],
+  [
+    "abort",
+    () => {
+      throw new DOMException(basicCredential, "AbortError");
+    },
+    503,
+  ],
+  ["non-JSON body", () => new Response(basicHeader), 503],
+  ["non-object body", () => Response.json(null), 503],
+  [
+    "missing account ID",
+    () => Response.json({ ...activeAccount, accountId: undefined }),
+    503,
+  ],
+  [
+    "empty account ID",
+    () => Response.json({ ...activeAccount, accountId: "" }),
+    503,
+  ],
+  [
+    "non-string account ID",
+    () => Response.json({ ...activeAccount, accountId: 7 }),
+    503,
+  ],
+] as const)(
+  "classifies Jira myself %s without dispatching the Command",
+  async (_label, respond, status) => {
+    const { options, calls, events, failures, contextArgs } = basicFixture({
+      fetch: fakeFetch(async () => {
+        calls.push("fetch");
+        return respond();
+      }),
+    });
+    const response = await createWebtrigger(options)(
+      basicRequest(),
+      basicContext,
+    );
+    expect(response.statusCode).toBe(status);
+    expect(response.body).toBe('{"error":"Request rejected"}');
+    expect(events.map(({ data }) => data.reason)).toEqual([
+      status === 401 ? "invalid-credentials" : "unavailable",
+    ]);
+    expect(calls).toEqual(["fetch"]);
+    expect(contextArgs).toEqual([]);
+    expect(failures).toEqual([]);
+    const observed = JSON.stringify({
+      response,
+      events,
+      failures,
+      contextArgs,
+    });
+    expect(observed).not.toContain(basicHeader);
+    expect(observed).not.toContain(basicCredential);
+  },
+);
+
+test("Basic admission requires an environment gate; app authentication does not", () => {
+  const { options } = basicFixture(undefined);
+  const { environment, ...ungated } = options;
+  expect(() => createWebtrigger(ungated)).toThrow(
+    expect.objectContaining({ kind: "config-invalid" }),
+  );
+  expect(() => createWebtrigger({ ...ungated, environment })).not.toThrow();
+  expect(() => createWebtrigger(fixture().options)).not.toThrow();
+});
+
+test.each(["success", "wrap throws", "wrapped fetch throws"] as const)(
+  "uses the fetch wrapper for Basic admission: %s",
+  async (scenario) => {
+    const network: string[] = [];
+    const fetch = fakeFetch(async () => {
+      network.push("fetch");
+      return Response.json(activeAccount);
+    });
+    const { options, events, calls, failures } = basicFixture({
+      fetch,
+      wrap: (injected) => {
+        expect(injected).toBe(fetch);
+        network.push("wrap");
+        if (scenario === "wrap throws") throw new Error(basicHeader);
+        return async (url, init) => {
+          network.push("wrapped fetch");
+          if (scenario === "wrapped fetch throws")
+            throw new Error(basicCredential);
+          return injected(url, init);
+        };
+      },
+    });
+    const response = await createWebtrigger(options)(
+      basicRequest(),
+      basicContext,
+    );
+    if (scenario === "success") {
+      expect(network).toEqual(["wrap", "wrapped fetch", "fetch"]);
+      expect(response.statusCode).toBe(200);
+      expect(calls).toEqual(["jira-user"]);
+    } else {
+      expect(network).toEqual(
+        scenario === "wrap throws" ? ["wrap"] : ["wrap", "wrapped fetch"],
+      );
+      expect(response.statusCode).toBe(503);
+      expect(response.body).toBe('{"error":"Request rejected"}');
+      expect(events.map(({ data }) => data.reason)).toEqual(["unavailable"]);
+      expect(calls).toEqual([]);
+      expect(failures).toEqual([]);
+      const observed = JSON.stringify({ response, events, failures });
+      expect(observed).not.toContain(basicHeader);
+      expect(observed).not.toContain(basicCredential);
+    }
+  },
+);
+
+test("rpc.discover verifies Basic credentials using global fetch by default", async () => {
+  const requests: string[] = [];
+  const { options, events, calls } = basicFixture({
+    wrap: (fetch) => {
+      expect(fetch).toBe(globalThis.fetch);
+      return async (url) => {
+        requests.push(url);
+        return requests.length === 1
+          ? Response.json(activeAccount)
+          : new Response(null, { status: 401 });
+      };
+    },
+  });
+  const handle = createWebtrigger(options);
+  const discovery = basicRequest(basicHeader, "rpc.discover");
+  const admitted = await handle(discovery, basicContext);
+  expect(admitted.statusCode).toBe(200);
+  expect(JSON.parse(admitted.body)).toMatchObject({
+    jsonrpc: "2.0",
+    id: 7,
+    result: { openrpc: "1.3.2" },
+  });
+  const refused = await handle(discovery, basicContext);
+  expect(refused.statusCode).toBe(401);
+  expect(refused.body).toBe('{"error":"Request rejected"}');
+  expect(events.map(({ data }) => data.reason)).toEqual([
+    "authenticated",
+    "invalid-credentials",
+  ]);
+  expect(calls).toEqual([]);
+  expect(requests).toEqual([myselfUrl, myselfUrl]);
+});
 
 test("passes only the trusted Jira site installation to authentication and context", async () => {
   const { calls, options } = fixture();
