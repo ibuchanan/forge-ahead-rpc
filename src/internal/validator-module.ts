@@ -19,7 +19,10 @@ export function buildValidatorModule(
   const directExports = new Set(
     bindings.filter(({ value }) => value === undefined).map(({ name }) => name),
   );
-  // Ajv emits a CommonJS helper for UTF-16 code-point length even with esm: true.
+  const expectedExports = new Set(schemas.map(({ name }) => name));
+  // Ajv exports every selected validator, including those needed only by our
+  // tables. Keep lines: true so the rewrite matches only line-start exports.
+  // Ajv also emits a CommonJS code-point helper even with esm: true.
   const code = standaloneCode(
     ajv,
     Object.fromEntries(schemas.map(({ name, key }) => [name, key])),
@@ -28,11 +31,18 @@ export function buildValidatorModule(
       'require("ajv/dist/runtime/ucs2length").default',
       "(str => Array.from(str).length)",
     )
-    .replace(/^export const ([\w$]+) =/gm, (statement, name: string) =>
-      directExports.has(name) ? statement : `const ${name} =`,
-    )
+    .replace(/^export const ([\w$]+) =/gm, (statement, name: string) => {
+      if (!expectedExports.delete(name))
+        fail("validators", `unexpected Ajv standalone export: ${name}`);
+      return directExports.has(name) ? statement : `const ${name} =`;
+    })
     // Remove Ajv's formatting newlines to preserve the existing artifact bytes.
     .replaceAll("\n", "");
+  if (expectedExports.size)
+    fail(
+      "validators",
+      `missing Ajv standalone exports: ${[...expectedExports].join(", ")}`,
+    );
   if (code.includes("require(")) {
     const helper = /require\(["']([^"']+)["']\)/.exec(code)?.[1];
     fail(

@@ -25,9 +25,10 @@ const methods: Method[] = catalog.methods;
 test("the built generator reproduces the committed Workdown artifacts", () => {
   const artifacts = generateContract(catalog, "openrpc.json");
   for (const [file, content] of Object.entries(artifacts))
-    expect([file, readFileSync(join(root, "generated", file), "utf8")]).toEqual(
-      [file, content],
-    );
+    expect(
+      readFileSync(join(root, "generated", file)).equals(Buffer.from(content)),
+      file,
+    ).toBe(true);
 });
 
 test("generated validators accept every catalog example", () => {

@@ -43,7 +43,11 @@ test("generated notification validators accept only the complete matching envelo
       "x-notifications": [declaration, { ...declaration, name: "__proto__" }],
     },
     "openrpc.json",
+    { components: ["Publication"] },
   );
+  const validatorCode = artifacts["validators.js"];
+  expect(validatorCode).not.toContain("require(");
+  const moduleUrl = `data:text/javascript;base64,${Buffer.from(validatorCode).toString("base64")}`;
   const envelope = { jsonrpc: "2.0", method: name, params: { title: "ok" } };
   const invalid = [
     { ...envelope, id: 1 },
@@ -57,10 +61,12 @@ test("generated notification validators accept only the complete matching envelo
     { ...envelope, params: null },
   ];
   const result = spawnSync("node", ["--input-type=module"], {
-    input: `${artifacts["validators.js"]}
+    input: `import * as generated from ${JSON.stringify(moduleUrl)};
+const { notificationValidators } = generated;
 const envelope = ${JSON.stringify(envelope)};
 const validate = notificationValidators[envelope.method];
 console.log(JSON.stringify({
+  exports: Object.keys(generated),
   names: Object.keys(notificationValidators),
   valid: validate(envelope),
   prototypeName: notificationValidators.__proto__({ ...envelope, method: "__proto__" }),
@@ -71,6 +77,12 @@ console.log(JSON.stringify({
   expect(result.stderr).toBe("");
   expect(result.status).toBe(0);
   expect(JSON.parse(result.stdout)).toEqual({
+    exports: [
+      "inputValidators",
+      "notificationValidators",
+      "outputValidators",
+      "validatePublication",
+    ],
     names: [name, "__proto__"],
     valid: true,
     prototypeName: true,
