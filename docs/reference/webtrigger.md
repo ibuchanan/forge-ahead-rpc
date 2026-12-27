@@ -46,11 +46,28 @@ binding. A webtrigger URL is not an authentication mechanism. Forge's dynamic we
 must pass its request and invocation context to the returned handler; no
 manifest or deployment is generated here.
 
+### Environment gate
+
+To restrict a webtrigger to non-production environments, pass
+`environment: { read, allow? }` to `createWebtrigger`. Supply a synchronous
+`read()` returning the Forge environment type, for example
+`() => getAppContext().environmentType` from your app. The gate works with
+any installation resolver and authenticator and does not import the Forge API.
+Without the option, admission is unchanged.
+
+`allow` defaults to `["DEVELOPMENT"]`. It must be a nonempty list of
+`DEVELOPMENT` and/or `STAGING` without duplicates. `PRODUCTION`, any other
+value, duplicates, and an empty list throw `RpcConfigurationError` with
+`kind: "config-invalid"` at construction. The comparison is case-sensitive.
+A value outside the allowlist, a non-string value, or a throwing `read()`
+returns the fixed HTTP 403 before reading the request or invocation context.
+
 An absent invocation context returns sanitized 503 before installation lookup,
 authentication, or dispatch. The installation resolver still owns the
 interpretation of a present trusted context.
 
-Ingress checks run in this order: absent context (503), POST only (405), well-formed array-valued
+Admission checks run in this order: environment gate when configured (403),
+absent context (503), POST only (405), well-formed array-valued
 headers and no duplicate `Content-Type` or `Authorization` values even across
 header casing (400), `application/json` optionally followed by
 `; charset=utf-8` (415), string body (400), at most 65,536 UTF-8 body bytes
@@ -73,17 +90,19 @@ this adapter alone does not claim deployed security validation.
 `createWebtrigger` accepts an optional [`audit` port](core.md#audit). A
 reviewed `critical` web method requires this port at adapter construction.
 
-The webtrigger creates one audit session per request, so every event from that
+The webtrigger creates at most one audit session per request, so every event from that
 request, from authentication through authorization, attempt, and outcome,
 shares one generated `data.correlationId`, and separate requests get separate
-IDs. A rejected request (401, 403, or 503) emits only its authentication event.
+IDs. If a request is rejected after opening an audit session, it emits only
+its authentication event. Environment refusals never open an audit session.
 
-The webtrigger classifies each request's authentication into exactly one
-outcome, and one table decides its status, authentication audit reason, and
-whether `onFailure("authentication")` is called directly:
+The following outcomes determine the HTTP status, authentication audit reason,
+and whether `onFailure("authentication")` is called directly:
 
 | Outcome                                                        | Status | Authentication event            | `onFailure`        |
 | -------------------------------------------------------------- | ------ | ------------------------------- | ------------------ |
+| Readable environment outside `allow`                           | 403    | none                            | not called         |
+| Environment reader throws or returns a non-string              | 403    | none                            | called             |
 | Installation lookup throws or returns nothing, no credential   | 401    | none (no installation identity) | called             |
 | Installation lookup throws or returns nothing, credential sent | 503    | none (no installation identity) | called             |
 | No credential                                                  | 401    | `invalid-credentials`           | on publish failure |
