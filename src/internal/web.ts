@@ -5,10 +5,11 @@ import type { ExecutionMode, ReviewedPolicyTable } from "./catalog";
 import {
   admissionPipeline,
   type CallInputs,
+  type DispatcherOptions,
   type JsonRpcResponse,
+  routableCommands,
 } from "./dispatch";
 import type { ErrorMember } from "./errors";
-import { type DispatcherOptions, routableCommands } from "./executor";
 import type { OpenRpcDocument } from "./openrpc";
 import { reviewedCatalog } from "./reviewed-catalog";
 import type { UserReader } from "./user-reader";
@@ -139,20 +140,17 @@ export function webDispatcher<Context>(
         );
         return reason === "allowed" ? undefined : { kind: "forbidden", reason };
       },
-      async discover(params, context, inputs) {
+      async discover(method, params, context, inputs) {
         const hasParams = Object.keys(params).length !== 0;
         let document: OpenRpcDocument | undefined;
         if (options.authorizeDiscovery === true) {
           // Select before authorization, but still authorize before rejecting params.
           if (!hasParams)
-            document = await selectForCall("rpc.discover", inputs, () =>
+            document = await selectForCall(method, inputs, () =>
               discoverySnapshot(selection(context)),
             );
           // Discovery makes no product call as the user, so it is authorized asApp.
-          if (
-            (await authorize("rpc.discover", "asApp", context, inputs)) !==
-            "allowed"
-          )
+          if ((await authorize(method, "asApp", context, inputs)) !== "allowed")
             return err({ kind: "forbidden" });
         }
         if (hasParams) return err({ kind: "invalid-params" });

@@ -26,10 +26,13 @@ export type {
   DiscoveryMismatch,
 } from "./internal/discovery-check";
 export { checkDiscovery } from "./internal/discovery-check";
-export type { JsonRpcResponse } from "./internal/dispatch";
-export { createDispatcher, createExecutor } from "./internal/dispatcher";
+export type {
+  DispatcherOptions,
+  ExecutionFailure,
+  JsonRpcResponse,
+} from "./internal/dispatch";
+export { createDispatcher, createExecutor } from "./internal/dispatch";
 export { resolveRpcProblem, rpcErrorCatalog } from "./internal/errors";
-export type { DispatcherOptions, ExecutionFailure } from "./internal/executor";
 export type { NotificationFailure } from "./internal/notifier";
 export { createNotifier } from "./internal/notifier";
 export type { OpenRpcDocument } from "./internal/openrpc";
