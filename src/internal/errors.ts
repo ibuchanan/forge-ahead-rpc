@@ -3,6 +3,7 @@ import {
   createProblemCatalog,
   defineProblem,
   type DomainProblemDetails,
+  type ProblemCatalog,
   type ProblemDefinition,
 } from "@forge-ahead/errors";
 import { catalogInvalid } from "./configuration-error";
@@ -23,10 +24,13 @@ const builtinDefinitions = {
   forbidden: { title: "Not permitted", code: -32001 },
 };
 const rpcProblemBase = "urn:forge-ahead:rpc";
-export const rpcErrorCatalog = createProblemCatalog(
-  rpcProblemBase,
-  builtinDefinitions,
-);
+let publicCatalog: ProblemCatalog | undefined;
+export const rpcErrorCatalog: ProblemCatalog = Object.freeze({
+  get(nameOrType: string) {
+    publicCatalog ??= createProblemCatalog(rpcProblemBase, builtinDefinitions);
+    return publicCatalog.get(nameOrType);
+  },
+});
 
 /** Project a registered RPC failure name or wire code to Problem Details. */
 export function resolveRpcProblem(
@@ -114,7 +118,7 @@ function resolveCatalog(
   return { byName, namesByCode };
 }
 
-const builtinCatalog = resolveCatalog();
+let builtinCatalog: ReturnType<typeof resolveCatalog> | undefined;
 const resolvedCatalogs = new WeakMap<
   object,
   ReturnType<typeof resolveCatalog>
@@ -123,7 +127,10 @@ const resolvedCatalogs = new WeakMap<
 function getResolvedCatalog(
   definitions?: Record<string, CatalogProblemDefinition>,
 ) {
-  if (definitions === undefined) return builtinCatalog;
+  if (definitions === undefined) {
+    builtinCatalog ??= resolveCatalog();
+    return builtinCatalog;
+  }
   const cached = resolvedCatalogs.get(definitions);
   if (cached) return cached;
   const resolved = resolveCatalog(definitions);
@@ -163,22 +170,13 @@ export function resolveErrors<
 >(definitions?: Catalog): ResolvedErrors<Extract<keyof Catalog, string>> {
   type ApplicationName = Extract<keyof Catalog, string>;
   const { byName, namesByCode } = getResolvedCatalog(definitions);
-  function isRegistered(
-    name: string,
-  ): name is ApplicationName | BuiltinErrorName {
-    return byName.has(name);
-  }
-  function isReportable(
-    name: string,
-  ): name is ReportableErrorName<ApplicationName> {
-    return isRegistered(name) && !handlerReserved.has(name);
-  }
   return {
-    nameByCode(code) {
-      const name = namesByCode.get(code);
-      return name !== undefined && isRegistered(name) ? name : undefined;
-    },
-    reportable: (name) => (isReportable(name) ? name : undefined),
+    nameByCode: (code) =>
+      namesByCode.get(code) as ApplicationName | BuiltinErrorName | undefined,
+    reportable: (name) =>
+      byName.has(name) && !handlerReserved.has(name)
+        ? (name as ReportableErrorName<ApplicationName>)
+        : undefined,
     member(name) {
       const entry = byName.get(name);
       if (!entry) throw new Error(`Unregistered RPC error: ${name}`);
