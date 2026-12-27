@@ -47,7 +47,14 @@ export function generateContract(
 }
 
 function emitContract(
-  { methods, reviewed, componentSchemas, notifications }: Catalog,
+  {
+    methods,
+    reviewed,
+    remediationActions,
+    remediationDescriptions,
+    componentSchemas,
+    notifications,
+  }: Catalog,
   source: string,
   validatorsOption?: ValidatorOptions,
 ) {
@@ -120,12 +127,7 @@ function emitContract(
         : []),
     ],
   );
-  const descriptions = methods.flatMap(({ name, remediation }) =>
-    remediation ? [[name, remediation] as const] : [],
-  );
-  const actionNames = descriptions.map(
-    ([name, actions]) => [name, Object.keys(actions)] as const,
-  );
+  const descriptions = Object.entries(remediationDescriptions);
   const heading = `// Generated from ${source}; do not edit.\n`;
   const contract = [
     heading.slice(0, -1),
@@ -170,7 +172,7 @@ function emitContract(
     "validators.js": `${heading}${validators.code}`,
     "validators.d.ts": `${heading}import type { Commands${notifications.length ? ", Notifications" : ""} } from "./contract";\n${componentImport}type Validate<T> = (value: unknown) => value is T;\n${validators.declarations}`,
     "web-policy.ts": `${heading}export const webPolicy = ${emitDataTable(reviewed)} as const;\n`,
-    "remediation.ts": `${heading}export const remediationActions = ${emitDataTable(actionNames)} as const;\n${descriptions.length ? `export const remediationDescriptions = ${emitDataTable(descriptions)} as const;\n` : ""}`,
+    "remediation.ts": `${heading}export const remediationActions = ${emitDataTable(Object.entries(remediationActions))} as const;\n${descriptions.length ? `export const remediationDescriptions = ${emitDataTable(descriptions)} as const;\n` : ""}`,
   };
 }
 

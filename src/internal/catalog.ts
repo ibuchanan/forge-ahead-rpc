@@ -22,11 +22,6 @@ export type AuditLevel = "standard" | "critical";
 export type ReviewedPolicy = { execution: Mode; audit: AuditLevel };
 /** Generated web policy indexed by method name. */
 export type Policy = Record<string, ReviewedPolicy>;
-type ParsedReview =
-  | { kind: "absent" }
-  | { kind: "not-web" }
-  | { kind: "web"; policy: ReviewedPolicy };
-
 function isMode(value: unknown): value is Mode {
   return value === "asApp" || value === "asUser";
 }
@@ -35,9 +30,11 @@ function isAuditLevel(value: unknown): value is AuditLevel {
   return value === "standard" || value === "critical";
 }
 
-function parseReviewMetadata(method: Record<string, unknown>): ParsedReview {
+function parseReviewMetadata(
+  method: Record<string, unknown>,
+): ReviewedPolicy | undefined {
   const value = method["x-forge-ahead"];
-  if (value === undefined) return { kind: "absent" };
+  if (value === undefined) return;
   const where = `${String(method["name"])}.x-forge-ahead`;
   if (!isPlainObject(value)) fail(where, "invalid reviewed metadata");
   if (
@@ -54,10 +51,10 @@ function parseReviewMetadata(method: Record<string, unknown>): ParsedReview {
     (audit !== undefined && !isAuditLevel(audit))
   )
     fail(where, "invalid reviewed metadata");
-  if (web !== true) return { kind: "not-web" };
+  if (web !== true) return;
   if (execution === undefined || audit === undefined)
     fail(where, "invalid reviewed metadata");
-  return { kind: "web", policy: { execution, audit } };
+  return { execution, audit };
 }
 
 function validateErrorMetadata(method: Record<string, unknown>): void {
@@ -131,9 +128,14 @@ export type Catalog = {
     method: OpenRpcMethod;
     input: OpenRpcSchema;
     output: OpenRpcSchema;
+    policy: ReviewedPolicy | undefined;
     remediation: Readonly<Record<string, string>> | undefined;
   }[];
   reviewed: ReadonlyMap<string, ReviewedPolicy>;
+  remediationActions: Readonly<Record<string, readonly string[]>>;
+  remediationDescriptions: Readonly<
+    Record<string, Readonly<Record<string, string>>>
+  >;
   componentSchemas: ReadonlyMap<string, OpenRpcSchema>;
   notifications: readonly { name: string; payload: OpenRpcSchema }[];
 };
@@ -310,7 +312,6 @@ function parseMethod(
   index: number,
   validateSchema: ReturnType<typeof catalogSchemas>,
   names: Set<string>,
-  reviewed: Map<string, ReviewedPolicy>,
 ): Catalog["methods"][number] {
   const where = `methods[${index}]`;
   const method = object(value, where);
@@ -324,14 +325,14 @@ function parseMethod(
   for (const [field, limit] of Object.entries(methodAnnotationLimits))
     if (Object.hasOwn(method, field))
       boundedString(name, field, method[field], limit);
-  const review = parseReviewMetadata(method);
-  if (review.kind === "web") reviewed.set(name, review.policy);
+  const policy = parseReviewMetadata(method);
   const parsed = methodSchemas(method, where, validateSchema);
   return {
     name,
     method: typedMethod(name, method, parsed),
     input: parsed.input,
     output: parsed.output,
+    policy,
     remediation,
   };
 }
@@ -378,10 +379,12 @@ export function parseCatalog(document: unknown): Catalog {
     schemas,
     normalized: componentSchemas,
   } = schemaReferences(doc);
-  const reviewed = new Map<string, ReviewedPolicy>();
   const names = new Set<string>();
   const methods = sourceMethods.map((value, index) =>
-    parseMethod(value, index, validateSchema, names, reviewed),
+    parseMethod(value, index, validateSchema, names),
+  );
+  const reviewed = new Map(
+    methods.flatMap(({ name, policy }) => (policy ? [[name, policy]] : [])),
   );
   const parsedDocument: OpenRpcDocument = {
     openrpc: "1.3.2",
@@ -390,10 +393,17 @@ export function parseCatalog(document: unknown): Catalog {
     ...(Object.keys(schemas).length ? { components: { schemas } } : {}),
   };
   const notifications = parseNotifications(doc, validateSchema, names);
+  const descriptions = methods.flatMap(({ name, remediation }) =>
+    remediation ? [[name, remediation] as const] : [],
+  );
   return {
     document: parsedDocument,
     methods,
     reviewed,
+    remediationDescriptions: Object.fromEntries(descriptions),
+    remediationActions: Object.fromEntries(
+      descriptions.map(([name, actions]) => [name, Object.keys(actions)]),
+    ),
     componentSchemas,
     notifications,
   };

@@ -1,4 +1,5 @@
 import {
+  type Catalog,
   type Mode,
   type Policy,
   parseCatalog,
@@ -17,11 +18,7 @@ type GeneratedReview = Pick<
 
 function checkReview(
   supplied: GeneratedReview,
-  reviewed: ReadonlyMap<string, ReviewedPolicy>,
-  remediationActions: Record<string, string[]>,
-  remediationDescriptions: NonNullable<
-    RemediationOptions["remediationDescriptions"]
-  >,
+  { reviewed, remediationActions, remediationDescriptions }: Catalog,
 ) {
   if (canonical(Object.fromEntries(reviewed)) !== canonical(supplied.webPolicy))
     throw new RpcConfigurationError(
@@ -62,25 +59,10 @@ export function reviewedCatalog(
   catalog: OpenRpcDocument,
   generated?: GeneratedReview,
 ) {
-  const { document, methods, reviewed } = parseCatalog(catalog);
-  const remediationDescriptions = Object.fromEntries(
-    methods.flatMap(({ name, remediation }) =>
-      remediation ? [[name, remediation] as const] : [],
-    ),
-  );
-  const remediationActions = Object.fromEntries(
-    Object.entries(remediationDescriptions).map(([name, descriptions]) => [
-      name,
-      Object.keys(descriptions),
-    ]),
-  );
-  if (generated !== undefined)
-    checkReview(
-      generated,
-      reviewed,
-      remediationActions,
-      remediationDescriptions,
-    );
+  const parsed = parseCatalog(catalog);
+  const { document, reviewed, remediationActions, remediationDescriptions } =
+    parsed;
+  if (generated !== undefined) checkReview(generated, parsed);
 
   const critical = (name: string) => reviewed.get(name)?.audit === "critical";
   const hasCritical = [...reviewed.keys()].some(critical);
