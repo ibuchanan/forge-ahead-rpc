@@ -22,6 +22,10 @@ import type {
   WebDispatcher,
   WebOptions,
 } from "forge-ahead-rpc";
+import {
+  RpcConfigurationError,
+  type RpcContractDriftEntry,
+} from "forge-ahead-rpc";
 import type {
   RpcClientFailure,
   RpcError,
@@ -46,8 +50,37 @@ import type {
   CommonJsResolveRpcProblem,
   CommonJsReviewedPolicy,
   CommonJsReviewedPolicyTable,
+  CommonJsRpcConfigurationError,
+  CommonJsRpcContractDriftEntry,
   CommonJsWebDispatcher,
 } from "./consumer-package.types.cjs";
+
+function configurationErrorPayload(error: unknown) {
+  if (!(error instanceof RpcConfigurationError)) throw error;
+  const commonJs: CommonJsRpcConfigurationError = error;
+  switch (commonJs.kind) {
+    case "catalog-invalid": {
+      const issue: { where: string; reason: string } = commonJs.issue;
+      if (error.kind === "catalog-invalid") return error.issue.where;
+      return issue.reason;
+    }
+    case "contract-drift": {
+      const drift: readonly CommonJsRpcContractDriftEntry[] = commonJs.drift;
+      if (error.kind === "contract-drift") {
+        const entries: readonly RpcContractDriftEntry[] = error.drift;
+        return entries;
+      }
+      return drift;
+    }
+    default:
+      // @ts-expect-error Other kinds have no catalog issue.
+      void commonJs.issue;
+      // @ts-expect-error Other kinds have no drift entries.
+      void commonJs.drift;
+  }
+  return undefined;
+}
+void configurationErrorPayload;
 
 const clientFailureMatchesCjs: Same<CommonJsClientFailure, RpcClientFailure> =
   true;

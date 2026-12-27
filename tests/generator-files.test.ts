@@ -58,7 +58,7 @@ test("check reports every missing or differing artifact without modifying it", (
       () => generateContractFiles({ mode: "check", spec, out }),
       (error) => {
         assert.ok(error instanceof RpcConfigurationError);
-        expect(error.kind).toBe("contract-drift");
+        assert.equal(error.kind, "contract-drift");
         expect(error.drift).toEqual([
           { artifact: missing, reason: "missing" },
           { artifact: differs, reason: "differs" },

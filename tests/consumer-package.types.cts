@@ -14,6 +14,8 @@ export type CommonJsAuthenticationResult<Principal> =
   webtrigger.AuthenticationResult<Principal>;
 export type CommonJsDispatcherOptions<Context> = rpc.DispatcherOptions<Context>;
 export type CommonJsExecutionMode = rpc.ExecutionMode;
+export type CommonJsRpcConfigurationError = rpc.RpcConfigurationError;
+export type CommonJsRpcContractDriftEntry = rpc.RpcContractDriftEntry;
 export type CommonJsJsonRpcResponse = rpc.JsonRpcResponse;
 export type CommonJsNotificationFailure = rpc.NotificationFailure;
 export type CommonJsPreHandlerFailure = rpc.PreHandlerFailure;

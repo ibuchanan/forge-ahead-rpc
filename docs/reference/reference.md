@@ -26,10 +26,11 @@ which returns it as a `Result` failure.
 Use `instanceof RpcConfigurationError` and branch on `error.kind`:
 
 - `catalog-invalid`: The OpenRPC or application error catalog is invalid.
-  Located validation failures also expose `error.issue` with `{ where, reason }`.
+  `error.issue` gives its location and reason as `{ where, reason }`.
 - `contract-drift`: The supplied web policy, remediation actions, remediation
   descriptions, or checked generator artifacts differ from the catalog.
-  Regenerate the contract.
+  `error.drift` is a read-only list of `RpcContractDriftEntry` values. Regenerate
+  the contract.
 - `config-invalid`: Audit configuration is unusable, a required audit publisher
   is missing, the notifier validator map does not match, a client endpoint is
   not HTTPS, or the generator mode is invalid.
@@ -61,8 +62,9 @@ without writing (`mode: "check"`). If any artifacts are missing or differ,
 check throws an `RpcConfigurationError` with `kind: "contract-drift"` and a
 read-only `drift` list of `{ artifact, reason }` entries. `artifact` is the
 output path and `reason` is `"missing"` or `"differs"`. The message still names
-each affected file and ends `run generate`. Other sources of contract drift
-(such as a supplied web policy mismatch) do not populate `drift`.
+each affected file and ends `run generate`. Reviewed artifacts checked at
+runtime use their descriptive name (for example, `web policy`) instead of an
+output path.
 
 An invalid catalog throws `catalog-invalid` in either mode, before checking or
 writing artifacts. Any other `mode` throws `config-invalid` before reading or

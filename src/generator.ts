@@ -1,7 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { type Catalog, parseCatalog } from "./internal/catalog";
-import { RpcConfigurationError } from "./internal/configuration-error";
+import {
+  RpcConfigurationError,
+  type RpcContractDriftEntry,
+} from "./internal/configuration-error";
 import { generateExternalSchema } from "./internal/external-schema";
 import { emitSchemaType } from "./internal/generator-schema";
 import { checkTypeName } from "./internal/schema-profile";
@@ -215,7 +218,7 @@ export function generateContractFiles(options: {
     }
     return;
   }
-  const drift: NonNullable<RpcConfigurationError["drift"]>[number][] = [];
+  const drift: RpcContractDriftEntry[] = [];
   for (const [artifact, content] of files) {
     if (!existsSync(artifact)) drift.push({ artifact, reason: "missing" });
     else if (readFileSync(artifact, "utf8") !== content)
@@ -229,7 +232,6 @@ export function generateContractFiles(options: {
     throw new RpcConfigurationError(
       "contract-drift",
       `Generated artifact drift: ${report.join(", ")}; run generate`,
-      undefined,
       drift,
     );
   }

@@ -109,6 +109,7 @@ function resolveCatalog(
       throw new RpcConfigurationError(
         "catalog-invalid",
         "invalid application error mapping",
+        { where: name, reason: "invalid application error mapping" },
       );
     }
     add(name, code, title, entry);

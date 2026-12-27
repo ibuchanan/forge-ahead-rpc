@@ -25,6 +25,7 @@ function assertReviewedArtifact(
     throw new RpcConfigurationError(
       "contract-drift",
       `reviewed ${artifact} drift; regenerate contract`,
+      [{ artifact, reason: "differs" }],
     );
 }
 

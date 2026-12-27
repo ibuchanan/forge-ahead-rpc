@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 
 ## [unreleased]
 
+### Configuration error migration
+
+- **Breaking:** Narrow `RpcConfigurationError` on `kind` before reading
+  `issue` or `drift`. Each payload is required on its corresponding variant.
+  If constructing a `contract-drift` error, pass the drift entries as the
+  third argument rather than passing `undefined` followed by the entries.
+
 ### Notifier migration
 
 - **Breaking:** `notify` returns a `NotificationFailure` named `send-failed`

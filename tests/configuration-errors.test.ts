@@ -25,10 +25,13 @@ test("a mismatched generated web policy is contract drift", () => {
     const { RpcConfigurationError, createWebDispatcher } = await load("forge-ahead-rpc");
     const { readFileSync } = await load("node:fs");
     const catalog = JSON.parse(readFileSync("examples/tracer/openrpc.json", "utf8"));
-    assert.throws(() => createWebDispatcher({ catalog, webPolicy: {}, handlers: {}, inputValidators: {}, outputValidators: {} }), {
-      name: RpcConfigurationError.name,
-      kind: "contract-drift",
-      message: "reviewed web policy drift; regenerate contract",
+    assert.throws(() => createWebDispatcher({ catalog, webPolicy: {}, handlers: {}, inputValidators: {}, outputValidators: {} }), (error) => {
+      assert.ok(error instanceof RpcConfigurationError);
+      assert.equal(error.kind, "contract-drift");
+      assert.equal(error.message, "reviewed web policy drift; regenerate contract");
+      assert.deepEqual(error.drift, [{ artifact: "web policy", reason: "differs" }]);
+      assert.ok(!Object.hasOwn(error, "issue"));
+      return true;
     });
   `);
 });
@@ -41,6 +44,7 @@ test("an HTTP client endpoint is invalid configuration", () => {
       assert.ok(error instanceof RpcConfigurationError);
       assert.equal(error.kind, "config-invalid");
       assert.equal(error.message, "RPC endpoint must be an HTTPS URL");
+      assert.deepEqual(Object.keys(error).sort(), ["kind", "name"]);
       return true;
     });
   `);
