@@ -1,3 +1,4 @@
+import { fromAsyncThrowable, fromThrowable } from "@forge-ahead/errors";
 import {
   type AuditPort,
   type AuditReason,
@@ -15,25 +16,28 @@ import type {
 export type { WebtriggerRequest, WebtriggerResponse };
 
 /** The result of verifying credentials for a webtrigger installation. */
-export type AuthenticationResult<Principal> = Authentication<Principal>;
-
-type Authentication<Principal> =
+export type AuthenticationResult<Principal> =
   | { kind: "authenticated"; principal: Principal }
   | { kind: "unauthorized" | "forbidden" | "unavailable" };
 
-type AuthenticationReason = Extract<
-  AuditReason,
-  "authenticated" | "invalid-credentials" | "not-admin" | "unavailable"
+const authenticationOutcomes = {
+  authenticated: { status: 200, reason: "authenticated" },
+  unauthorized: { status: 401, reason: "invalid-credentials" },
+  forbidden: { status: 403, reason: "not-admin" },
+  unavailable: { status: 503, reason: "unavailable" },
+} satisfies Record<
+  AuthenticationResult<unknown>["kind"],
+  { status: number; reason: AuditReason }
 >;
 
 async function authenticate<Installation, Principal>(
   callback: (
     authorization: string,
     installation: Installation,
-  ) => Promise<Authentication<Principal>>,
+  ) => Promise<AuthenticationResult<Principal>>,
   authorization: string | undefined,
   installation: Installation,
-): Promise<Authentication<Principal>> {
+): Promise<AuthenticationResult<Principal>> {
   if (!authorization) return { kind: "unauthorized" };
   try {
     const result = await callback(authorization, installation);
@@ -53,31 +57,13 @@ async function authenticate<Installation, Principal>(
   }
 }
 
-function authenticationOutcome<Principal>(
-  authentication: Authentication<Principal>,
-): {
-  status: number;
-  reason: AuthenticationReason;
-} {
-  switch (authentication.kind) {
-    case "authenticated":
-      return { status: 200, reason: "authenticated" };
-    case "unauthorized":
-      return { status: 401, reason: "invalid-credentials" };
-    case "forbidden":
-      return { status: 403, reason: "not-admin" };
-    case "unavailable":
-      return { status: 503, reason: "unavailable" };
-  }
-}
-
 export type WebtriggerOptions<Context, ForgeContext, Installation, Principal> =
   WebOptions<Context> & {
     installation: (context: ForgeContext) => Installation | undefined;
     authenticate: (
       authorization: string,
       installation: Installation,
-    ) => Promise<Authentication<Principal>>;
+    ) => Promise<AuthenticationResult<Principal>>;
     /** Construct handler context only from independently verified values. */
     context: (installation: Installation, principal: Principal) => Context;
     /** App-provided acknowledged CloudEvents publisher; required for critical methods. */
@@ -118,12 +104,9 @@ export function createWebtrigger<
     if (ingress.isErr()) return failure(ingress.error);
     const { authorization, body } = ingress.value;
 
-    let installation: Installation | undefined;
-    try {
-      installation = options.installation(forgeContext);
-    } catch {
-      /* Treat a failed lookup like a missing installation. */
-    }
+    const installation = fromThrowable(() =>
+      options.installation(forgeContext),
+    )().unwrapOr(undefined);
     if (installation == null) {
       auditPort?.reportFailure("authentication");
       return failure(authorization ? 503 : 401);
@@ -134,30 +117,32 @@ export function createWebtrigger<
       authorization,
       installation,
     );
-    const { status, reason } = authenticationOutcome(authentication);
-
-    let response: unknown;
-    let auditSessionOpened = false;
-    try {
-      const principal =
+    const { status, reason } = authenticationOutcomes[authentication.kind];
+    const session = fromThrowable(() =>
+      auditPort?.createSession(
+        installation,
         authentication.kind === "authenticated"
           ? authentication.principal
-          : undefined;
-      const audit = auditPort?.createSession(installation, principal);
-      auditSessionOpened = true;
-      await audit?.emit("authentication", reason);
-      if (authentication.kind !== "authenticated") return failure(status);
+          : undefined,
+      ),
+    )();
+    if (session.isErr()) {
+      auditPort?.reportFailure("authentication");
+      return failure(authentication.kind === "authenticated" ? 503 : status);
+    }
 
+    const audit = session.value;
+    await audit?.emit("authentication", reason);
+    if (authentication.kind !== "authenticated") return failure(status);
+
+    const response = await fromAsyncThrowable(async () => {
       const context = await options.context(
         installation,
         authentication.principal,
       );
-      if (context == null) return failure(503);
-      response = await web.dispatch(body, context, audit);
-    } catch {
-      if (!auditSessionOpened) auditPort?.reportFailure("authentication");
-      return failure(authentication.kind === "authenticated" ? 503 : status);
-    }
-    return json(200, response);
+      return context == null ? undefined : web.dispatch(body, context, audit);
+    })();
+    if (response.isErr() || response.value === undefined) return failure(503);
+    return json(status, response.value);
   };
 }

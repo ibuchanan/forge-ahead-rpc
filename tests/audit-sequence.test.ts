@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
 import { createDispatcher } from "../src/index";
 import { createWebtrigger, type WebtriggerRequest } from "../src/webtrigger";
@@ -372,6 +372,38 @@ test("a throwing handler-context callback produces HTTP 503 after authentication
   expect(actual.events).toEqual(auth);
   expect(actual.calls).toEqual([]);
 });
+
+test.each([
+  ["authenticated", 503],
+  ["unauthorized", 401],
+  ["forbidden", 403],
+  ["unavailable", 503],
+] as const)(
+  "an audit session failure for %s returns HTTP %i",
+  async (kind, status) => {
+    const context = mock(() => ({}));
+    const actual = await runWeb("write.standard", {
+      authenticate: async () =>
+        kind === "authenticated"
+          ? { kind, principal: { accountId: "verified" } }
+          : { kind },
+      audit: {
+        identity: () => {
+          throw new Error("private audit identity failure");
+        },
+      },
+      context,
+    });
+    expect(actual).toEqual({
+      status,
+      body: { error: "Request rejected" },
+      events: [],
+      failures: ["authentication"],
+      calls: [],
+    });
+    expect(context).not.toHaveBeenCalled();
+  },
+);
 
 test("a throwing authentication onFailure callback cannot change the decided status", async () => {
   const actual = await runWeb(
