@@ -118,6 +118,7 @@ test.each([
   ["production", ["DEVELOPMENT", "PRODUCTION"]],
   ["unknown", ["PREVIEW"]],
   ["duplicate", ["STAGING", "STAGING"]],
+  ["non-array", "DEVELOPMENT"],
 ] as const)(
   "rejects a %s environment allowlist at construction",
   (_label, allow) => {
@@ -126,7 +127,7 @@ test.each([
       createWebtrigger({
         ...options,
         environment: {
-          allow: allow as readonly ("DEVELOPMENT" | "STAGING")[],
+          allow: allow as unknown as readonly ("DEVELOPMENT" | "STAGING")[],
           read: () => {
             throw new Error("must not read at construction");
           },

@@ -10,6 +10,10 @@ import { isJiraBasicAuthenticator } from "./internal/jira-basic-authenticator";
 import { reviewedCatalog } from "./internal/reviewed-catalog";
 import type { UserReader } from "./internal/user-reader";
 import { type WebOptions, webDispatcher } from "./internal/web";
+import {
+  createEnvironmentGate,
+  type WebtriggerEnvironmentOptions,
+} from "./internal/webtrigger-environment";
 import { validateWebtriggerRequest } from "./internal/webtrigger-request";
 import type {
   WebtriggerRequest,
@@ -85,10 +89,7 @@ export type WebtriggerOptions<Context, ForgeContext, Installation, Principal> =
       installation: Installation,
     ) => Promise<AuthenticationResult<Principal>>;
     /** Restrict admission to specific non-production Forge environments. */
-    environment?: {
-      allow?: readonly ("DEVELOPMENT" | "STAGING")[];
-      read: () => string;
-    };
+    environment?: WebtriggerEnvironmentOptions;
     /** Construct handler context only from independently verified values. */
     context: (installation: Installation, principal: Principal) => Context;
     /** App-provided acknowledged CloudEvents publisher; required for critical methods. */
@@ -132,40 +133,17 @@ export function createWebtrigger<
         "Jira Basic authentication requires an authority on every web Command",
       );
   }
-  const allow =
-    environment?.allow === undefined ? ["DEVELOPMENT"] : environment.allow;
-  if (!Array.isArray(allow))
-    throw new RpcConfigurationError(
-      "config-invalid",
-      "invalid environment allowlist",
-    );
-  const allowedEnvironments = new Set<string>(allow);
-  if (
-    allow.length === 0 ||
-    allowedEnvironments.size !== allow.length ||
-    [...allowedEnvironments].some(
-      (name) => name !== "DEVELOPMENT" && name !== "STAGING",
-    )
-  )
-    throw new RpcConfigurationError(
-      "config-invalid",
-      "invalid environment allowlist",
-    );
+  const environmentGate = createEnvironmentGate(environment);
 
   return async (
     request: WebtriggerRequest,
     forgeContext?: ForgeContext,
   ): Promise<WebtriggerResponse> => {
-    if (environment) {
-      const current = fromThrowable(() => environment.read())().unwrapOr(
-        undefined,
-      );
-      if (typeof current !== "string") {
-        auditPort?.reportFailure("authentication");
-        return failure(403);
-      }
-      if (!allowedEnvironments.has(current)) return failure(403);
-    }
+    const environmentDecision = environmentGate?.();
+    if (environmentDecision === "unreadable")
+      auditPort?.reportFailure("authentication");
+    if (environmentDecision && environmentDecision !== "admitted")
+      return failure(403);
     if (forgeContext === undefined) return failure(503);
 
     const ingress = validateWebtriggerRequest(request);
