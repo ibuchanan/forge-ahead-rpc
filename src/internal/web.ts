@@ -6,6 +6,7 @@ import {
 } from "./audit";
 import { type Authority, resolveAuthorities } from "./authority";
 import type { ExecutionMode, ReviewedPolicyTable } from "./catalog";
+import { configInvalid } from "./configuration-error";
 import {
   admissionPipeline,
   type CallInputs,
@@ -18,11 +19,15 @@ import type { OpenRpcDocument } from "./openrpc";
 import { reviewedCatalog } from "./reviewed-catalog";
 import type { UserReader } from "./user-reader";
 
-/** Criticality comes only from the reviewed policy, so the core `critical` callback is not accepted. */
 export type WebOptions<Context> = Omit<
   DispatcherOptions<Context>,
   "critical"
 > & {
+  /**
+   * Trusted installation policy that makes more Commands critical, never fewer.
+   * Only an explicit `true` strengthens; a throw fails the call closed.
+   */
+  critical?: (method: string, context: Context) => boolean;
   /** Generated reviewed maximum; must match the catalog before serving requests. */
   webPolicy: ReviewedPolicyTable;
   catalog: OpenRpcDocument;
@@ -74,6 +79,9 @@ export function webDispatcher<Context>(
   options: WebOptions<Context>,
   view: ReturnType<typeof reviewedCatalog>,
 ): WebDispatcher<Context> {
+  if (options.critical !== undefined && typeof options.critical !== "function")
+    throw configInvalid("invalid critical callback");
+  const strengthen = options.critical;
   const evaluateAuthorities = resolveAuthorities(
     view.requiredAuthorities,
     options.authorities,
@@ -120,7 +128,8 @@ export function webDispatcher<Context>(
   const { dispatch, invoke } = admissionPipeline(
     {
       ...options,
-      critical: view.critical,
+      critical: (method, context) =>
+        view.critical(method) || strengthen?.(method, context) === true,
       remediationActions: view.remediationActions,
       remediationDescriptions: view.remediationDescriptions,
     },

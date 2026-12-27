@@ -149,7 +149,10 @@ this adapter alone does not claim deployed security validation.
 ## Audit
 
 `createWebtrigger` accepts an optional [`audit` port](core.md#audit). A
-reviewed `critical` web method requires this port at adapter construction.
+reviewed `critical` web method, or a `critical` installation callback (see
+[Web dispatcher](core.md#web-dispatcher)), requires this port at adapter
+construction. Supply the callback even when it returns `false` for every
+method today; construction checks for the callback, not its answers.
 
 The webtrigger creates at most one audit session per request, so every event from that
 request, from authentication through authorization, attempt, and outcome,

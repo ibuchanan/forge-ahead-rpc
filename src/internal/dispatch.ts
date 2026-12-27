@@ -49,7 +49,8 @@ export type DispatcherOptions<Context> = RemediationOptions & {
   errorCatalog?: Record<string, CatalogProblemDefinition>;
   inputValidators: Record<string, RpcValidator>;
   outputValidators: Record<string, RpcValidator>;
-  critical?: (method: string) => boolean;
+  /** Require an acknowledged attempt audit before this Command's handler runs. */
+  critical?: (method: string, context: Context) => boolean;
 };
 
 type Request = {
@@ -244,11 +245,11 @@ export function admissionPipeline<
     if (call.entry === "execute") return contained(() => executeCommand(call));
 
     // Only admitted, audited calls emit an outcome, even if execution throws.
-    const { method } = call;
+    const { method, context } = call;
     const outcome = await contained(async () => {
       // A critical Command runs only after its attempt is acknowledged.
       if (
-        options.critical?.(method) &&
+        options.critical?.(method, context) &&
         !(await inputs.emit("attempt", "started", method))
       )
         return err(internalError);

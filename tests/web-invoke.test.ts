@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { err, ok } from "@forge-ahead/errors";
-import { createWebDispatcher, type WebOptions } from "../src/index";
+import { createWebDispatcher } from "../src/index";
 
 const document = {
   openrpc: "1.3.2",
@@ -779,17 +779,4 @@ test("supplied web remediation descriptions must match the catalog", () => {
       "reviewed remediation descriptions drift; regenerate contract",
     );
   }
-});
-
-test("web criticality comes only from the reviewed policy, not a critical option", () => {
-  const options: WebOptions<object> = {
-    catalog: document,
-    webPolicy: { "note.read": { execution: "asUser", audit: "standard" } },
-    handlers: {},
-    inputValidators: {},
-    outputValidators: {},
-    // @ts-expect-error web dispatch reads criticality only from the reviewed policy
-    critical: () => false,
-  };
-  void options;
 });

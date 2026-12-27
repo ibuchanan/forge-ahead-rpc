@@ -117,7 +117,7 @@ export function createWebtrigger<
   const view = reviewedCatalog(options.catalog, options);
   const web = webDispatcher(options, view);
   const auditPort = options.audit && openAuditPort(options.audit);
-  if (view.hasCritical && !auditPort)
+  if ((view.hasCritical || options.critical) && !auditPort)
     throw configInvalid("critical web methods require an audit publisher");
 
   const authenticator = readAuthenticator(options.authenticate);

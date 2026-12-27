@@ -34,8 +34,11 @@ CloudEvents does not itself establish delivery, retention, or immutability.
 
 - A reviewed method-level OpenRPC extension declares the minimum audit-critical
   status. Trusted installation policy may make more methods critical, never
-  fewer. (Not yet implemented: web criticality currently comes only from the
-  reviewed policy.)
+  fewer. The web dispatcher and webtrigger take this as
+  `critical(method, trustedContext)`, consulted only for admitted Commands
+  that are not already reviewed-critical. Only an explicit `true` strengthens;
+  a throw fails the call closed. Configuring it requires an audit publisher on
+  the webtrigger.
 - A critical method's attempt event must be acknowledged before its handler
   starts, and failure or timeout fails closed. A failed outcome event after a
   successful write keeps the success and calls the operator callback. The

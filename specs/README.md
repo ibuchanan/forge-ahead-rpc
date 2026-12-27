@@ -28,7 +28,7 @@ others build on.
 | Spec                                                                                | Specifies                                             | Status                                                    |
 | ----------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------- |
 | [JSON-RPC Backbone](json-rpc-backbone.md)                                           | The package                                           | Implemented                                               |
-| [Audit events](core/audit.md)                                                       | `src/internal/audit.ts`                               | Implemented, except installation-strengthened criticality |
+| [Audit events](core/audit.md)                                                       | `src/internal/audit.ts`                               | Implemented                                               |
 | [Error remediation](core/remediation.md)                                            | `src/internal/remediation.ts`                         | Shipped in 0.3.0                                          |
 | [Notifications](core/notifier.md)                                                   | `src/internal/notifier.ts`                            | Shipped in 0.3.0                                          |
 | [Authorities](core/authorities.md)                                                  | Core authorities and user reader                      | Implemented                                               |
