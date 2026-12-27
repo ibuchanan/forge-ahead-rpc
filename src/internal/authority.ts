@@ -1,5 +1,9 @@
 import { RpcConfigurationError } from "./configuration-error";
-import { fail, isPlainRecord, ownValue } from "./shapes";
+import {
+  isReservedJiraAuthority as isReserved,
+  jiraAuthorities,
+} from "./jira/authority";
+import { fail } from "./shapes";
 import type { UserReader } from "./user-reader";
 
 /** Inputs to an app Authority for the selected Command. */
@@ -20,24 +24,10 @@ type AuthorityCheck<Context, Decision> = (
 /** A synchronous or asynchronous app check registered in WebOptions.authorities. */
 export type Authority<Context> = AuthorityCheck<Context, AuthorityDecision>;
 
-async function checkJiraAdminister({ reader }: AuthorityInput<unknown>) {
-  const response = await reader?.(
-    "/rest/api/3/mypermissions?permissions=ADMINISTER",
-  );
-  if (response?.status !== 200 || !isPlainRecord(response.body)) return;
-  const permissions = ownValue(response.body, "permissions");
-  if (!isPlainRecord(permissions)) return;
-  const administer = ownValue(permissions, "ADMINISTER");
-  if (!isPlainRecord(administer)) return;
-  const decision = ownValue(administer, "havePermission");
-  return typeof decision === "boolean" ? decision : undefined;
-}
-
 const builtInAuthorities = new Map<
   string,
   AuthorityCheck<unknown, AuthorityDecision | undefined>
->([["jira:administer", checkJiraAdminister]]);
-const isReserved = (name: string) => name.startsWith("jira:");
+>(jiraAuthorities);
 
 export function parseAuthorityNames(value: unknown, where: string): string[] {
   if (

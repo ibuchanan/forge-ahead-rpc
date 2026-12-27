@@ -1,6 +1,7 @@
-import type { AuthenticationResult } from "./authentication-result";
-import { isPlainObject } from "./shapes";
-import type { UserReader } from "./user-reader";
+import { admissionRequirements } from "../admission-requirements";
+import type { AuthenticationResult } from "../authentication-result";
+import { isPlainObject } from "../shapes";
+import type { UserReader } from "../user-reader";
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -17,11 +18,6 @@ function validBasicAuthorization(authorization: string): boolean {
     /^[^\s:@]+@[^\s:@]+\.[^\s:@]+:[^\r\n]+(?![\s\S])/.test(credentials)
   );
 }
-
-const basicAuthenticators = new WeakSet<object>();
-
-export const isJiraBasicAuthenticator = (authenticate: object) =>
-  basicAuthenticators.has(authenticate);
 
 export type JiraBasicAuthenticatorOptions = {
   fetch?: Fetch;
@@ -83,6 +79,10 @@ export function jiraBasicAuthenticator({
       return unavailable;
     }
   };
-  basicAuthenticators.add(authenticate);
+  admissionRequirements.set(authenticate, {
+    environmentGate: "Jira Basic authentication requires an environment gate",
+    commandAuthority:
+      "Jira Basic authentication requires an authority on every web Command",
+  });
   return authenticate;
 }

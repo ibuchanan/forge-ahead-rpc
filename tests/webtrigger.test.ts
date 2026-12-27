@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { createProblemCatalog, err } from "@forge-ahead/errors";
 import { createDispatcher, createWebDispatcher } from "../src/index";
+// fallow-ignore-next-line boundary-violation -- Register a test authenticator without exposing registration to consumers.
+import { admissionRequirements } from "../src/internal/admission-requirements";
 import { createWebtrigger } from "../src/webtrigger";
 import {
   body,
@@ -11,6 +13,41 @@ import {
 } from "./fixtures/webtrigger";
 
 type Options = ReturnType<typeof fixture>["options"];
+
+test("construction honors a non-Jira authenticator's declared environment requirement", () => {
+  const { options } = fixture();
+  admissionRequirements.set(options.authenticate, {
+    environmentGate: "Test authentication requires an environment gate",
+  });
+
+  expect(() => createWebtrigger(options)).toThrow(
+    expect.objectContaining({
+      kind: "config-invalid",
+      message: "Test authentication requires an environment gate",
+    }),
+  );
+  expect(() =>
+    createWebtrigger({
+      ...options,
+      environment: { read: () => "DEVELOPMENT" },
+    }),
+  ).not.toThrow();
+});
+
+test("construction honors a non-Jira authenticator's declared Authority requirement", () => {
+  const { options } = fixture();
+  admissionRequirements.set(options.authenticate, {
+    commandAuthority:
+      "Test authentication requires an Authority on every Command",
+  });
+
+  expect(() => createWebtrigger(options)).toThrow(
+    expect.objectContaining({
+      kind: "config-invalid",
+      message: "Test authentication requires an Authority on every Command",
+    }),
+  );
+});
 
 test.each([
   [-32042, -32042, "Account missing", "account-missing"],

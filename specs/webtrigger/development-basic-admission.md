@@ -249,14 +249,14 @@ Jira admin authenticator.
   forwarded credential and `apiBase`, as defined by
   [authorities](../core/authorities.md). The reader goes only to authorities,
   never to the context factory or handlers.
-- The returned function is marked as Basic admission, so `createWebtrigger`
-  can recognize it at construction.
+- The factory registers the returned function's admission requirements.
+  `createWebtrigger` reads those requirements at construction without
+  identifying the product or authentication scheme.
 
 ### Construction guards
 
-- The guards apply only when the configured authenticator is the Jira Basic
-  authenticator. An app-supplied authenticator, for any product, is never
-  subject to them.
+- Jira Basic is currently the only authenticator that registers requirements.
+  App-supplied authenticators have no registered requirements.
 - If the configured authenticator is the Basic authenticator,
   `createWebtrigger` throws when `environment` is absent.
 - It also throws when any Command in the reviewed web policy declares no
