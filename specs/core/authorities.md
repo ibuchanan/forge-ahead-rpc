@@ -313,3 +313,20 @@ that registers none, see no change.
      through a scripted reader.
   4. Docs: references, the glossary terms, the README release order, and
      the fixture and Workdown migration note.
+
+## Open questions
+
+- **Should authority drift be `contract-drift`?** Raised by the 2026-12-27
+  code-quality review of v0.3.0..HEAD. This spec makes a missing, extra or
+  reordered `authority` entry in runtime `webPolicy` throw `config-invalid`.
+  Every other mismatch between supplied and reviewed artifacts throws
+  `contract-drift` ([ADR 0004](../../docs/adr/0004-use-kind-and-return-comparison-drift.md)).
+  The implementation needs a second scan over both policy tables to tell the
+  two apart.
+  - Keeping `config-invalid` treats an authority mismatch as unsafe setup,
+    not stale generation. If kept, compare the authority projection first
+    and the whole table second, rather than scanning their union after a
+    failed whole-table comparison.
+  - Switching to `contract-drift` removes the special case and the second
+    scan. Callers that match the current kind would break.
+  - Decide before 0.4.0, while the behavior is still unreleased.
