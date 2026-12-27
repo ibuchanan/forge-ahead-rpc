@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { err, ok, type ResultAsync } from "@forge-ahead/errors";
 import type { ExecutionMode } from "./catalog";
-import { failureError, type RpcClient, type RpcClientFailure } from "./client";
+import type { RpcClient, RpcClientFailure } from "./client";
+import { failureError } from "./failure";
 import type { OpenRpcDocument } from "./openrpc";
 import { publishedDocument } from "./reviewed-catalog";
 import { canonical, isPlainObject } from "./shapes";
