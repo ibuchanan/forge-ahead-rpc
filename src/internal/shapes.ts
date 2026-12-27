@@ -15,6 +15,10 @@ export function copyDefined<T extends object, K extends keyof T>(
   return result as Pick<T, K>;
 }
 
+const identifier = /^[A-Za-z_$][\w$]*$/;
+export const isIdentifier = (name: unknown): name is string =>
+  typeof name === "string" && identifier.test(name);
+
 /** Read an own table entry without falling back to the prototype. */
 export function ownValue<T>(
   table: Readonly<Record<string, T>> | null | undefined,

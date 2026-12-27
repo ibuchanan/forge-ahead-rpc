@@ -7,8 +7,7 @@ import {
   type RpcContractDriftEntry,
 } from "./internal/configuration-error";
 import { generateExternalSchema } from "./internal/external-schema";
-import { emitSchemaType } from "./internal/generator-schema";
-import { checkTypeName } from "./internal/schema-profile";
+import { checkTypeName, emitSchemaType } from "./internal/generator-schema";
 import { fail } from "./internal/shapes";
 import { buildValidatorModule } from "./internal/validator-module";
 

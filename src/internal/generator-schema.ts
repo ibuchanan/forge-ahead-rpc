@@ -1,5 +1,35 @@
 import type { OpenRpcSchema } from "./openrpc";
-import { kindOf } from "./schema-profile";
+import { kindOf } from "./schema-keywords";
+import { fail, isIdentifier } from "./shapes";
+
+// Contract exports, imports, and utility types referenced by emitted aliases.
+const reservedNames = new Set([
+  "Commands",
+  "Notifications",
+  "HandlerMap",
+  "Caller",
+  "RemediationAction",
+  "Result",
+  "remediationActions",
+  "Array",
+  "Promise",
+  "Record",
+]);
+const invalidTypeName =
+  /^(?:any|await|bigint|boolean|break|case|catch|class|const|continue|debugger|default|delete|do|else|enum|export|extends|false|finally|for|function|if|implements|import|in|instanceof|interface|let|never|new|null|number|object|package|private|protected|public|return|string|super|switch|symbol|this|throw|true|try|typeof|undefined|unknown|var|void|while|with|yield)$/;
+
+export function checkTypeName(
+  name: string,
+  where: string,
+  kind: "component" | "external schema",
+) {
+  if (reservedNames.has(name)) fail(where, `reserved ${kind} name ${name}`);
+  if (!isIdentifier(name) || invalidTypeName.test(name))
+    fail(
+      where,
+      `invalid ${kind === "component" ? "component type" : kind} name ${name}`,
+    );
+}
 
 /** Emit TypeScript from a previously checked and resolved schema. */
 export function emitSchemaType(schema: OpenRpcSchema): string {

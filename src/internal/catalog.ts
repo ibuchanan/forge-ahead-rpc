@@ -1,20 +1,20 @@
 import type { OpenRpcDocument, OpenRpcMethod, OpenRpcSchema } from "./openrpc";
-import {
-  annotationLimits,
-  catalogSchemas,
-  componentPointer,
-  isIdentifier,
-  isMethodName,
-} from "./schema-profile";
+import { annotationLimits } from "./schema-keywords";
+import { catalogSchemas } from "./schema-profile";
+import { componentPointer } from "./schema-walk";
 import {
   boundedString,
   copyDefined,
   fail,
+  isIdentifier,
   isJsonValue,
   isPlainObject,
   list,
   object,
 } from "./shapes";
+
+const isMethodName = (name: unknown): name is string =>
+  typeof name === "string" && name.split(".").every(isIdentifier);
 
 export type Mode = "asApp" | "asUser";
 export type AuditLevel = "standard" | "critical";
