@@ -51,14 +51,14 @@ type Adapter<Context> = {
 /** Parse and validate a single JSON-RPC request without executing it. */
 function validateEnvelope(
   request: unknown,
-  errors: Readonly<Record<"parse-error" | "invalid-request", ErrorMember>>,
+  member: (name: "parse-error" | "invalid-request") => ErrorMember,
 ): Result<Request, Response> {
   let parsed: unknown = request;
   if (typeof request === "string") {
     try {
       parsed = JSON.parse(request);
     } catch {
-      return err({ jsonrpc: "2.0", id: null, error: errors["parse-error"] });
+      return err({ jsonrpc: "2.0", id: null, error: member("parse-error") });
     }
   }
   const value = isPlainObject(parsed) ? parsed : null;
@@ -74,7 +74,7 @@ function validateEnvelope(
     id === null ||
     !isPlainObject(value["params"])
   )
-    return err({ jsonrpc: "2.0", id, error: errors["invalid-request"] });
+    return err({ jsonrpc: "2.0", id, error: member("invalid-request") });
   return ok(value as Request);
 }
 
@@ -161,7 +161,7 @@ export function admissionPipeline<
       context: Context,
       audit?: DispatchAudit,
     ): Promise<Response> {
-      const validated = validateEnvelope(request, errors.builtin);
+      const validated = validateEnvelope(request, errors.member);
       if (validated.isErr()) return validated.error;
       const { method, params, id } = validated.value;
       const outcome = project(

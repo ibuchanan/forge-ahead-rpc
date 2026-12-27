@@ -1,10 +1,11 @@
 import {
   type CatalogProblemDefinition,
   createProblemCatalog,
+  defineProblem,
   type DomainProblemDetails,
+  type ProblemDefinition,
 } from "@forge-ahead/errors";
 import { RpcConfigurationError } from "./configuration-error";
-import { ownValue } from "./shapes";
 
 export type ErrorMember = { code: number; message: string; data?: unknown };
 export type ErrorFailure<Name extends string = string> = {
@@ -33,17 +34,9 @@ export function resolveRpcProblem(
   errorCatalog?: Record<string, CatalogProblemDefinition>,
   occurrence?: { detail?: string; instance?: string },
 ): DomainProblemDetails | undefined {
-  const errors = resolveErrors(errorCatalog);
-  const name =
-    typeof failure === "number" ? errors.nameByCode(failure) : failure;
-  if (name === undefined) return undefined;
-
-  const entry = ownValue(errorCatalog, name);
-  const problem = entry
-    ? createProblemCatalog(rpcProblemBase, { [name]: entry }).get(name)
-    : isBuiltin(name)
-      ? rpcErrorCatalog.get(name)
-      : undefined;
+  const { byName, namesByCode } = getResolvedCatalog(errorCatalog);
+  const name = typeof failure === "number" ? namesByCode.get(failure) : failure;
+  const problem = name === undefined ? undefined : byName.get(name)?.problem;
   const { detail, instance } = occurrence ?? {};
   return problem?.create(
     detail ?? problem.title,
@@ -67,28 +60,81 @@ const handlerReserved: ReadonlySet<string> = new Set<BuiltinErrorName>([
   "invalid-request",
   "method-not-found",
 ]);
-const isBuiltin = (name: string): name is BuiltinErrorName =>
-  Object.hasOwn(builtinDefinitions, name);
 const validTitle = (title: unknown): title is string =>
   typeof title === "string" && /^[\x20-\x7e]{1,120}$/.test(title);
 
-function validApplicationCode(
-  code: unknown,
-  standard: ErrorMember | undefined,
-  members: Readonly<Record<string, ErrorMember>>,
-): code is number {
-  if (typeof code !== "number" || !Number.isInteger(code)) return false;
-  if (standard) return code === standard.code;
-  return (
-    code >= -32099 &&
-    code <= -32002 &&
-    !Object.values(members).some((member) => member.code === code)
-  );
+type ResolvedEntry = { code: number; problem: ProblemDefinition };
+
+function resolveCatalog(
+  definitions?: Record<string, CatalogProblemDefinition>,
+) {
+  const byName = new Map<string, ResolvedEntry>();
+  const namesByCode = new Map<number, string>();
+  function add(
+    name: string,
+    code: number,
+    title: string,
+    entry: CatalogProblemDefinition,
+  ) {
+    const reference = entry.type ?? name;
+    const { status } = entry;
+    const type = /^[a-z][a-z\d+.-]*:/i.test(reference)
+      ? reference
+      : `${rpcProblemBase}/${reference.replace(/^\/+/, "")}`;
+    const problem = defineProblem({
+      type,
+      title,
+      code,
+      ...(status === undefined ? {} : { status }),
+    });
+    byName.set(name, { code, problem });
+    namesByCode.set(code, name);
+  }
+  for (const [name, entry] of Object.entries(builtinDefinitions)) {
+    add(name, entry.code, entry.title, entry);
+  }
+  for (const [name, entry] of Object.entries(definitions ?? {})) {
+    const standard = byName.get(name);
+    const code = entry?.code;
+    const title = entry?.title;
+    if (
+      !entry ||
+      !validTitle(title) ||
+      typeof code !== "number" ||
+      !Number.isInteger(code) ||
+      (standard
+        ? code !== standard.code
+        : code < -32099 || code > -32002 || namesByCode.has(code))
+    ) {
+      throw new RpcConfigurationError(
+        "catalog-invalid",
+        "invalid application error mapping",
+      );
+    }
+    add(name, code, title, entry);
+  }
+  return { byName, namesByCode };
+}
+
+const builtinCatalog = resolveCatalog();
+const resolvedCatalogs = new WeakMap<
+  object,
+  ReturnType<typeof resolveCatalog>
+>();
+
+function getResolvedCatalog(
+  definitions?: Record<string, CatalogProblemDefinition>,
+) {
+  if (definitions === undefined) return builtinCatalog;
+  const cached = resolvedCatalogs.get(definitions);
+  if (cached) return cached;
+  const resolved = resolveCatalog(definitions);
+  resolvedCatalogs.set(definitions, resolved);
+  return resolved;
 }
 
 /** A resolved error catalog: total over built-ins and validated app names. */
 export type ResolvedErrors<ApplicationName extends string = string> = {
-  readonly builtin: Readonly<Record<BuiltinErrorName, ErrorMember>>;
   /** Narrow a handler-reported name to one it may report, or `undefined`. */
   reportable(
     name: string,
@@ -105,7 +151,7 @@ export function errorMember(
   failure: ErrorFailure,
 ): ErrorMember {
   return {
-    ...errors.member(failure.name as BuiltinErrorName),
+    ...errors.member(failure.name),
     ...(Object.hasOwn(failure, "data") && { data: failure.data }),
   };
 }
@@ -117,42 +163,28 @@ export function resolveErrors<
     never
   >,
 >(definitions?: Catalog): ResolvedErrors<Extract<keyof Catalog, string>> {
-  const members = Object.assign(
-    Object.create(null) as Record<string, ErrorMember>,
-    Object.fromEntries(
-      Object.entries(builtinDefinitions).map(([name, { code, title }]) => [
-        name,
-        { code, message: title },
-      ]),
-    ),
-  );
-  for (const [name, entry] of Object.entries(definitions ?? {})) {
-    const standard = isBuiltin(name) ? members[name] : undefined;
-    const code = entry?.code;
-    if (
-      !entry ||
-      !validTitle(entry.title) ||
-      !validApplicationCode(code, standard, members)
-    )
-      throw new RpcConfigurationError(
-        "catalog-invalid",
-        "invalid application error mapping",
-      );
-    members[name] = { code, message: entry.title };
+  type ApplicationName = Extract<keyof Catalog, string>;
+  const { byName, namesByCode } = getResolvedCatalog(definitions);
+  function isRegistered(
+    name: string,
+  ): name is ApplicationName | BuiltinErrorName {
+    return byName.has(name);
   }
-  const namesByCode = new Map(
-    Object.entries(members).map(([name, { code }]) => [
-      code,
-      name as Extract<keyof Catalog, string> | BuiltinErrorName,
-    ]),
-  );
+  function isReportable(
+    name: string,
+  ): name is ReportableErrorName<ApplicationName> {
+    return isRegistered(name) && !handlerReserved.has(name);
+  }
   return {
-    nameByCode: (code) => namesByCode.get(code),
-    builtin: members as Readonly<Record<BuiltinErrorName, ErrorMember>>,
-    reportable: (name) =>
-      Object.hasOwn(members, name) && !handlerReserved.has(name)
-        ? (name as Extract<keyof Catalog, string> | HandlerBuiltinErrorName)
-        : undefined,
-    member: (name) => members[name] as ErrorMember,
+    nameByCode(code) {
+      const name = namesByCode.get(code);
+      return name !== undefined && isRegistered(name) ? name : undefined;
+    },
+    reportable: (name) => (isReportable(name) ? name : undefined),
+    member(name) {
+      const entry = byName.get(name);
+      if (!entry) throw new Error(`Unregistered RPC error: ${name}`);
+      return { code: entry.code, message: entry.problem.title };
+    },
   };
 }

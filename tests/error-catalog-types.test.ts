@@ -18,8 +18,10 @@ test("resolved catalog narrows names and only looks up mapped errors", () => {
     expect(errors.member(allowed).message).toBeTruthy();
   }
 
-  // @ts-expect-error names absent from the resolved catalog are not members
-  errors.member("not-configured");
+  expect(() => {
+    // @ts-expect-error names absent from the resolved catalog are not members
+    errors.member("not-configured");
+  }).toThrow("Unregistered RPC error");
   expect(errors.member("custom-error")).toEqual({
     code: -32002,
     message: "Custom error",

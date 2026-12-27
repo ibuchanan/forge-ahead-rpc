@@ -54,6 +54,45 @@ test("the executor name and client code identify the same app problem", async ()
   expect(resolveRpcProblem(remote.code, errorCatalog)).toMatchObject(expected);
 });
 
+test("dispatch and repeated problem lookups reuse the validated catalog", async () => {
+  let catalogReads = 0;
+  const catalog = {
+    get forbidden() {
+      catalogReads += 1;
+      return { title: "Board access denied", code: -32001, status: 403 };
+    },
+  };
+  const dispatch = createDispatcher({
+    errorCatalog: catalog,
+    handlers: { "board.read": async () => err("forbidden") },
+    inputValidators: { "board.read": () => true },
+    outputValidators: { "board.read": () => true },
+  });
+  const readsAtConstruction = catalogReads;
+  expect(readsAtConstruction).toBeGreaterThan(0);
+  expect(
+    await dispatch(
+      { jsonrpc: "2.0", id: 1, method: "board.read", params: {} },
+      {},
+    ),
+  ).toMatchObject({ error: { code: -32001, message: "Board access denied" } });
+  expect(resolveRpcProblem("forbidden", catalog)).toMatchObject({
+    title: "Board access denied",
+    code: -32001,
+    status: 403,
+    detail: "Board access denied",
+  });
+  expect(
+    resolveRpcProblem(-32001, catalog, { detail: "Request access" }),
+  ).toMatchObject({
+    title: "Board access denied",
+    code: -32001,
+    status: 403,
+    detail: "Request access",
+  });
+  expect(catalogReads).toBe(readsAtConstruction);
+});
+
 test("honors a built-in title override and explicit occurrence fields", () => {
   const catalog = { forbidden: { title: "Board access denied", code: -32001 } };
   const occurrence = {

@@ -185,7 +185,9 @@ Built-in defaults come from `rpcErrorCatalog`. App entries supply their
 registered title, code, and optional `type` and `status`. An omitted type uses
 `urn:forge-ahead:rpc/<name>`; relative types are resolved under the same base.
 Built-in title overrides use the registered code. Invalid catalog definitions
-throw the same configuration error as dispatcher construction.
+throw the same configuration error as dispatcher construction. Definitions are
+validated and captured on first use of a catalog object. To change them, create
+and pass a new catalog object.
 
 ```ts
 import { resolveRpcProblem } from "forge-ahead-rpc";
