@@ -134,14 +134,14 @@ export function createWebtrigger<
       }
       if (!allowedEnvironments.has(current)) return failure(403);
     }
-    if (forgeContext == null) return failure(503);
+    if (forgeContext === undefined) return failure(503);
 
     const ingress = validateWebtriggerRequest(request);
     if (ingress.isErr()) return failure(ingress.error);
     const { authorization, body } = ingress.value;
 
     const installation = fromThrowable(() =>
-      options.installation(forgeContext),
+      forgeContext === null ? undefined : options.installation(forgeContext),
     )().unwrapOr(undefined);
     if (installation == null) {
       auditPort?.reportFailure("authentication");

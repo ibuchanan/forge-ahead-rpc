@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { createProblemCatalog, err, ok } from "@forge-ahead/errors";
 import { createJiraAdminAuthenticator } from "../examples/tracer/jira-admin-authenticator";
 import { createDispatcher, createWebDispatcher } from "../src/index";
+// fallow-ignore-next-line boundary-violation -- Wire the unpublished resolver into the public webtrigger seam until ticket 08 exports it.
+import { jiraSiteInstallation } from "../src/internal/jira-site-installation";
 import { createWebtrigger } from "../src/webtrigger";
 
 const body = (method = "write.one", params: unknown = {}) =>
@@ -64,6 +66,120 @@ const fixture = () => {
 };
 type Options = ReturnType<typeof fixture>["options"];
 const forgeContext = { installation: { id: "trusted" } };
+const jiraCloudId = "b1234567-1234-4234-8234-123456789abc";
+const jiraSiteAri = `ari:cloud:jira::site/${jiraCloudId}`;
+
+test("passes only the trusted Jira site installation to authentication and context", async () => {
+  const { calls, options } = fixture();
+  const otherCloudId = "c1234567-1234-4234-8234-123456789abc";
+  const otherUrl = "https://untrusted.example";
+  const invocation = {
+    installContext: jiraSiteAri,
+    siteUrl: otherUrl,
+    installation: { cloudId: otherCloudId, apiBase: otherUrl },
+    principal: { accountId: "unverified" },
+  };
+  const untrusted = request({
+    headers: {
+      ...request().headers,
+      "X-Cloud-Id": [otherCloudId],
+      "X-Site-Url": [otherUrl],
+    },
+    body: body("write.one", { cloudId: otherCloudId, apiBase: otherUrl }),
+  });
+  const installations: unknown[] = [];
+  const handle = createWebtrigger({
+    ...options,
+    installation: jiraSiteInstallation,
+    authenticate: async (_authorization, installation) => {
+      installations.push(installation);
+      return options.authenticate();
+    },
+    context: (installation, principal) => {
+      installations.push(installation);
+      return { principal };
+    },
+  });
+
+  const queryResponse = await handle(
+    {
+      ...untrusted,
+      queryParameters: { cloudId: [otherCloudId], apiBase: [otherUrl] },
+    },
+    invocation,
+  );
+  expect(queryResponse.statusCode).toBe(400);
+  expect(installations).toEqual([]);
+
+  const response = await handle(untrusted, invocation);
+  expect(response.statusCode).toBe(200);
+  expect(JSON.parse(response.body)).toEqual({
+    jsonrpc: "2.0",
+    id: 7,
+    result: "saved",
+  });
+  const installation = {
+    cloudId: jiraCloudId,
+    apiBase: `https://api.atlassian.com/ex/jira/${jiraCloudId}`,
+  };
+  expect(installations).toEqual([installation, installation]);
+  expect(calls).toEqual(["verified"]);
+});
+
+test.each([
+  [
+    "Confluence site",
+    { installContext: `ari:cloud:confluence::site/${jiraCloudId}` },
+  ],
+  ["workspace", { installContext: `ari:cloud:jira::workspace/${jiraCloudId}` }],
+  ["non-UUID ID", { installContext: "ari:cloud:jira::site/not-a-uuid" }],
+  ["extra segment", { installContext: `${jiraSiteAri}/extra` }],
+  ["leading whitespace", { installContext: ` ${jiraSiteAri}` }],
+  ["trailing whitespace", { installContext: `${jiraSiteAri}\n` }],
+  [
+    "different prefix",
+    { installContext: `ARI:cloud:jira::site/${jiraCloudId}` },
+  ],
+  ["non-string installContext", { installContext: 42 }],
+  ["missing installContext", { installation: jiraSiteAri }],
+  ["null context", null],
+  ["primitive context", jiraSiteAri],
+] as const)(
+  "rejects a malformed Jira installation: %s",
+  async (_label, context) => {
+    const { calls, options } = fixture();
+    const handle = createWebtrigger({
+      ...options,
+      installation: jiraSiteInstallation,
+      authenticate: async () => {
+        calls.push("authenticate");
+        return options.authenticate();
+      },
+      context: (_installation, principal) => ({ principal }),
+      audit: {
+        source: "urn:test",
+        identity: () => ({
+          installationId: "test",
+          environment: "development",
+        }),
+        publish: async () => {
+          calls.push("publish");
+        },
+        onFailure: (phase) => {
+          calls.push(phase);
+        },
+        timeoutMs: 100,
+      },
+    });
+
+    const noCredential = request({
+      headers: { "Content-Type": ["application/json"] },
+    });
+    expect((await handle(noCredential, context)).statusCode).toBe(401);
+    expect((await handle(request(), context)).statusCode).toBe(503);
+    expect(calls).toEqual(["authentication", "authentication"]);
+  },
+);
 
 test.each([
   [-32042, -32042, "Account missing", "account-missing"],
