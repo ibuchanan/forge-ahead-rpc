@@ -595,6 +595,7 @@ test.each([
   ],
   ["non-string installContext", { installContext: 42 }],
   ["missing installContext", { installation: jiraSiteAri }],
+  ["inherited installContext", Object.create({ installContext: jiraSiteAri })],
   ["null context", null],
   ["primitive context", jiraSiteAri],
 ] as const)(
