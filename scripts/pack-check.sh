@@ -13,6 +13,8 @@ attw --profile node16 "$package_dir"/*.tgz
 
 consumer="$package_dir/consumer"
 mkdir -p "$consumer/node_modules/forge-ahead-rpc" "$consumer/node_modules/@forge-ahead"
+# Prevent self-reference to the workspace package when TMPDIR is inside it.
+printf '%s\n' '{}' > "$consumer/package.json"
 # Reuse installed dependencies; only the package under test comes from the tarball.
 ln -s "$PWD/node_modules/vitest" "$consumer/node_modules/vitest"
 ln -s "$PWD/node_modules/json-rpc-2.0" "$consumer/node_modules/json-rpc-2.0"
@@ -25,11 +27,13 @@ for fixture in tests/fixtures/packed-vitest/*.mts; do
     *) cp "$fixture" "$consumer/$name.test.mts" ;;
   esac
 done
+cp tests/fixtures/packed-vitest/client.types.cts "$consumer/client.types.cts"
+cp tests/fixtures/packed-vitest/client.types.cts "$consumer/client.types.mts"
 vitest="$PWD/node_modules/vitest/vitest.mjs"
 tsc="$PWD/node_modules/typescript/bin/tsc"
 (
   cd "$consumer"
-  node "$tsc" --noEmit --strict --exactOptionalPropertyTypes --skipLibCheck --target ES2022 --module NodeNext ./*.test.mts
+  node "$tsc" --noEmit --strict --exactOptionalPropertyTypes --skipLibCheck --target ES2022 --module NodeNext ./*.test.mts ./client.types.cts ./client.types.mts
   node --input-type=module <<'JS'
 import { deepStrictEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";

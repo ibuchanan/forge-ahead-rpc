@@ -29,8 +29,17 @@ export type RpcTransport = (
   body: string,
 ) => Promise<{ status: number; body: string }>;
 
+/** Calls Commands by name and returns the decoded reply. */
+export interface RpcClient {
+  call(
+    method: string,
+    params?: Request["params"],
+    options?: { id?: Request["id"] },
+  ): ResultAsync<unknown, RpcClientFailure>;
+}
+
 /** Call Commands by name over any transport, decoding the correlated reply. */
-export function createRpcClient(transport: RpcTransport) {
+export function createRpcClient(transport: RpcTransport): RpcClient {
   let next = 1;
   return {
     call(

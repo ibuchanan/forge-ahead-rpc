@@ -43,6 +43,7 @@
     "tests/contract-types.ts",
     "tests/fixtures/workdown/contract-types.ts",
     // The pack check copies these fixtures into an isolated consumer.
+    "tests/fixtures/packed-vitest/client.types.cts",
     "tests/fixtures/packed-vitest/inbound.mts",
     "tests/fixtures/packed-vitest/outbound.mts",
     "tests/fixtures/packed-vitest/loopback.mts",

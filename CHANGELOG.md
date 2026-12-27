@@ -86,6 +86,8 @@ All notable changes to this project are documented here.
 
 ### 🚀 Features
 
+- Export the `RpcClient` type from `forge-ahead-rpc/client`. The test harness
+  and discovery check use the same `ResultAsync` type as the transport client.
 - [**breaking**] 01 Publish remediation vocabulary in discovery
 - 02 Generate remediation action types and map
 - [**breaking**] 03 Validate handler remediation hints

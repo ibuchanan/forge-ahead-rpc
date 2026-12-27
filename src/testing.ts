@@ -1,12 +1,17 @@
 import {
   createRpcClient,
   jsonContentType,
+  type RpcClient,
   webtriggerTransport,
 } from "./internal/client";
 import type {
   WebtriggerRequest,
   WebtriggerResponse,
 } from "./internal/webtrigger-types";
+
+type HarnessRequest = Omit<Partial<WebtriggerRequest>, "headers"> & {
+  headers?: WebtriggerRequest["headers"];
+};
 
 /** Bind a webtrigger to test context without replacing its ingress or dispatch. */
 export function createRpcTestHarness<ForgeContext>(
@@ -16,16 +21,16 @@ export function createRpcTestHarness<ForgeContext>(
   ) => Promise<WebtriggerResponse>,
   context: ForgeContext,
   defaults: Pick<WebtriggerRequest, "headers"> = {},
-) {
+): RpcClient & {
+  request(
+    input: HarnessRequest,
+    invocation?: { context: ForgeContext | undefined },
+  ): Promise<WebtriggerResponse>;
+} {
   const headers = { ...defaults.headers };
   const client = createRpcClient(webtriggerTransport(handle, context, headers));
   return {
-    request(
-      input: Omit<Partial<WebtriggerRequest>, "headers"> & {
-        headers?: WebtriggerRequest["headers"];
-      },
-      invocation: { context: ForgeContext | undefined } = { context },
-    ) {
+    request(input, invocation = { context }) {
       const { headers: supplied, ...fields } = input;
       const requestHeaders = Object.hasOwn(input, "headers")
         ? supplied

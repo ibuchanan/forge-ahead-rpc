@@ -1,4 +1,5 @@
 export type {
+  RpcClient,
   RpcClientFailure,
   RpcError,
   RpcTransport,
