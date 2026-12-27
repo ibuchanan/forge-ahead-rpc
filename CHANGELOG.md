@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+- Pass a caller-bound reader as `{ reader }` after the optional audit session
+  in reviewed web dispatcher `dispatch` and `invoke` calls.
+
 ## [0.3.0] - 2026-12-27
 
 ### 🚀 Features

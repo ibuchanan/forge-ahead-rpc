@@ -4,7 +4,7 @@ import {
   ok,
   type Result,
 } from "@forge-ahead/errors";
-import { auditEmitter, type DispatchAudit } from "./audit";
+import type { DispatchAudit } from "./audit";
 import { type ErrorMember, errorMember, resolveErrors } from "./errors";
 import {
   type DispatcherOptions,
@@ -33,17 +33,21 @@ type GuardRejection =
   | { kind: "method-not-found" }
   | { kind: "forbidden"; reason: "denied" | "unavailable" };
 
+export type CallInputs = {
+  emit: DispatchAudit["emit"];
+  reader?: UserReader;
+};
+
 type Adapter<Context> = {
   guard?: (
     method: string,
     context: Context,
-    emit: DispatchAudit["emit"],
-    reader: UserReader | undefined,
+    inputs: CallInputs,
   ) => Promise<GuardRejection | undefined>;
   discover?: (
     params: Record<string, unknown>,
     context: Context,
-    emit: DispatchAudit["emit"],
+    inputs: CallInputs,
   ) => Promise<Result<unknown, ExecutionFailure>>;
 };
 
@@ -100,7 +104,6 @@ export function admissionPipeline<
     context: Context;
     entry: PreHandlerFailure["entry"];
   };
-  type Emit = DispatchAudit["emit"];
   type Outcome = Result<unknown, Failure>;
 
   async function safely(run: () => Promise<Outcome>): Promise<Outcome> {
@@ -117,7 +120,10 @@ export function admissionPipeline<
     );
   }
 
-  async function auditedExecute(call: Call, emit: Emit): Promise<Outcome> {
+  async function auditedExecute(
+    call: Call,
+    { emit }: CallInputs,
+  ): Promise<Outcome> {
     const { method } = call;
     const outcome = await safely(async () =>
       options.critical?.(method) && !(await emit("attempt", "started", method))
@@ -129,11 +135,11 @@ export function admissionPipeline<
   }
 
   const guardedExecute = guard
-    ? (call: Call, emit: Emit, reader?: UserReader) =>
+    ? (call: Call, inputs: CallInputs) =>
         safely(async () => {
           const { method, context, entry } = call;
-          const rejection = await guard(method, context, emit, reader);
-          if (!rejection) return auditedExecute(call, emit);
+          const rejection = await guard(method, context, inputs);
+          if (!rejection) return auditedExecute(call, inputs);
           return err(
             rejection.kind === "forbidden"
               ? remediation.preHandlerFailure({ method, entry, ...rejection })
@@ -143,26 +149,24 @@ export function admissionPipeline<
     : auditedExecute;
 
   const routeDispatch = discover
-    ? (call: Call<Request["params"]>, emit: Emit, reader?: UserReader) =>
+    ? (call: Call<Request["params"]>, inputs: CallInputs) =>
         call.method === discoveryMethod
-          ? safely(() => discover(call.params, call.context, emit))
-          : guardedExecute(call, emit, reader)
+          ? safely(() => discover(call.params, call.context, inputs))
+          : guardedExecute(call, inputs)
     : guardedExecute;
 
   return {
     async dispatch(
       request: unknown,
       context: Context,
-      audit?: DispatchAudit,
-      reader?: UserReader,
+      inputs: CallInputs,
     ): Promise<JsonRpcResponse> {
       const validated = validateEnvelope(request, errors.member);
       if (validated.isErr()) return validated.error;
       const { method, params, id } = validated.value;
       const outcome = await routeDispatch(
         { method, params, context, entry: "dispatch" },
-        auditEmitter(audit),
-        reader,
+        inputs,
       );
       return outcome.isOk()
         ? { jsonrpc: "2.0", id, result: outcome.value ?? null }
@@ -172,13 +176,11 @@ export function admissionPipeline<
       method: string,
       params: unknown,
       context: Context,
-      audit?: DispatchAudit,
-      reader?: UserReader,
+      inputs: CallInputs,
     ): Promise<Result<unknown, ErrorMember & { kind: string }>> {
       const outcome = await guardedExecute(
         { method, params, context, entry: "invoke" },
-        auditEmitter(audit),
-        reader,
+        inputs,
       );
       return outcome.isOk()
         ? ok(outcome.value)

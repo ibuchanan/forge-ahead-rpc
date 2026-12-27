@@ -1,5 +1,10 @@
 import type { ResultAsync } from "@forge-ahead/errors";
-import { checkDiscovery, type UserReader } from "forge-ahead-rpc";
+import {
+  checkDiscovery,
+  type DispatchAudit,
+  type UserReader,
+  type WebDispatcher,
+} from "forge-ahead-rpc";
 import {
   createRpcClient,
   type RpcClient,
@@ -54,6 +59,23 @@ export const authorities: NonNullable<
     );
   },
 };
+
+export function checkWebDispatcherInputs(
+  dispatcher: WebDispatcher<{ enabled: boolean }>,
+  audit: DispatchAudit,
+  reader: UserReader,
+) {
+  const context = { enabled: true };
+  const request = { jsonrpc: "2.0", id: 1, method: "notes.write", params: {} };
+  // @ts-expect-error Pass the reader in an object, not as a positional function.
+  dispatcher.dispatch(request, context, audit, reader);
+  // @ts-expect-error Pass the reader in an object, not as a positional function.
+  dispatcher.invoke("notes.write", {}, context, audit, reader);
+  return [
+    dispatcher.dispatch(request, context, audit, { reader }),
+    dispatcher.invoke("notes.write", {}, context, audit, { reader }),
+  ];
+}
 
 export const authentication: AuthenticationResult<{ accountId: string }> = {
   kind: "authenticated",

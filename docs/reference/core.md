@@ -251,11 +251,12 @@ A `UserReader` takes a library- or app-owned relative product path starting
 with a single `/` and an optional `AbortSignal`. It returns a promise of
 `{ status: number, body: unknown }`. It does not accept a URL. Bind it to
 verified credentials and a trusted product base, and refuse redirects.
-Pass it after the optional audit session to
-`dispatch(request, trustedContext, audit?, reader?)` or
-`invoke(method, params, trustedContext, audit?, reader?)`. The dispatcher
-passes it only to Command authorities, never to discovery, handler context,
-audit events, or responses.
+Pass `{ reader }` after the optional audit session, for example
+`dispatch(request, trustedContext, audit, { reader })` or
+`invoke(method, params, trustedContext, audit, { reader })`. Pass `undefined`
+for the audit argument if there is no session. The input object is optional;
+the dispatcher passes the reader only to Command authorities, never to
+discovery, handler context, audit events, or responses.
 
 Only an explicit `true` (including from a promise) allows the next step.
 `false` stops the call as `denied`; any other result, throw, or rejection

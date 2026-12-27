@@ -1,8 +1,12 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
-import type { DispatchAudit } from "./audit";
+import { auditEmitter, type DispatchAudit } from "./audit";
 import type { ExecutionMode, ReviewedPolicyTable } from "./catalog";
 import { RpcConfigurationError } from "./configuration-error";
-import { admissionPipeline, type JsonRpcResponse } from "./dispatch";
+import {
+  admissionPipeline,
+  type CallInputs,
+  type JsonRpcResponse,
+} from "./dispatch";
 import type { ErrorMember } from "./errors";
 import { type DispatcherOptions, routableCommands } from "./executor";
 import {
@@ -50,14 +54,14 @@ export type WebDispatcher<Context> = {
     request: unknown,
     context: Context,
     audit?: DispatchAudit,
-    reader?: UserReader,
+    inputs?: { reader?: UserReader },
   ): Promise<JsonRpcResponse>;
   invoke(
     method: string,
     params: unknown,
     context: Context,
     audit?: DispatchAudit,
-    reader?: UserReader,
+    inputs?: { reader?: UserReader },
   ): Promise<Result<unknown, ErrorMember & { kind: string }>>;
 };
 
@@ -95,7 +99,7 @@ export function webDispatcher<Context>(
   const selection = (context: Context) => options.selection?.(context) ?? {};
   async function selectForCall<T>(
     method: string,
-    emit: DispatchAudit["emit"],
+    { emit }: CallInputs,
     select: () => T,
   ): Promise<T> {
     try {
@@ -109,9 +113,8 @@ export function webDispatcher<Context>(
     method: string,
     mode: ExecutionMode,
     context: Context,
-    emit: DispatchAudit["emit"],
+    { emit, reader }: CallInputs,
     required: readonly string[] = [],
-    reader?: UserReader,
   ): Promise<"allowed" | "denied" | "unavailable"> => {
     let reason: "allowed" | "denied" | "unavailable";
     try {
@@ -152,36 +155,35 @@ export function webDispatcher<Context>(
       remediationDescriptions: view.remediationDescriptions,
     },
     {
-      async guard(method, context, emit, reader) {
-        const policy = await selectForCall(method, emit, () =>
+      async guard(method, context, inputs) {
+        const policy = await selectForCall(method, inputs, () =>
           served.select(selection(context)).get(method),
         );
         if (!policy) {
-          await emit("authorization", "unknown");
+          await inputs.emit("authorization", "unknown");
           return { kind: "method-not-found" };
         }
         const reason = await authorize(
           method,
           policy.execution,
           context,
-          emit,
+          inputs,
           policy.authority,
-          reader,
         );
         return reason === "allowed" ? undefined : { kind: "forbidden", reason };
       },
-      async discover(params, context, emit) {
+      async discover(params, context, inputs) {
         const hasParams = Object.keys(params).length !== 0;
         let document: OpenRpcDocument | undefined;
         if (options.authorizeDiscovery === true) {
           // Select before authorization, but still authorize before rejecting params.
           if (!hasParams)
-            document = await selectForCall("rpc.discover", emit, () =>
+            document = await selectForCall("rpc.discover", inputs, () =>
               discoverySnapshot(selection(context)),
             );
           // Discovery makes no product call as the user, so it is authorized asApp.
           if (
-            (await authorize("rpc.discover", "asApp", context, emit)) !==
+            (await authorize("rpc.discover", "asApp", context, inputs)) !==
             "allowed"
           )
             return err({ kind: "forbidden" });
@@ -192,5 +194,11 @@ export function webDispatcher<Context>(
     },
     commands,
   );
-  return { publicDocument: discoverySnapshot(), dispatch, invoke };
+  return {
+    publicDocument: discoverySnapshot(),
+    dispatch: (request, context, audit, inputs) =>
+      dispatch(request, context, { ...inputs, emit: auditEmitter(audit) }),
+    invoke: (method, params, context, audit, inputs) =>
+      invoke(method, params, context, { ...inputs, emit: auditEmitter(audit) }),
+  };
 }

@@ -209,7 +209,14 @@ export function createWebtrigger<
       );
       return context == null
         ? undefined
-        : web.dispatch(body, context, audit, authentication.reader);
+        : web.dispatch(
+            body,
+            context,
+            audit,
+            authentication.reader
+              ? { reader: authentication.reader }
+              : undefined,
+          );
     })();
     if (response.isErr() || response.value === undefined) return failure(503);
     return json(status, response.value);

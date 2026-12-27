@@ -50,7 +50,7 @@ test.each(["denied", "allowed"] as const)(
   async (reason) => {
     const { options, steps, audit } = command();
     const { dispatch } = admissionPipeline(options, {
-      async guard(method, _context, emit) {
+      async guard(method, _context, { emit }) {
         await emit("authorization", reason, method);
         return reason === "denied" ? { kind: "forbidden", reason } : undefined;
       },

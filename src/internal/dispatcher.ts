@@ -1,5 +1,5 @@
 import type { CatalogProblemDefinition, Result } from "@forge-ahead/errors";
-import type { DispatchAudit } from "./audit";
+import { auditEmitter, type DispatchAudit } from "./audit";
 import { admissionPipeline, type JsonRpcResponse } from "./dispatch";
 import type { DispatcherOptions, ExecutionFailure } from "./executor";
 
@@ -11,7 +11,9 @@ export function createDispatcher<Context>(
   context: Context,
   audit?: DispatchAudit,
 ) => Promise<JsonRpcResponse> {
-  return admissionPipeline(options).dispatch;
+  const { dispatch } = admissionPipeline(options);
+  return (request, context, audit) =>
+    dispatch(request, context, { emit: auditEmitter(audit) });
 }
 
 /** Execute one catalog command without JSON-RPC framing; failure names are typed by the catalog's keys. */

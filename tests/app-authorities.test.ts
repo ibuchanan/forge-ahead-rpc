@@ -118,7 +118,7 @@ test("dispatch checks the Jira caller for every declaring asApp or asUser call",
     const dispatcher = createWebDispatcher(jiraSetup(mode));
     for (let attempt = 0; attempt < 2; attempt++) {
       expect(
-        await dispatcher.dispatch(call(), context, undefined, reader),
+        await dispatcher.dispatch(call(), context, undefined, { reader }),
       ).toEqual({
         jsonrpc: "2.0",
         id: 1,
@@ -214,7 +214,7 @@ test.each([
       call(),
       context,
       recordAuthorization(steps),
-      reader,
+      reader ? { reader } : undefined,
     );
     expect(response).toEqual({
       jsonrpc: "2.0",
@@ -257,15 +257,12 @@ test.each([
         },
       },
     });
-    const response = await dispatcher.dispatch(
-      call(),
-      context,
-      undefined,
-      async () => {
+    const response = await dispatcher.dispatch(call(), context, undefined, {
+      reader: async () => {
         steps.push("reader");
         return { status: 200, body: permissions(jiraAllows) };
       },
-    );
+    });
     expect(response).toMatchObject(
       authorized && appAllows && jiraAllows
         ? { result: "notes" }
@@ -291,8 +288,8 @@ test("reviewed dispatch and invoke hand off the per-call reader to authorities",
   );
   const audit = recordAuthorization([]);
 
-  await dispatcher.dispatch(call(), context, audit, reader);
-  await dispatcher.invoke(method, {}, context, audit, reader);
+  await dispatcher.dispatch(call(), context, audit, { reader });
+  await dispatcher.invoke(method, {}, context, audit, { reader });
   await dispatcher.dispatch(call(), context, audit);
   await dispatcher.invoke(method, {}, context, audit);
 

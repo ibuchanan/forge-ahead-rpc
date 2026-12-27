@@ -195,9 +195,10 @@ that registers none, see no change.
 - An authenticator's `authenticated` result may include `reader`. A present
   non-function `reader` makes the result `unavailable`, which matches the
   existing treatment of a malformed principal.
-- The webtrigger passes the reader to the dispatcher as an optional per-call
-  argument alongside the audit session. `createWebDispatcher` `dispatch` and
-  `invoke` accept the same optional argument. The reader never enters
+- The webtrigger passes the reader in an optional per-call object with a
+  `reader` property after the audit session argument. `createWebDispatcher`
+  `dispatch` and `invoke` accept the same shape. The admission pipeline carries
+  the bound audit emitter and reader together. The reader never enters
   `Context`, the context factory, handlers, audit events, or responses.
 - The reader is bound per request and never cached.
 - Budgets and timeouts belong to whoever binds the reader. For the
