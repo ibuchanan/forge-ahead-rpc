@@ -1,11 +1,18 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
 import type { DispatchAudit } from "./audit";
 import type { ExecutionMode, ReviewedPolicyTable } from "./catalog";
+import { RpcConfigurationError } from "./configuration-error";
 import { admissionPipeline, type JsonRpcResponse } from "./dispatch";
 import type { ErrorMember } from "./errors";
 import { type DispatcherOptions, routableCommands } from "./executor";
 import type { OpenRpcDocument } from "./openrpc";
 import { reviewedCatalog } from "./reviewed-catalog";
+
+type Authority<Context> = (input: {
+  method: string;
+  context: Context;
+  reader: undefined;
+}) => boolean | Promise<boolean>;
 
 /** Criticality comes only from the reviewed policy, so the core `critical` callback is not accepted. */
 export type WebOptions<Context> = Omit<
@@ -25,6 +32,8 @@ export type WebOptions<Context> = Omit<
   ) => boolean | Promise<boolean>;
   /** Confirm Forge can act as the Jira-verified user in trusted context; required for asUser. */
   canActAsUser?: (context: Context) => boolean | Promise<boolean>;
+  /** App-owned checks named by reviewed Commands. */
+  authorities?: Readonly<Record<string, Authority<Context>>>;
   /** Authorize and audit `rpc.discover` as `authorize("rpc.discover", "asApp", context)`; defaults to open discovery. */
   authorizeDiscovery?: boolean;
 };
@@ -56,12 +65,28 @@ export function webDispatcher<Context>(
   options: WebOptions<Context>,
   view: ReturnType<typeof reviewedCatalog>,
 ): WebDispatcher<Context> {
+  const authorities = new Map(Object.entries(options.authorities ?? {}));
+  for (const name of authorities.keys()) {
+    if (name.startsWith("jira:"))
+      throw new RpcConfigurationError(
+        "config-invalid",
+        `Reserved app authority: ${name}`,
+      );
+  }
+  for (const name of view.requiredAuthorities) {
+    if (typeof authorities.get(name) !== "function")
+      throw new RpcConfigurationError(
+        "config-invalid",
+        `Missing app authority: ${name}`,
+      );
+  }
   const selection = (context: Context) => options.selection?.(context) ?? {};
   const authorize = async (
     method: string,
     mode: ExecutionMode,
     context: Context,
     emit: DispatchAudit["emit"],
+    required: readonly string[] = [],
   ): Promise<"allowed" | "denied" | "unavailable"> => {
     let reason: "allowed" | "denied" | "unavailable";
     try {
@@ -70,6 +95,19 @@ export function webDispatcher<Context>(
         (mode !== "asUser" || (await options.canActAsUser?.(context)) === true)
           ? "allowed"
           : "denied";
+      if (reason === "allowed") {
+        for (const name of required) {
+          const decision = await authorities.get(name)?.({
+            method,
+            context,
+            reader: undefined,
+          });
+          if (decision !== true) {
+            reason = decision === false ? "denied" : "unavailable";
+            break;
+          }
+        }
+      }
     } catch {
       reason = "unavailable";
     }
@@ -95,7 +133,13 @@ export function webDispatcher<Context>(
           await emit("authorization", "unknown");
           return { kind: "method-not-found" };
         }
-        const reason = await authorize(method, policy.execution, context, emit);
+        const reason = await authorize(
+          method,
+          policy.execution,
+          context,
+          emit,
+          policy.authority,
+        );
         return reason === "allowed" ? undefined : { kind: "forbidden", reason };
       },
       async discover(params, context, emit) {

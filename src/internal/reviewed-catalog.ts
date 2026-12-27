@@ -66,11 +66,29 @@ function checkReview(
   supplied: GeneratedReview,
   { reviewed, remediationActions, remediationDescriptions }: Catalog,
 ) {
-  assertReviewedArtifact(
-    "web policy",
-    supplied.webPolicy,
-    Object.fromEntries(reviewed),
-  );
+  const expectedPolicy = Object.fromEntries(reviewed);
+  const suppliedPolicy = supplied.webPolicy;
+  if (canonical(suppliedPolicy) !== canonical(expectedPolicy)) {
+    // Classify authority mismatches separately without re-reading matching policies.
+    const suppliedPolicies = new Map(Object.entries(suppliedPolicy ?? {}));
+    for (const name of new Set([
+      ...reviewed.keys(),
+      ...suppliedPolicies.keys(),
+    ])) {
+      const expected = reviewed.get(name)?.authority;
+      const actual = suppliedPolicies.get(name)?.authority;
+      if (canonical(actual) !== canonical(expected))
+        throw new RpcConfigurationError(
+          "config-invalid",
+          `reviewed authority drift for ${name}; regenerate contract`,
+        );
+    }
+    throw new RpcConfigurationError(
+      "contract-drift",
+      "reviewed web policy drift; regenerate contract",
+      [{ artifact: "web policy", reason: "differs" }],
+    );
+  }
   if (supplied.remediationActions !== undefined)
     assertReviewedArtifact(
       "remediation actions",
@@ -122,6 +140,9 @@ export function reviewedCatalog(
     };
   };
   return {
+    requiredAuthorities: new Set(
+      [...reviewed.values()].flatMap(({ authority }) => authority ?? []),
+    ),
     critical,
     hasCritical,
     remediationActions,

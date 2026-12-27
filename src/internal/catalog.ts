@@ -19,7 +19,11 @@ const isMethodName = (name: unknown): name is string =>
 export type ExecutionMode = "asApp" | "asUser";
 export type AuditLevel = "standard" | "critical";
 /** Reviewed web exposure for one method. */
-export type ReviewedPolicy = { execution: ExecutionMode; audit: AuditLevel };
+export type ReviewedPolicy = {
+  execution: ExecutionMode;
+  audit: AuditLevel;
+  authority?: readonly string[];
+};
 /** Generated web policy indexed by method name. */
 export type ReviewedPolicyTable = Record<string, ReviewedPolicy>;
 function isMode(value: unknown): value is ExecutionMode {
@@ -39,22 +43,45 @@ function parseReviewMetadata(
   if (!isPlainObject(value)) fail(where, "invalid reviewed metadata");
   if (
     Object.keys(value).some(
-      (key) => key !== "web" && key !== "execution" && key !== "audit",
+      (key) =>
+        key !== "web" &&
+        key !== "execution" &&
+        key !== "audit" &&
+        key !== "authority",
     )
   )
     fail(where, "invalid reviewed metadata");
 
-  const { web, execution, audit } = value;
+  const { web, execution, audit, authority } = value;
   if (
     (web !== undefined && typeof web !== "boolean") ||
     (execution !== undefined && !isMode(execution)) ||
     (audit !== undefined && !isAuditLevel(audit))
   )
     fail(where, "invalid reviewed metadata");
+  const declaresAuthority = Object.hasOwn(value, "authority");
+  if (declaresAuthority && web !== true)
+    fail(
+      `${where}.authority`,
+      "only web-reviewed methods may declare authorities",
+    );
   if (web !== true) return;
   if (execution === undefined || audit === undefined)
     fail(where, "invalid reviewed metadata");
-  return { execution, audit };
+  if (!declaresAuthority) return { execution, audit };
+  if (
+    !Array.isArray(authority) ||
+    authority.length === 0 ||
+    new Set(authority).size !== authority.length ||
+    Array.from(authority).some(
+      (name) =>
+        typeof name !== "string" ||
+        !/^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)?$/.test(name) ||
+        name.startsWith("jira:"),
+    )
+  )
+    fail(`${where}.authority`, "expected unique app authority names");
+  return { execution, audit, authority: [...authority] };
 }
 
 function validateErrorMetadata(method: Record<string, unknown>): void {

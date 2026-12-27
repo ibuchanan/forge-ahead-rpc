@@ -20,3 +20,12 @@ export function checkClientTypes(
     client.call("rpc.discover");
   return [harnessResult, clientResult, checkDiscovery(harness, catalog)];
 }
+
+export const authorities: NonNullable<
+  import("forge-ahead-rpc").WebOptions<{ enabled: boolean }>["authorities"]
+> = {
+  "notes:write": async ({ method, context, reader }) => {
+    const unbound: undefined = reader;
+    return method === "notes.write" && context.enabled && unbound === undefined;
+  },
+};

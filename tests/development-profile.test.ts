@@ -207,3 +207,44 @@ test("development webtrigger authenticates every call and preserves declared exe
   expect(urls).toHaveLength(10);
   expect(modes).toEqual(["asUser", "asUser", "asApp"]);
 });
+
+test("development selection does not bypass a reviewed authority", async () => {
+  const developmentPath = "../dist-development/index.mjs";
+  const development = (await import(
+    developmentPath
+  )) as typeof import("../src/index");
+  const protectedPolicy = {
+    ...webPolicy,
+    second: { ...webPolicy.second, authority: ["enabled"] },
+  };
+  const protectedCatalog = {
+    ...catalog,
+    methods: catalog.methods.map((method) =>
+      method.name === "second"
+        ? {
+            ...method,
+            "x-forge-ahead": {
+              ...method["x-forge-ahead"],
+              authority: ["enabled"],
+            },
+          }
+        : method,
+    ),
+  };
+  const web = development.createWebDispatcher({
+    ...shared,
+    catalog: protectedCatalog,
+    webPolicy: protectedPolicy,
+    selection: development.createTestProfileSelection(
+      protectedPolicy,
+      () => ({}),
+    ),
+    authorize: () => true,
+    authorities: { enabled: () => false },
+  });
+  expect(await web.dispatch(call("second"), trusted)).toEqual({
+    jsonrpc: "2.0",
+    id: 1,
+    error: { code: -32001, message: "Not permitted" },
+  });
+});

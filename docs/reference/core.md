@@ -214,7 +214,8 @@ copies failure `data` or a peer's message into Problem Details.
 `true` allows. Without `authorize`, every web Command is denied.
 
 - **Order:** selection, then `authorize`, then `canActAsUser` for `asUser`,
-  then the authorization audit event, then params validation and the handler.
+  then declared authorities, then one authorization audit event, then params
+  validation and the handler.
   Unselected methods never reach `authorize`.
 - **Denials:** a result other than `true` fails with `-32001 Not permitted`
   and is audited as `denied`. The message is the resolved `forbidden` title,
@@ -230,13 +231,35 @@ copies failure `data` or a peer's message into Problem Details.
   and authorized discovery. Only a reviewed-critical method's attempt event
   gates execution.
 
+#### Command authorities
+
+Declare named checks in `x-forge-ahead.authority`, for example
+`["notes:write", "enabled"]`, then regenerate `webPolicy`. Supply each
+named check in the web dispatcher's `authorities` map. Each check receives
+`{ method, context, reader }`, where `context` is trusted and `reader` is
+currently `undefined`. Checks run in declaration order only after the
+previous authorization steps allow. Unused registered checks never run.
+
+Only an explicit `true` (including from a promise) allows the next step.
+`false` stops the call as `denied`; any other result, throw, or rejection
+stops it as `unavailable`. Both produce `-32001 Not permitted`, feed the
+same `forbidden` failure and reason to [Remediation](#remediation), and
+appear in the call's single authorization audit event.
+
+Construction throws `config-invalid` for a missing registered check, a
+registry name starting with `jira:`, or an authority declaration that
+is missing, extra, or reordered in generated `webPolicy`. The development
+selection profile still requires authorization. The trusted in-memory
+`createDispatcher` and `createExecutor` do not run authorities.
+
 #### Authorizing discovery
 
 By default, `rpc.discover` is open to every authenticated caller, never calls
 `authorize`, and emits no audit event. Set `authorizeDiscovery: true` to run
 discovery through `authorize("rpc.discover", "asApp", trustedContext)`.
 Discovery makes no product call as the user, so `"asApp"` is passed and
-`canActAsUser` is not consulted.
+`canActAsUser` is not consulted. Discovery neither runs authorities nor
+publishes their names.
 
 - **Audit:** one `authorization` event for `rpc.discover` with `allowed`,
   `denied`, or `unavailable`, through the same authorization step as
