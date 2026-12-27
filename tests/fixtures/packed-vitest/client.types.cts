@@ -18,7 +18,26 @@ import {
   type JiraSiteInstallation,
   jiraBasicAuthenticator,
   jiraSiteInstallation,
+  type WebtriggerOptions,
 } from "forge-ahead-rpc/webtrigger";
+
+export const jiraAuthenticate: WebtriggerOptions<
+  unknown,
+  unknown,
+  JiraSiteInstallation,
+  { accountId: string }
+>["authenticate"] = jiraBasicAuthenticator();
+
+type JiraFailure = Extract<
+  AuthenticationResult<{ accountId: string }>,
+  { kind: "unauthorized" | "unavailable" }
+>;
+
+export function jiraFailure(
+  result: Exclude<JiraBasicAuthenticationResult, { kind: "authenticated" }>,
+): JiraFailure {
+  return result;
+}
 
 export function checkJiraAdmissionTypes(
   context: unknown,

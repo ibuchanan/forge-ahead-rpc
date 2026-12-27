@@ -1,3 +1,4 @@
+import type { AuthenticationResult } from "./authentication-result";
 import { isPlainObject } from "./shapes";
 import type { UserReader } from "./user-reader";
 
@@ -27,14 +28,13 @@ export type JiraBasicAuthenticatorOptions = {
   wrap?: (fetch: Fetch) => Fetch;
 };
 
+type JiraAuthenticationResult = AuthenticationResult<{ accountId: string }>;
+
 export type JiraBasicAuthenticationResult =
-  | {
-      kind: "authenticated";
-      principal: { accountId: string };
+  | (Extract<JiraAuthenticationResult, { kind: "authenticated" }> & {
       reader: UserReader;
-    }
-  | { kind: "unauthorized" }
-  | { kind: "unavailable" };
+    })
+  | Extract<JiraAuthenticationResult, { kind: "unauthorized" | "unavailable" }>;
 
 export function jiraBasicAuthenticator({
   fetch = globalThis.fetch,

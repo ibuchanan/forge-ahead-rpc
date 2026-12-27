@@ -4,6 +4,7 @@ import {
   type AuditReason,
   openAuditPort,
 } from "./internal/audit";
+import type { AuthenticationResult } from "./internal/authentication-result";
 import { RpcConfigurationError } from "./internal/configuration-error";
 import { isJiraBasicAuthenticator } from "./internal/jira-basic-authenticator";
 import { reviewedCatalog } from "./internal/reviewed-catalog";
@@ -24,12 +25,12 @@ export {
   type JiraSiteInstallation,
   jiraSiteInstallation,
 } from "./internal/jira-site-installation";
-export type { UserReader, WebtriggerRequest, WebtriggerResponse };
-
-/** The result of verifying credentials for a webtrigger installation. */
-export type AuthenticationResult<Principal> =
-  | { kind: "authenticated"; principal: Principal; reader?: UserReader }
-  | { kind: "unauthorized" | "forbidden" | "unavailable" };
+export type {
+  AuthenticationResult,
+  UserReader,
+  WebtriggerRequest,
+  WebtriggerResponse,
+};
 
 const authenticationOutcomes = {
   authenticated: { status: 200, reason: "authenticated" },
