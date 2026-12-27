@@ -217,6 +217,11 @@ copies failure `data` or a peer's message into Problem Details.
   then declared authorities, then one authorization audit event, then params
   validation and the handler.
   Unselected methods never reach `authorize`.
+- **Selection failures:** if the installation selection throws or specifies a
+  mode that differs from the reviewed policy, `dispatch` and `invoke` record
+  one `authorization` event with reason `unavailable` and the requested
+  method, then return `-32603 Internal error`. Authorization checks,
+  Remediation, the handler, and `attempt` and `outcome` events are skipped.
 - **Denials:** a result other than `true` fails with `-32001 Not permitted`
   and is audited as `denied`. The message is the resolved `forbidden` title,
   so an app `errorCatalog` that overrides it changes every denial.
@@ -227,7 +232,8 @@ copies failure `data` or a peer's message into Problem Details.
 - **Unpublished authorization audit:** if the `authorization` event cannot be
   published (`emit` throws, rejects, or resolves anything but `true`), the
   decision stands. An allowed call continues and a denied call still fails
-  with `-32001 Not permitted`. The same rule applies to `invoke`, `dispatch`,
+  with `-32001 Not permitted`. A failed selection still returns
+  `-32603 Internal error`. The same rule applies to `invoke`, `dispatch`,
   and authorized discovery. Only a reviewed-critical method's attempt event
   gates execution.
 
@@ -282,8 +288,11 @@ publishes their names.
 
 - **Audit:** one `authorization` event for `rpc.discover` with `allowed`,
   `denied`, or `unavailable`, through the same authorization step as
-  `invoke`. Discovery emits no `attempt` or `outcome` event. An unpublished
-  event does not change the decision.
+  `invoke`. If installation selection fails for a discovery request with
+  empty params, `unavailable` is recorded before `authorize` can run and the
+  response is `-32603 Internal error`. Open discovery returns the same error
+  without an audit event. Discovery emits no `attempt` or `outcome` event.
+  An unpublished event does not change the decision.
 - **Denials and failures:** fail with `-32001 Not permitted`, including when
   no `authorize` is supplied. Authorization runs before the params check, so a
   denied caller never sees `-32602 Invalid params`.

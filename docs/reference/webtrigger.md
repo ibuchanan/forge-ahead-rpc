@@ -131,8 +131,16 @@ reviewed `critical` web method requires this port at adapter construction.
 The webtrigger creates at most one audit session per request, so every event from that
 request, from authentication through authorization, attempt, and outcome,
 shares one generated `data.correlationId`, and separate requests get separate
-IDs. If a request is rejected after opening an audit session, it emits only
-its authentication event. Environment refusals never open an audit session.
+IDs. If a request is rejected before dispatch after opening an audit session,
+it emits only its authentication event. Environment refusals never open an
+audit session.
+
+If installation selection fails after authentication, an `authenticated`
+event is followed by one `authorization` event with reason `unavailable`
+and the requested method, under the same correlation ID. No `attempt` or
+`outcome` follows. The response is HTTP 200 with `-32603 Internal error`,
+even if publishing the authorization event fails. For `rpc.discover`, the
+selection failure is audited only when `authorizeDiscovery` is enabled.
 
 The following outcomes determine the HTTP status, authentication audit reason,
 and whether `onFailure("authentication")` is called directly:

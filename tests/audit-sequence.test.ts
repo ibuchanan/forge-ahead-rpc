@@ -1,15 +1,20 @@
 import { expect, mock, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
-import { createDispatcher } from "../src/index";
+import {
+  createDispatcher,
+  createWebDispatcher,
+  type OpenRpcDocument,
+} from "../src/index";
 import { createWebtrigger, type WebtriggerRequest } from "../src/webtrigger";
 
 type AuditEvent = {
   type: string;
-  data: { reason: string; method?: string };
+  data: { reason: string; method?: string; correlationId: string };
 };
 type AuditTuple = [phase: string, reason: string, method?: string];
 
-const catalog = {
+const authority = ["write:allowed"];
+const catalog: OpenRpcDocument = {
   openrpc: "1.3.2",
   info: { title: "Audit sequence", version: "1" },
   methods: ["critical", "standard", "asuser"].map((name) => ({
@@ -19,6 +24,7 @@ const catalog = {
       web: true,
       execution: name === "asuser" ? "asUser" : "asApp",
       audit: name === "critical" ? "critical" : "standard",
+      ...(name === "asuser" ? { authority } : {}),
     },
     params: [],
     result: { name: "result", schema: { type: "string" } },
@@ -27,7 +33,11 @@ const catalog = {
 const webPolicy = {
   "write.critical": { execution: "asApp" as const, audit: "critical" as const },
   "write.standard": { execution: "asApp" as const, audit: "standard" as const },
-  "write.asuser": { execution: "asUser" as const, audit: "standard" as const },
+  "write.asuser": {
+    execution: "asUser" as const,
+    audit: "standard" as const,
+    authority,
+  },
 };
 const forgeContext = { installation: { id: "install", environment: "test" } };
 const request = (method: string): WebtriggerRequest => ({
@@ -43,6 +53,19 @@ const selection = () => ({
   "write.standard": "asApp" as const,
   "write.asuser": "asUser" as const,
 });
+
+const selectionFailures = [
+  {
+    cause: "throws",
+    selection: () => {
+      throw new Error("private selection failure");
+    },
+  },
+  {
+    cause: "mode mismatch",
+    selection: () => ({ "write.asuser": "asApp" as const }),
+  },
+];
 
 const sequence = (events: AuditEvent[]): AuditTuple[] =>
   events.map(({ type, data }) => {
@@ -93,6 +116,7 @@ async function runWeb(
     selection,
     authorize: () => true,
     canActAsUser: () => true,
+    authorities: { "write:allowed": () => true },
     installation: (context: typeof forgeContext) => context.installation,
     authenticate: async () => ({
       kind: "authenticated" as const,
@@ -124,24 +148,25 @@ async function runWeb(
       timeoutMs: 100,
     },
   };
-  const overridesRecord = overrides as Record<string, any>;
+  const auditOverride = overrides["audit"] as Partial<typeof base.audit>;
   const handler = createWebtrigger({
     ...base,
     ...overrides,
-    audit: { ...base.audit, ...overridesRecord["audit"] },
+    audit: { ...base.audit, ...auditOverride },
   } as never);
   const response = await handler(request(method), forgeContext);
   return {
     status: response.statusCode,
     body: JSON.parse(response.body),
     events: sequence(events),
+    correlationIds: events.map((event) => event.data.correlationId),
     failures,
     calls,
   };
 }
 
 const rpcError = (code: number, message: string) => ({
-  jsonrpc: "2.0",
+  jsonrpc: "2.0" as const,
   id: 7,
   error: { code, message },
 });
@@ -301,19 +326,43 @@ const webCases: WebCase[] = [
     body: undefined,
     events: [...auth, ["authorization", "allowed", "rpc.discover"]],
   },
-  {
-    path: "trusted selection throws",
-    method: "write.standard",
-    overrides: {
-      selection: () => {
-        throw new Error("private selection failure");
-      },
+  ...selectionFailures.flatMap<WebCase>(({ cause, selection }) => [
+    {
+      path: `authorized discovery selection ${cause}`,
+      method: "rpc.discover",
+      overrides: { authorizeDiscovery: true, selection },
+      status: 200,
+      body: rpcError(-32603, "Internal error"),
+      events: [...auth, ["authorization", "unavailable", "rpc.discover"]],
     },
-    status: 200,
-    body: rpcError(-32603, "Internal error"),
-    // Open question: should this emit authorization:unavailable? Pin current behavior: no authorization event.
-    events: auth,
-  },
+    {
+      path: `open discovery selection ${cause}`,
+      method: "rpc.discover",
+      overrides: { selection },
+      status: 200,
+      body: rpcError(-32603, "Internal error"),
+      events: auth,
+    },
+    {
+      path: `trusted selection ${cause}`,
+      method: "write.asuser",
+      overrides: { selection },
+      status: 200,
+      body: rpcError(-32603, "Internal error"),
+      events: [...auth, ["authorization", "unavailable", "write.asuser"]],
+    },
+    {
+      path: `trusted selection ${cause} with unacknowledged audit`,
+      method: "write.asuser",
+      overrides: { selection },
+      failPublishPhase: "authorization",
+      throwOnFailure: true,
+      status: 200,
+      body: rpcError(-32603, "Internal error"),
+      events: [...auth, ["authorization", "unavailable", "write.asuser"]],
+      failures: ["authorization"],
+    },
+  ]),
 ];
 
 test.each(webCases)("web audit sequence: $path", async (row) => {
@@ -334,6 +383,10 @@ test.each(webCases)("web audit sequence: $path", async (row) => {
     expect(actual.body).toEqual(row.body);
   }
   expect(actual.events).toEqual(row.events);
+  if (actual.correlationIds.length > 0) {
+    expect(actual.correlationIds[0]).toBeTruthy();
+    expect(new Set(actual.correlationIds).size).toBe(1);
+  }
   expect(actual.failures).toEqual(row.failures ?? []);
   if (row.calls) expect(actual.calls).toEqual(row.calls);
   else if (
@@ -398,6 +451,7 @@ test.each([
       status,
       body: { error: "Request rejected" },
       events: [],
+      correlationIds: [],
       failures: ["authentication"],
       calls: [],
     });
@@ -422,6 +476,60 @@ test("a throwing authentication onFailure callback cannot change the decided sta
   expect(actual.failures).toEqual(["authentication"]);
   expect(actual.calls).toEqual([]);
 });
+
+test.each(
+  selectionFailures.flatMap(({ cause, selection }) =>
+    (["dispatch", "invoke"] as const).map((entry) => ({
+      cause,
+      selection,
+      entry,
+    })),
+  ),
+)(
+  "reviewed $entry audit sequence: selection $cause",
+  async ({ entry, selection }) => {
+    const method = "write.asuser";
+    const handler = mock(async () => ok("saved"));
+    const authorize = mock(() => true);
+    const canActAsUser = mock(() => true);
+    const checkAuthority = mock(() => true);
+    const dispatcher = createWebDispatcher({
+      catalog,
+      webPolicy,
+      handlers: { [method]: handler },
+      inputValidators: { [method]: () => true },
+      outputValidators: { [method]: () => true },
+      selection,
+      authorize,
+      canActAsUser,
+      authorities: { "write:allowed": checkAuthority },
+    });
+    const events: AuditTuple[] = [];
+    const audit = {
+      emit: async (...event: AuditTuple) => {
+        events.push(event);
+        return true;
+      },
+    };
+    if (entry === "dispatch") {
+      expect(
+        await dispatcher.dispatch(request(method).body, {}, audit),
+      ).toEqual(rpcError(-32603, "Internal error"));
+    } else {
+      const result = await dispatcher.invoke(method, {}, {}, audit);
+      expect(result.isErr() ? result.error : result.value).toEqual({
+        kind: "internal-error",
+        code: -32603,
+        message: "Internal error",
+      });
+    }
+    expect(events).toEqual([["authorization", "unavailable", method]]);
+    expect(authorize).not.toHaveBeenCalled();
+    expect(canActAsUser).not.toHaveBeenCalled();
+    expect(checkAuthority).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+  },
+);
 
 const dispatcherCases: {
   path: string;

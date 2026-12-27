@@ -93,6 +93,18 @@ export function webDispatcher<Context>(
       );
   }
   const selection = (context: Context) => options.selection?.(context) ?? {};
+  async function selectForCall<T>(
+    method: string,
+    emit: DispatchAudit["emit"],
+    select: () => T,
+  ): Promise<T> {
+    try {
+      return select();
+    } catch (error) {
+      await emit("authorization", "unavailable", method);
+      throw error;
+    }
+  }
   const authorize = async (
     method: string,
     mode: ExecutionMode,
@@ -141,7 +153,9 @@ export function webDispatcher<Context>(
     },
     {
       async guard(method, context, emit, reader) {
-        const policy = served.select(selection(context)).get(method);
+        const policy = await selectForCall(method, emit, () =>
+          served.select(selection(context)).get(method),
+        );
         if (!policy) {
           await emit("authorization", "unknown");
           return { kind: "method-not-found" };
@@ -157,16 +171,23 @@ export function webDispatcher<Context>(
         return reason === "allowed" ? undefined : { kind: "forbidden", reason };
       },
       async discover(params, context, emit) {
-        // Discovery makes no product call as the user, so it is authorized asApp.
-        if (
-          options.authorizeDiscovery === true &&
-          (await authorize("rpc.discover", "asApp", context, emit)) !==
+        const hasParams = Object.keys(params).length !== 0;
+        let document: OpenRpcDocument | undefined;
+        if (options.authorizeDiscovery === true) {
+          // Select before authorization, but still authorize before rejecting params.
+          if (!hasParams)
+            document = await selectForCall("rpc.discover", emit, () =>
+              discoverySnapshot(selection(context)),
+            );
+          // Discovery makes no product call as the user, so it is authorized asApp.
+          if (
+            (await authorize("rpc.discover", "asApp", context, emit)) !==
             "allowed"
-        )
-          return err({ kind: "forbidden" });
-        if (Object.keys(params).length !== 0)
-          return err({ kind: "invalid-params" });
-        return ok(discoverySnapshot(selection(context)));
+          )
+            return err({ kind: "forbidden" });
+        }
+        if (hasParams) return err({ kind: "invalid-params" });
+        return ok(document ?? discoverySnapshot(selection(context)));
       },
     },
     commands,
