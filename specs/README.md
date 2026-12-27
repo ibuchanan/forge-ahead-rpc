@@ -30,7 +30,7 @@ others build on.
 | [Audit events](core/audit.md)                                                       | `src/internal/audit.ts`                               | Implemented, except installation-strengthened criticality |
 | [Error remediation](core/remediation.md)                                            | `src/internal/remediation.ts`                         | Shipped in 0.3.0                                          |
 | [Notifications](core/notifier.md)                                                   | `src/internal/notifier.ts`                            | Shipped in 0.3.0                                          |
-| [Authorities](core/authorities.md)                                                  | Proposed core authorities and user reader             | Specified (P2), ships first                               |
+| [Authorities](core/authorities.md)                                                  | Core authorities and user reader                      | Implemented                                               |
 | [Command observation](core/observation.md)                                          | Proposed core observers                               | Deferred (P3)                                             |
 | [Development Basic credential admission](webtrigger/development-basic-admission.md) | Proposed webtrigger admission                         | Specified (P3), after Authorities                         |
 | [HTTP response extensions](webtrigger/response-headers.md)                          | Proposed webtrigger response headers                  | Deferred (P3)                                             |

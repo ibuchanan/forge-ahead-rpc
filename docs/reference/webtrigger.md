@@ -51,11 +51,11 @@ manifest or deployment is generated here.
 An authenticator may optionally return `{ kind: "authenticated", principal,
 reader }`. Bind the [`UserReader`](core.md#command-authorities) to the
 verified caller for that request. The adapter passes the reader only to
-Command authorities; it is not cached and does not enter the context
-factory, handlers, audit events, or responses. Omit the `reader` property
-when there is no reader. A present non-function value yields HTTP 503 and
-the `unavailable` authentication audit reason, just like a malformed
-principal.
+Command authorities such as [`jira:administer`](core.md#command-authorities);
+it is not cached and does not enter the context factory, handlers, audit
+events, or responses. Omit the `reader` property when there is no reader.
+A present non-function value yields HTTP 503 and the `unavailable`
+authentication audit reason, just like a malformed principal.
 
 ### Environment gate
 

@@ -5,15 +5,19 @@ import { RpcConfigurationError } from "./configuration-error";
 import { admissionPipeline, type JsonRpcResponse } from "./dispatch";
 import type { ErrorMember } from "./errors";
 import { type DispatcherOptions, routableCommands } from "./executor";
+import {
+  checkJiraAdminister,
+  jiraAdministerAuthority,
+} from "./jira-administer";
 import type { OpenRpcDocument } from "./openrpc";
 import { reviewedCatalog } from "./reviewed-catalog";
 import type { UserReader } from "./user-reader";
 
-type Authority<Context> = (input: {
+type Authority<Context, Decision = boolean> = (input: {
   method: string;
   context: Context;
   reader: UserReader | undefined;
-}) => boolean | Promise<boolean>;
+}) => Decision | Promise<Decision>;
 
 /** Criticality comes only from the reviewed policy, so the core `critical` callback is not accepted. */
 export type WebOptions<Context> = Omit<
@@ -68,7 +72,9 @@ export function webDispatcher<Context>(
   options: WebOptions<Context>,
   view: ReturnType<typeof reviewedCatalog>,
 ): WebDispatcher<Context> {
-  const authorities = new Map(Object.entries(options.authorities ?? {}));
+  const authorities = new Map<string, Authority<Context, boolean | undefined>>(
+    Object.entries(options.authorities ?? {}),
+  );
   for (const name of authorities.keys()) {
     if (name.startsWith("jira:"))
       throw new RpcConfigurationError(
@@ -76,6 +82,9 @@ export function webDispatcher<Context>(
         `Reserved app authority: ${name}`,
       );
   }
+  authorities.set(jiraAdministerAuthority, ({ reader }) =>
+    checkJiraAdminister(reader),
+  );
   for (const name of view.requiredAuthorities) {
     if (typeof authorities.get(name) !== "function")
       throw new RpcConfigurationError(

@@ -2,7 +2,7 @@
 
 <!-- cspell:words mypermissions webtrigger workdown -->
 
-Status: specified for slicing, 2026-12-27 (P2). Section 6 of Workdown's
+Status: implemented, 2026-12-27 (P2). Section 6 of Workdown's
 upstream request, formerly "Site Admin authorization". It ships first, on the
 existing web call path, ahead of [call paths](../forge/call-paths.md) and
 [user-mode execution](../forge/user-mode-execution.md). Follows the

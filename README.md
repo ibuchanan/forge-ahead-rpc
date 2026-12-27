@@ -92,6 +92,15 @@ Use `peer.error(endpoint, { code, message })` for a JSON-RPC error or `peer.disc
 
 For timeout tests, use `peer.pendingUntilAbort(endpoint)` and pass the caller's `AbortSignal` to fetch. The fake rejects with the abort reason; the client owns the deadline and retry policy. Use `peer.raw(endpoint, { status, headers, body })` to script exact HTTP fields, such as an HTTP 204 with no body (`{ status: 204 }`), a non-JSON body, an explicit batch reply, or a mismatched request ID. `peer.error` accepts optional JSON-RPC `data`. These fixtures represent external peers; they do not enable notifications or batches on the inbound webtrigger.
 
+### Migrate Workdown admin Commands
+
+Move the Jira `ADMINISTER` check out of the webtrigger authenticator. Have the
+authenticator return a [caller-scoped reader](docs/reference/webtrigger.md#user-reader)
+instead, add `"authority": ["jira:administer"]` to each admin Command's
+`x-forge-ahead` metadata, and regenerate `webPolicy`. Non-administrators now
+get `-32001 Not permitted` from admin Commands rather than HTTP 403 for the
+whole endpoint. Ordinary Commands retain their existing authorization rules.
+
 ### Route a peer to a local webtrigger
 
 Use `peer.webtrigger(endpoint, destinationHandler, destinationContext)` instead of scripting a reply. This uses the same injected `peer.fetch`. The destination context comes from fixture setup, not from the source request. The real destination handler still performs ingress, authentication, and dispatch. This tests an in-process handoff, not deployed Forge delivery.

@@ -3,7 +3,6 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ok } from "@forge-ahead/errors";
-import { type AuthenticationResult, createWebtrigger } from "../src/webtrigger";
 import { generateContractFiles } from "../src/generator";
 import {
   createDispatcher,
@@ -12,6 +11,7 @@ import {
   type PreHandlerFailure,
   type WebOptions,
 } from "../src/index";
+import { type AuthenticationResult, createWebtrigger } from "../src/webtrigger";
 
 const method = "note.read";
 const policy = { execution: "asUser", audit: "standard" } as const;
@@ -56,6 +56,12 @@ test("generation carries authorities into reviewed web policy in declared order"
   expect(generate({ web: true, ...policy })).not.toContain('"authority"');
 });
 
+test("generation accepts the shipped Jira authority", () => {
+  expect(
+    generate({ ...declaration, authority: ["jira:administer"] }),
+  ).toContain('"jira:administer"');
+});
+
 const context = { accountId: "trusted-account" };
 const call = (name = method) => ({
   jsonrpc: "2.0",
@@ -83,6 +89,191 @@ const recordAuthorization = (steps: string[]) => ({
     return true;
   },
 });
+
+const jiraAuthority = "jira:administer";
+const permissionsPath = "/rest/api/3/mypermissions?permissions=ADMINISTER";
+const permissions = (havePermission: unknown) => ({
+  permissions: { ADMINISTER: { havePermission } },
+});
+const jiraSetup = (
+  execution: "asApp" | "asUser",
+  authority = [jiraAuthority],
+) => {
+  const entry = { execution, audit: policy.audit, authority };
+  return setup({
+    catalog: catalog({ web: true, ...entry }),
+    webPolicy: { [method]: entry },
+    selection: () => ({ [method]: execution }),
+    authorities: {},
+  });
+};
+
+test("dispatch checks the Jira caller for every declaring asApp or asUser call", async () => {
+  const paths: string[] = [];
+  const reader = async (path: string) => {
+    paths.push(path);
+    return { status: 200, body: permissions(true) };
+  };
+  for (const mode of ["asApp", "asUser"] as const) {
+    const dispatcher = createWebDispatcher(jiraSetup(mode));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(
+        await dispatcher.dispatch(call(), context, undefined, reader),
+      ).toEqual({
+        jsonrpc: "2.0",
+        id: 1,
+        result: "notes",
+      });
+    }
+  }
+  expect(paths).toEqual(Array(4).fill(permissionsPath));
+});
+
+test.each([
+  [
+    "explicit true",
+    () => Promise.resolve({ status: 200, body: permissions(true) }),
+    "allowed",
+  ],
+  [
+    "explicit false",
+    () => Promise.resolve({ status: 200, body: permissions(false) }),
+    "denied",
+  ],
+  [
+    "401",
+    () => Promise.resolve({ status: 401, body: permissions(true) }),
+    "unavailable",
+  ],
+  [
+    "403",
+    () => Promise.resolve({ status: 403, body: permissions(false) }),
+    "unavailable",
+  ],
+  [
+    "503",
+    () => Promise.resolve({ status: 503, body: permissions(true) }),
+    "unavailable",
+  ],
+  [
+    "missing permission flag",
+    () =>
+      Promise.resolve({
+        status: 200,
+        body: { permissions: { ADMINISTER: {} } },
+      }),
+    "unavailable",
+  ],
+  [
+    "non-boolean permission flag",
+    () => Promise.resolve({ status: 200, body: permissions("true") }),
+    "unavailable",
+  ],
+  [
+    "malformed body",
+    () => Promise.resolve({ status: 200, body: "not an object" }),
+    "unavailable",
+  ],
+  [
+    "malformed permissions",
+    () => Promise.resolve({ status: 200, body: { permissions: [] } }),
+    "unavailable",
+  ],
+  [
+    "malformed ADMINISTER entry",
+    () =>
+      Promise.resolve({
+        status: 200,
+        body: { permissions: { ADMINISTER: null } },
+      }),
+    "unavailable",
+  ],
+  [
+    "throw",
+    () => {
+      throw new Error("read failed");
+    },
+    "unavailable",
+  ],
+  ["rejection", () => Promise.reject(new Error("read failed")), "unavailable"],
+  ["no reader", undefined, "unavailable"],
+] as const)(
+  "dispatch classifies Jira permission response: %s",
+  async (_label, reader, reason) => {
+    const steps: string[] = [];
+    const dispatcher = createWebDispatcher({
+      ...jiraSetup("asApp"),
+      handlers: {
+        [method]: async () => {
+          steps.push("handler");
+          return ok("notes");
+        },
+      },
+    });
+    const response = await dispatcher.dispatch(
+      call(),
+      context,
+      recordAuthorization(steps),
+      reader,
+    );
+    expect(response).toEqual({
+      jsonrpc: "2.0",
+      id: 1,
+      ...(reason === "allowed"
+        ? { result: "notes" }
+        : { error: { code: -32001, message: "Not permitted" } }),
+    });
+    expect(steps).toEqual(
+      reason === "allowed"
+        ? [`${method}:allowed`, "handler"]
+        : [`${method}:${reason}`],
+    );
+  },
+);
+
+test.each([
+  [true, true, true, ["authorize", "before", "reader", "after"]],
+  [false, true, true, ["authorize"]],
+  [true, false, true, ["authorize", "before"]],
+  [true, true, false, ["authorize", "before", "reader"]],
+] as const)(
+  "dispatch short-circuits mixed authorities (authorize=%s, app=%s, Jira=%s)",
+  async (authorized, appAllows, jiraAllows, expected) => {
+    const steps: string[] = [];
+    const dispatcher = createWebDispatcher({
+      ...jiraSetup("asApp", ["before", jiraAuthority, "after"]),
+      authorize: () => {
+        steps.push("authorize");
+        return authorized;
+      },
+      authorities: {
+        before: () => {
+          steps.push("before");
+          return appAllows;
+        },
+        after: () => {
+          steps.push("after");
+          return true;
+        },
+      },
+    });
+    const response = await dispatcher.dispatch(
+      call(),
+      context,
+      undefined,
+      async () => {
+        steps.push("reader");
+        return { status: 200, body: permissions(jiraAllows) };
+      },
+    );
+    expect(response).toMatchObject(
+      authorized && appAllows && jiraAllows
+        ? { result: "notes" }
+        : { error: { code: -32001 } },
+    );
+    expect(steps).toEqual([...expected]);
+  },
+);
 
 test("reviewed dispatch and invoke hand off the per-call reader to authorities", async () => {
   const received: unknown[] = [];
@@ -122,6 +313,63 @@ const readerAudit = (observed: unknown[]) => ({
   },
   onFailure: () => {},
   timeoutMs: 100,
+});
+
+test("webtrigger admits ordinary Commands even when the caller is not a Jira administrator", async () => {
+  const admin = jiraSetup("asApp");
+  const ordinary = "note.list";
+  const paths: string[] = [];
+  const handle = createWebtrigger({
+    ...admin,
+    catalog: {
+      ...admin.catalog,
+      methods: [
+        ...admin.catalog.methods,
+        ...catalog({
+          web: true,
+          execution: "asApp",
+          audit: "standard",
+        }).methods.map((command) => ({ ...command, name: ordinary })),
+      ],
+    },
+    webPolicy: {
+      ...admin.webPolicy,
+      [ordinary]: { execution: "asApp", audit: "standard" },
+    },
+    selection: () => ({ [method]: "asApp", [ordinary]: "asApp" }),
+    handlers: { ...admin.handlers, [ordinary]: async () => ok("ordinary") },
+    inputValidators: { ...admin.inputValidators, [ordinary]: () => true },
+    outputValidators: { ...admin.outputValidators, [ordinary]: () => true },
+    installation: () => "notes",
+    authenticate: async (accountId) => ({
+      kind: "authenticated",
+      principal: { accountId },
+      reader: async (path) => {
+        paths.push(path);
+        return { status: 200, body: permissions(accountId === "admin") };
+      },
+    }),
+    context: (_installation, principal) => principal,
+    audit: readerAudit([]),
+  });
+
+  for (const [account, command, outcome] of [
+    ["admin", method, { result: "notes" }],
+    ["member", method, { error: { code: -32001, message: "Not permitted" } }],
+    ["member", ordinary, { result: "ordinary" }],
+  ] as const) {
+    const response = await handle(
+      { ...readerRequest(account), body: JSON.stringify(call(command)) },
+      {},
+    );
+    expect(response.statusCode).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({
+      jsonrpc: "2.0",
+      id: 1,
+      ...outcome,
+    });
+  }
+  expect(paths).toEqual([permissionsPath, permissionsPath]);
 });
 
 test("webtrigger hands off a fresh caller reader without leaking its identity", async () => {
@@ -314,7 +562,7 @@ test.each([
   ["duplicate", { ...declaration, authority: ["enabled", "enabled"] }],
   ["non-string", { ...declaration, authority: [42] }],
   ["malformed", { ...declaration, authority: ["notes:member:extra"] }],
-  ["reserved", { ...declaration, authority: ["jira:administer"] }],
+  ["unknown reserved", { ...declaration, authority: ["jira:unknown"] }],
   ["internal", { ...declaration, web: false }],
 ])("generation rejects %s declarations", (_label, metadata) => {
   expect(() => generate(metadata)).toThrow(

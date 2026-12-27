@@ -1,7 +1,7 @@
 # `forge-ahead-rpc` reference
 
 <!-- markdownlint-disable MD013 -->
-<!-- cspell:words specversion unroutable webtrigger -->
+<!-- cspell:words mypermissions specversion unroutable webtrigger -->
 
 The package root (`src/index.ts`) exports the in-memory runtime. Each section
 below documents one module in `src/internal/`.
@@ -235,7 +235,7 @@ copies failure `data` or a peer's message into Problem Details.
 
 Declare named checks in `x-forge-ahead.authority`, for example
 `["notes:write", "enabled"]`, then regenerate `webPolicy`. Supply each
-named check in the web dispatcher's `authorities` map. Each check receives
+app-owned check in the web dispatcher's `authorities` map. Each app check receives
 `{ method, context, reader }`, where `context` is trusted and `reader` is a
 per-call `UserReader` or `undefined`. Checks run in declaration order only
 after the previous authorization steps allow. Unused registered checks
@@ -256,6 +256,14 @@ Only an explicit `true` (including from a promise) allows the next step.
 stops it as `unavailable`. Both produce `-32001 Not permitted`, feed the
 same `forbidden` failure and reason to [Remediation](#remediation), and
 appear in the call's single authorization audit event.
+
+The library supplies `jira:administer` without app registration. It checks
+Jira's global `ADMINISTER` permission, not site or organization admin status.
+For both `asApp` and `asUser` Commands it reads
+`/rest/api/3/mypermissions?permissions=ADMINISTER` as the authenticated caller,
+once per declaring call, without caching. Only HTTP 200 with an explicit
+boolean `permissions.ADMINISTER.havePermission` yields an allow or deny;
+a missing reader, failed read, or unexpected response is `unavailable`.
 
 Construction throws `config-invalid` for a missing registered check, a
 registry name starting with `jira:`, or an authority declaration that

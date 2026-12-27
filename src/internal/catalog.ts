@@ -1,3 +1,4 @@
+import { jiraAdministerAuthority } from "./jira-administer";
 import type { OpenRpcDocument, OpenRpcMethod, OpenRpcSchema } from "./openrpc";
 import { annotationLimits } from "./schema-keywords";
 import { catalogSchemas } from "./schema-profile";
@@ -77,10 +78,10 @@ function parseReviewMetadata(
       (name) =>
         typeof name !== "string" ||
         !/^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)?$/.test(name) ||
-        name.startsWith("jira:"),
+        (name.startsWith("jira:") && name !== jiraAdministerAuthority),
     )
   )
-    fail(`${where}.authority`, "expected unique app authority names");
+    fail(`${where}.authority`, "expected unique known or app authority names");
   return { execution, audit, authority: [...authority] };
 }
 
