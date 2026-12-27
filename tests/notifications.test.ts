@@ -192,7 +192,7 @@ if (notificationValidators["publication.published"](value)) {
     );
     expect(checkTypes.stdout + checkTypes.stderr).toBe("");
     expect(checkTypes.status).toBe(0);
-    const options = { mode: "check", spec, out };
+    const options = { mode: "check" as const, spec, out };
     generateContractFiles(options);
     writeFileSync(
       spec,

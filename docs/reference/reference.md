@@ -70,10 +70,13 @@ each affected file and ends `run generate`. Reviewed artifacts checked at
 runtime use their descriptive name (for example, `web policy`) instead of an
 output path.
 
-An invalid catalog throws `catalog-invalid` in either mode, before checking or
-writing artifacts. Any other `mode` throws `config-invalid` before reading or
-writing files. The generator uses only Node.js 22 `node:fs` and `node:path` APIs
-and works from ESM and CommonJS consumers.
+An invalid catalog or malformed external schema JSON throws `catalog-invalid`
+in either mode, before checking or writing artifacts. For malformed JSON,
+`issue.where` identifies the input file. Scripts must narrow raw mode arguments
+to `"generate" | "check"` before calling the generator. Untyped callers passing
+another mode still get `config-invalid` before file access. The generator uses
+only Node.js 22 `node:fs` and `node:path` APIs and works from ESM and CommonJS
+consumers.
 
 `createExecutor(options)` returns `execute(method, params, trustedContext)`,
 a promise of `@forge-ahead/errors` `Result` whose failure is an

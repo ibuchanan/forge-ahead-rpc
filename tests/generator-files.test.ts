@@ -94,15 +94,19 @@ test("the tracer CLI reports drift to stderr and exits nonzero", () => {
   });
 });
 
-test("an unknown mode is rejected before reading the catalog or writing output", () => {
+test("the tracer CLI rejects an unknown mode before reading the catalog", () => {
   withOutput((out) => {
-    const spec = join(out, "missing.json");
-    assert.throws(() => generateContractFiles({ mode: "write", spec, out }), {
-      name: RpcConfigurationError.name,
-      kind: "config-invalid",
-      message: 'Expected mode "generate" or "check", got write',
-    });
-    expect(() => readdirSync(out)).toThrow();
+    const cwd = dirname(out);
+    const result = spawnSync(
+      process.execPath,
+      ["run", resolve("examples/tracer/generate.ts"), "write"],
+      { cwd, encoding: "utf8" },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr.trim()).toBe(
+      'Expected mode "generate" or "check", got write',
+    );
+    expect(() => readdirSync(join(cwd, committed))).toThrow();
   });
 });
 
@@ -123,17 +127,20 @@ test.each([
   ["check", "{}"],
   ["generate", "{"],
   ["check", "{"],
-])("%s rejects catalog %s before touching artifacts", (mode, source) => {
-  withOutput((out) => {
-    const spec = join(dirname(out), "openrpc.json");
-    writeFileSync(spec, source);
-    assert.throws(() => generateContractFiles({ mode, spec, out }), {
-      name: RpcConfigurationError.name,
-      kind: "catalog-invalid",
+] as const)(
+  "%s rejects catalog %s before touching artifacts",
+  (mode, source) => {
+    withOutput((out) => {
+      const spec = join(dirname(out), "openrpc.json");
+      writeFileSync(spec, source);
+      assert.throws(() => generateContractFiles({ mode, spec, out }), {
+        name: RpcConfigurationError.name,
+        kind: "catalog-invalid",
+      });
+      expect(() => readdirSync(out)).toThrow();
     });
-    expect(() => readdirSync(out)).toThrow();
-  });
-});
+  },
+);
 
 test("generation returns artifacts keyed by the file names their imports use", () => {
   const files = generateContract(catalog, "openrpc.json");

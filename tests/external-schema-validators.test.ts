@@ -26,7 +26,7 @@ const schema = {
 
 async function withSchema(
   run: (options: {
-    mode: string;
+    mode: "generate";
     spec: string;
     out: string;
     validators: { schemas: { Frontmatter: { path: string; out: string } } };
@@ -70,6 +70,19 @@ test("external schemas reject other dialects, outside references, and unrepresen
   }
 });
 
+test("malformed external JSON reports a catalog issue at the schema file", async () => {
+  await withSchema((options) => {
+    const { path } = options.validators.schemas.Frontmatter;
+    writeFileSync(path, "{");
+    expect(() => generateContractFiles(options)).toThrow(
+      expect.objectContaining({
+        kind: "catalog-invalid",
+        issue: { where: path, reason: expect.any(String) },
+      }),
+    );
+  });
+});
+
 test("external references report malformed pointer syntax at the referring schema", async () => {
   await withSchema(
     (options) => {
@@ -104,7 +117,7 @@ test("external schemas without an ID report per-file drift without publishing to
       const { validators: _validators, ...contractOnly } = options;
       generateContractFiles(contractOnly);
       generateContractFiles(options);
-      const check = { ...options, mode: "check" };
+      const check = { ...options, mode: "check" as const };
       expect(generateContractFiles(check).isOk()).toBe(true);
       // External schemas don't change any artifact consumed by the dispatcher.
       expect(

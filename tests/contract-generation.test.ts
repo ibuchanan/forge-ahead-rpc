@@ -134,7 +134,8 @@ test("drift check compares without changing artifacts", () => {
     const spec = join(dir, "openrpc.json");
     const out = join(dir, "generated");
     writeFileSync(spec, JSON.stringify(doc));
-    const run = (mode: string) => generateContractFiles({ mode, spec, out });
+    const run = (mode: "generate" | "check") =>
+      generateContractFiles({ mode, spec, out });
     expect(run("generate").isOk()).toBe(true);
     expect(readdirSync(out).sort()).toEqual([
       "contract.ts",

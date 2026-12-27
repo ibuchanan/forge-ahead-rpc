@@ -51,19 +51,29 @@ export function generateContract(
 }
 
 function emitContract(
-  {
-    methods,
-    reviewed,
-    remediationActions,
-    remediationDescriptions,
-    componentSchemas,
-    notifications,
-  }: Catalog,
+  catalog: Catalog,
   source: string,
   validatorsOption?: ValidatorOptions,
 ) {
+  const components = selectComponents(
+    catalog.componentSchemas,
+    validatorsOption,
+  );
+  const heading = `// Generated from ${source}; do not edit.\n`;
+  return {
+    "contract.ts": buildContractTypes(catalog, components, heading),
+    ...buildValidators(catalog, components, heading),
+    "web-policy.ts": buildWebPolicy(catalog, heading),
+    "remediation.ts": buildRemediation(catalog, heading),
+  };
+}
+
+function selectComponents(
+  componentSchemas: Catalog["componentSchemas"],
+  validatorsOption?: ValidatorOptions,
+) {
   const selected = new Set<string>();
-  const components = (validatorsOption?.components ?? []).map((name) => {
+  return (validatorsOption?.components ?? []).map((name) => {
     const where = "validators.components";
     const schema = componentSchemas.get(name);
     if (!schema) fail(where, `unknown component ${name}`);
@@ -72,10 +82,15 @@ function emitContract(
     selected.add(name);
     return { name, schema, validator: `validate${name}` };
   });
-  const entries = methods.map(
-    ({ name, input, output }) =>
-      `${JSON.stringify(name)}: { params: ${emitSchemaType(input)}; result: ${emitSchemaType(output)} };`,
-  );
+}
+
+type SelectedComponents = ReturnType<typeof selectComponents>;
+
+function buildValidators(
+  { methods, notifications }: Catalog,
+  components: SelectedComponents,
+  heading: string,
+) {
   const notificationSchemas = notifications.map(({ name, payload }, index) => ({
     name: `notification${index}`,
     key: `rpc-notification-${index}`,
@@ -131,9 +146,25 @@ function emitContract(
         : []),
     ],
   );
-  const descriptions = Object.entries(remediationDescriptions);
-  const heading = `// Generated from ${source}; do not edit.\n`;
-  const contract = [
+  const componentImport = components.length
+    ? 'import type * as Contract from "./contract";\n'
+    : "";
+  return {
+    "validators.js": `${heading}${validators.code}`,
+    "validators.d.ts": `${heading}import type { Commands${notifications.length ? ", Notifications" : ""} } from "./contract";\n${componentImport}type Validate<T> = (value: unknown) => value is T;\n${validators.declarations}`,
+  };
+}
+
+function buildContractTypes(
+  { methods, notifications, remediationDescriptions }: Catalog,
+  components: SelectedComponents,
+  heading: string,
+) {
+  const entries = methods.map(
+    ({ name, input, output }) =>
+      `${JSON.stringify(name)}: { params: ${emitSchemaType(input)}; result: ${emitSchemaType(output)} };`,
+  );
+  return [
     heading.slice(0, -1),
     'import type { DomainProblemDetails, Result, ResultAsync } from "@forge-ahead/errors";',
     'import type { RpcClientFailure } from "forge-ahead-rpc/client";',
@@ -145,7 +176,7 @@ function emitContract(
     '  [M in keyof Commands]: (params: Commands[M]["params"], context: Context) => Promise<Result<Commands[M]["result"], Failure>>;',
     "};",
     'export type Caller = <M extends keyof Commands>(method: M, params: Commands[M]["params"]) => ResultAsync<Commands[M]["result"], RpcClientFailure>;',
-    ...(descriptions.length
+    ...(Object.keys(remediationDescriptions).length
       ? [
           "",
           'import type { remediationActions } from "./remediation";',
@@ -168,16 +199,19 @@ function emitContract(
       : []),
     "",
   ].join("\n");
-  const componentImport = components.length
-    ? 'import type * as Contract from "./contract";\n'
-    : "";
-  return {
-    "contract.ts": contract,
-    "validators.js": `${heading}${validators.code}`,
-    "validators.d.ts": `${heading}import type { Commands${notifications.length ? ", Notifications" : ""} } from "./contract";\n${componentImport}type Validate<T> = (value: unknown) => value is T;\n${validators.declarations}`,
-    "web-policy.ts": `${heading}export const webPolicy = ${emitDataTable(reviewed)} as const;\n`,
-    "remediation.ts": `${heading}export const remediationActions = ${emitDataTable(Object.entries(remediationActions))} as const;\n${descriptions.length ? `export const remediationDescriptions = ${emitDataTable(descriptions)} as const;\n` : ""}`,
-  };
+}
+
+function buildWebPolicy({ reviewed }: Catalog, heading: string) {
+  return `${heading}export const webPolicy = ${emitDataTable(reviewed)} as const;\n`;
+}
+
+function buildRemediation(
+  { remediationActions, remediationDescriptions }: Catalog,
+  heading: string,
+) {
+  const actions = emitDataTable(Object.entries(remediationActions));
+  const descriptions = Object.entries(remediationDescriptions);
+  return `${heading}export const remediationActions = ${actions} as const;\n${descriptions.length ? `export const remediationDescriptions = ${emitDataTable(descriptions)} as const;\n` : ""}`;
 }
 
 type ContractDrift = Extract<RpcConfigurationError, { kind: "contract-drift" }>;
@@ -187,7 +221,7 @@ type ContractDrift = Extract<RpcConfigurationError, { kind: "contract-drift" }>;
  * drift as an Err. Invalid configuration and unexpected failures still throw.
  */
 export function generateContractFiles(options: {
-  mode: string | undefined;
+  mode: "generate" | "check";
   spec: string;
   out: string;
   validators?: FileValidatorOptions;
@@ -198,22 +232,18 @@ export function generateContractFiles(options: {
       "config-invalid",
       `Expected mode "generate" or "check", got ${mode}`,
     );
-  const source = readFileSync(spec, "utf8");
-  let document: unknown;
-  try {
-    document = JSON.parse(source);
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
-    throw new RpcConfigurationError("catalog-invalid", error.message, {
-      where: spec,
-      reason: error.message,
-    });
-  }
-  const catalog = parseCatalog(document);
-  const files = Object.entries(
+  const catalog = parseCatalog(readJson(spec));
+  const contractFiles = Object.entries(
     emitContract(catalog, basename(spec), validators),
   ).map(([file, content]) => [join(out, file), content] as const);
-  addExternalFiles(files, catalog.componentSchemas, validators?.schemas);
+  const files = [
+    ...contractFiles,
+    ...buildExternalFiles(
+      contractFiles,
+      catalog.componentSchemas,
+      validators?.schemas,
+    ),
+  ];
   if (mode === "generate") {
     for (const [path, content] of files) {
       mkdirSync(dirname(path), { recursive: true });
@@ -241,19 +271,30 @@ export function generateContractFiles(options: {
   );
 }
 
-function addExternalFiles(
-  files: (readonly [string, string])[],
+function readJson(path: string): unknown {
+  const source = readFileSync(path, "utf8");
+  try {
+    return JSON.parse(source);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    fail(path, error.message);
+  }
+}
+
+function buildExternalFiles(
+  contractFiles: readonly (readonly [string, string])[],
   componentSchemas: Catalog["componentSchemas"],
   schemas: FileValidatorOptions["schemas"],
 ) {
-  const paths = new Set(files.map(([path]) => resolve(path)));
+  const paths = new Set(contractFiles.map(([path]) => resolve(path)));
+  const files: (readonly [string, string])[] = [];
   for (const [name, entry] of Object.entries(schemas ?? {})) {
     const where = "validators.schemas";
     checkTypeName(name, where, "external schema");
     if (componentSchemas.has(name))
       fail(where, `external schema name collides with component ${name}`);
     const { code, declarations } = generateExternalSchema(
-      JSON.parse(readFileSync(entry.path, "utf8")),
+      readJson(entry.path),
       entry.path,
       name,
     );
@@ -267,4 +308,5 @@ function addExternalFiles(
       files.push([path, content]);
     }
   }
+  return files;
 }
