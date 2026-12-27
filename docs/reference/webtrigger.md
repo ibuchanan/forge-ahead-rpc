@@ -100,9 +100,12 @@ value, duplicates, and an empty list throw `RpcConfigurationError` with
 A value outside the allowlist, a non-string value, or a throwing `read()`
 returns the fixed HTTP 403 before reading the request or invocation context.
 
-An absent invocation context returns sanitized 503 before installation lookup,
-authentication, or dispatch. The installation resolver still owns the
-interpretation of a present trusted context.
+An omitted (`undefined`) invocation context returns sanitized HTTP 503 before
+HTTP ingress, without an authentication event or `onFailure` call. An explicit
+`null` passes that check, but if HTTP ingress succeeds it is treated as a missing
+installation: HTTP 401 without a credential or 503 with one, and
+`onFailure("authentication")` is called. The installation resolver is not called
+in either case; it still owns the interpretation of a present trusted context.
 
 Admission checks run in this order: environment gate when configured (403),
 absent context (503), POST only (405), well-formed array-valued
@@ -147,18 +150,26 @@ selection failure is audited only when `authorizeDiscovery` is enabled.
 The following outcomes determine the HTTP status, authentication audit reason,
 and whether `onFailure("authentication")` is called directly:
 
-| Outcome                                                        | Status | Authentication event            | `onFailure`        |
-| -------------------------------------------------------------- | ------ | ------------------------------- | ------------------ |
-| Readable environment outside `allow`                           | 403    | none                            | not called         |
-| Environment reader throws or returns a non-string              | 403    | none                            | called             |
-| Installation lookup throws or returns nothing, no credential   | 401    | none (no installation identity) | called             |
-| Installation lookup throws or returns nothing, credential sent | 503    | none (no installation identity) | called             |
-| No credential                                                  | 401    | `invalid-credentials`           | on publish failure |
-| Credential rejected                                            | 401    | `invalid-credentials`           | on publish failure |
-| Not an administrator                                           | 403    | `not-admin`                     | on publish failure |
-| Authenticator unavailable, throws, or returns an unknown kind  | 503    | `unavailable`                   | on publish failure |
-| `authenticated` without an object principal                    | 503    | `unavailable`, no account ID    | on publish failure |
-| Authenticated                                                  | 200    | `authenticated`                 | on publish failure |
+| Outcome                                                        | Status                | Authentication event                     | `onFailure`        |
+| -------------------------------------------------------------- | --------------------- | ---------------------------------------- | ------------------ |
+| Readable environment outside `allow`                           | 403                   | none                                     | not called         |
+| Environment reader throws or returns a non-string              | 403                   | none                                     | called             |
+| Forge invocation context omitted                               | 503                   | none                                     | not called         |
+| HTTP ingress rejected                                          | 400, 405, 413, or 415 | none                                     | not called         |
+| Explicit `null` Forge context, no credential                   | 401                   | none (no installation identity)          | called             |
+| Explicit `null` Forge context, credential sent                 | 503                   | none (no installation identity)          | called             |
+| Installation lookup throws or returns nothing, no credential   | 401                   | none (no installation identity)          | called             |
+| Installation lookup throws or returns nothing, credential sent | 503                   | none (no installation identity)          | called             |
+| No credential                                                  | 401                   | `invalid-credentials`                    | on publish failure |
+| Credential rejected                                            | 401                   | `invalid-credentials`                    | on publish failure |
+| Not an administrator                                           | 403                   | `not-admin`                              | on publish failure |
+| Authenticator unavailable, throws, or returns an unknown kind  | 503                   | `unavailable`                            | on publish failure |
+| `authenticated` without an object principal                    | 503                   | `unavailable`, no account ID             | on publish failure |
+| Audit session fails after rejected authentication              | 401, 403, or 503      | none                                     | called             |
+| Audit session fails after successful authentication            | 503                   | none                                     | called             |
+| Authentication event cannot be published for a rejected caller | 401, 403, or 503      | attempted with the authentication reason | called             |
+| Handler context unavailable or dispatch fails outside JSON-RPC | 503                   | `authenticated`                          | on publish failure |
+| Authenticated and dispatch returns a JSON-RPC response         | 200                   | `authenticated`                          | on publish failure |
 
 When a configured port's `identity` throws, no session opens and no event is
 emitted. `onFailure("authentication")` is called, a rejected request keeps the
