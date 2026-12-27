@@ -52,38 +52,54 @@ export function keywordRule(key: string): KeywordRule | undefined {
   return ownValue(schemaKeywordTable, key);
 }
 
-type SchemaVariant = "catalog" | "external";
+type Composite = "$ref" | "oneOf";
+type Rule = KeywordRule | undefined;
+const isAnnotation = (rule: Rule) =>
+  rule?.annotation !== undefined || rule?.examples !== undefined;
+
+/** What each schema profile accepts, as data rather than branches. */
+const schemaProfiles = {
+  // Runtime catalogs: no external-only keywords; only annotations beside oneOf.
+  catalog: {
+    allowsKeyword: (rule: Rule) => rule !== undefined && !rule.external,
+    allowsSibling: (rule: Rule, composite: Composite) =>
+      composite === "oneOf" && isAnnotation(rule),
+    siblingReason: (composite: Composite) =>
+      `${composite} cannot have siblings`,
+  },
+  // External schemas: any known keyword; annotations or metadata beside either composite.
+  external: {
+    allowsKeyword: (rule: Rule) => rule !== undefined,
+    allowsSibling: (rule: Rule) =>
+      isAnnotation(rule) || rule?.external === "metadata",
+    siblingReason: (composite: Composite) =>
+      `unsupported siblings of ${composite}`,
+  },
+};
+type SchemaProfile = keyof typeof schemaProfiles;
 
 export function checkKeywords(
   schema: SchemaRecord,
   where: string,
-  variant: SchemaVariant,
+  profile: SchemaProfile,
 ) {
-  for (const key of Object.keys(schema)) {
-    const rule = keywordRule(key);
-    if (!rule || (variant === "catalog" && rule.external))
+  const { allowsKeyword } = schemaProfiles[profile];
+  for (const key of Object.keys(schema))
+    if (!allowsKeyword(keywordRule(key)))
       fail(where, `unsupported keyword ${key}`);
-  }
 }
 
 export function checkSiblings(
   schema: SchemaRecord,
   where: string,
-  variant: SchemaVariant,
+  profile: SchemaProfile,
 ) {
-  const keyword = "$ref" in schema ? "$ref" : "oneOf";
-  if (!(keyword in schema)) return;
-  for (const key of Object.keys(schema)) {
-    if (key === keyword) continue;
-    const rule = keywordRule(key);
-    const annotation = rule?.annotation || rule?.examples;
-    if (variant === "external") {
-      if (annotation || rule?.external === "metadata") continue;
-      fail(where, `unsupported siblings of ${keyword}`);
-    }
-    if (keyword === "oneOf" && annotation) continue;
-    fail(where, `${keyword} cannot have siblings`);
-  }
+  const composite = "$ref" in schema ? "$ref" : "oneOf";
+  if (!(composite in schema)) return;
+  const { allowsSibling, siblingReason } = schemaProfiles[profile];
+  for (const key of Object.keys(schema))
+    if (key !== composite && !allowsSibling(keywordRule(key), composite))
+      fail(where, siblingReason(composite));
 }
 
 /** Project nested schemas in source order without copying external-only keywords. */
