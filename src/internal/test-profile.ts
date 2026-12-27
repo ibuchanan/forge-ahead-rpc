@@ -2,7 +2,10 @@ import type { ExecutionMode, ReviewedPolicyTable } from "./catalog";
 
 declare const __RPC_DEV_PROFILE__: boolean;
 
-/** Select all reviewed web methods only when enabled by the development build. */
+/**
+ * The published package always uses `productionSelection`; it has no runtime opt-in.
+ * Only the separate development build from a source checkout selects all reviewed web methods.
+ */
 export function createTestProfileSelection<Context>(
   webPolicy: ReviewedPolicyTable,
   productionSelection: (context: Context) => Record<string, ExecutionMode>,

@@ -35,7 +35,7 @@ tsc="$PWD/node_modules/typescript/bin/tsc"
   cd "$consumer"
   node "$tsc" --noEmit --strict --exactOptionalPropertyTypes --skipLibCheck --target ES2022 --module NodeNext ./*.test.mts ./client.types.cts ./client.types.mts
   node --input-type=module <<'JS'
-import { deepStrictEqual, strictEqual } from "node:assert/strict";
+import { deepStrictEqual, match, strictEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
@@ -49,6 +49,15 @@ const root = "forge-ahead-rpc";
 const discovery = `${root}/discovery`;
 strictEqual((await import(discovery)).checkDiscovery, (await import(root)).checkDiscovery);
 strictEqual(require(discovery).checkDiscovery, require(root).checkDiscovery);
+
+for (const [entry, format] of [[await import(root), "mts"], [require(root), "cts"]]) {
+  const productionSelection = ({ enabled }) => enabled ? { "document.get": "asUser" } : {};
+  const selection = entry.createTestProfileSelection({ "document.get": { execution: "asUser" } }, productionSelection);
+  deepStrictEqual(selection({ enabled: false }), {}, format);
+  deepStrictEqual(selection({ enabled: true }), { "document.get": "asUser" }, format);
+  const declaration = readFileSync(`node_modules/${root}/dist/index.d.${format}`, "utf8");
+  match(declaration, /published package always uses `productionSelection`[^]*?export declare function createTestProfileSelection/, format);
+}
 JS
   bun --no-env-file - <<'JS'
 import { doesNotMatch, ok } from "node:assert/strict";
