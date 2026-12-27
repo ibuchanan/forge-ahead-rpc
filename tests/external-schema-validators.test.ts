@@ -70,6 +70,116 @@ test("external schemas reject other dialects, outside references, and unrepresen
   }
 });
 
+test.each([
+  [
+    "$ref constraint sibling",
+    { $ref: "#/definitions/Label", minLength: 2 },
+    "unsupported siblings of $ref",
+  ],
+  [
+    "oneOf constraint sibling",
+    { oneOf: [{ type: "string" }], type: "string" },
+    "unsupported siblings of oneOf",
+  ],
+  [
+    "tuple items",
+    { type: "array", items: [{ type: "string" }] },
+    "unsupported keyword items: tuples cannot be emitted",
+  ],
+  [
+    "schema-valued additionalProperties",
+    { type: "object", additionalProperties: { type: "string" } },
+    "unsupported keyword additionalProperties: schema-valued constraints cannot be emitted",
+  ],
+  [
+    "non-nullable type union",
+    { type: ["string", "boolean"] },
+    "unsupported keyword type: only nullable unions can be emitted",
+  ],
+  [
+    "object without a type",
+    { properties: { label: { type: "string" } } },
+    "missing keyword type for object or array schema",
+  ],
+  [
+    "array without a type",
+    { items: { type: "string" } },
+    "missing keyword type for object or array schema",
+  ],
+  [
+    "non-pointer fragment",
+    { $ref: "#Label" },
+    "unsupported $ref #Label: expected a JSON Pointer",
+  ],
+  [
+    "unresolved pointer",
+    { $ref: "#/definitions/Missing" },
+    "unresolved $ref #/definitions/Missing",
+  ],
+] as const)(
+  "external schemas reject %s at the referring location",
+  async (_name, input, reason) => {
+    await withSchema(
+      (options) => {
+        const { path } = options.validators.schemas.Frontmatter;
+        expect(() => generateContractFiles(options)).toThrow(
+          expect.objectContaining({
+            kind: "catalog-invalid",
+            issue: { where: `${path}.properties.value`, reason },
+          }),
+        );
+      },
+      { type: "object", properties: { value: input } },
+    );
+  },
+);
+
+test.each([
+  [
+    "$ref",
+    { $ref: "#/definitions/Label", definitions: { Label: { type: "string" } } },
+    "string",
+  ],
+  [
+    "oneOf",
+    { oneOf: [{ type: "string" }, { type: "integer" }] },
+    "string | number",
+  ],
+] as const)(
+  "external %s allows annotation and metadata siblings",
+  async (_keyword, input, type) => {
+    await withSchema(
+      (options) => {
+        generateContractFiles(options);
+        const { out } = options.validators.schemas.Frontmatter;
+        expect(readFileSync(`${out}.d.ts`, "utf8")).toContain(
+          `export type Frontmatter = ${type};`,
+        );
+      },
+      { ...input, title: "Label", examples: ["a"], $comment: "Metadata" },
+    );
+  },
+);
+
+test("external required keys without properties emit unknown fields", async () => {
+  await withSchema(
+    (options) => {
+      generateContractFiles(options);
+      const { out } = options.validators.schemas.Frontmatter;
+      expect(readFileSync(`${out}.d.ts`, "utf8")).toContain(
+        ' | { "extra": unknown; [key: string]: unknown };',
+      );
+    },
+    {
+      oneOf: [
+        // Ajv strict mode recognizes the declaration in the other branch.
+        { type: "object", properties: { extra: { type: "string" } } },
+        { type: "object", required: ["extra"] },
+      ],
+    },
+  );
+});
+
 test("malformed external JSON reports a catalog issue at the schema file", async () => {
   await withSchema((options) => {
     const { path } = options.validators.schemas.Frontmatter;
