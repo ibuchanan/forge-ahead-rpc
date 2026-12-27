@@ -1,12 +1,10 @@
 import { fromAsyncThrowable, fromThrowable } from "@forge-ahead/errors";
-import { admissionRequirements } from "./admission-requirements";
-import {
-  type AuditEvent,
-  type AuditPort,
-  type DispatchAudit,
-  openAuditPort,
-} from "./audit";
-import type { AuthenticationResult } from "./authentication-result";
+import { type AuditPort, type AuditReasonFor, openAuditPort } from "./audit";
+import type {
+  AdmissionRequirement,
+  AuthenticationResult,
+  WebtriggerAuthenticator,
+} from "./authentication-result";
 import { configInvalid } from "./configuration-error";
 import { reviewedCatalog } from "./reviewed-catalog";
 import { type WebOptions, webDispatcher } from "./web";
@@ -17,31 +15,6 @@ import {
 import { validateWebtriggerRequest } from "./webtrigger-request";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
-type AuthenticationReason = Extract<
-  AuditEvent,
-  { type: "com.forge-ahead.rpc.authentication" }
->["data"]["reason"];
-
-type AuthenticationAudit = {
-  session: DispatchAudit | undefined;
-  reason: AuthenticationReason;
-};
-type AuditTreatment = "none" | "reportFailure" | AuthenticationAudit;
-type StageOutcome =
-  | { kind: "continue"; audit?: AuthenticationAudit }
-  | { kind: "rejected"; audit: AuditTreatment; response: WebtriggerResponse }
-  | { kind: "complete"; response: WebtriggerResponse };
-
-const proceed = { kind: "continue" } as const;
-const reject = (
-  status: number,
-  audit: AuditTreatment = "none",
-): StageOutcome => ({
-  kind: "rejected",
-  audit,
-  response: json(status, { error: "Request rejected" }),
-});
-
 const authenticationOutcomes = {
   authenticated: { status: 200, reason: "authenticated" },
   unauthorized: { status: 401, reason: "invalid-credentials" },
@@ -49,14 +22,39 @@ const authenticationOutcomes = {
   unavailable: { status: 503, reason: "unavailable" },
 } satisfies Record<
   AuthenticationResult<unknown>["kind"],
-  { status: number; reason: AuthenticationReason }
+  { status: number; reason: AuditReasonFor<"authentication"> }
 >;
 
+const requirementDiagnostics = {
+  "environment-gate": "an environment gate",
+  "command-authority": "an authority on every web Command",
+} satisfies Record<AdmissionRequirement, string>;
+
+/** Accept a bare function (no requirements) or a validated requirements-carrying authenticator. */
+function readAuthenticator<Installation, Principal>(
+  candidate: WebtriggerOptions<
+    unknown,
+    unknown,
+    Installation,
+    Principal
+  >["authenticate"],
+): WebtriggerAuthenticator<Installation, Principal> {
+  // A non-object fails closed per request, as `unavailable`.
+  if (typeof candidate !== "object" || candidate === null)
+    return { name: "authentication", authenticate: candidate, requires: [] };
+  const { name, authenticate, requires } = candidate;
+  if (
+    typeof name !== "string" ||
+    typeof authenticate !== "function" ||
+    !Array.isArray(requires) ||
+    requires.some((need) => !Object.hasOwn(requirementDiagnostics, need))
+  )
+    throw configInvalid("invalid authenticator");
+  return { name, authenticate, requires: [...requires] };
+}
+
 async function authenticate<Installation, Principal>(
-  callback: (
-    authorization: string,
-    installation: Installation,
-  ) => Promise<AuthenticationResult<Principal>>,
+  callback: WebtriggerAuthenticator<Installation, Principal>["authenticate"],
   authorization: string | undefined,
   installation: Installation,
 ): Promise<AuthenticationResult<Principal>> {
@@ -90,10 +88,9 @@ async function authenticate<Installation, Principal>(
 export type WebtriggerOptions<Context, ForgeContext, Installation, Principal> =
   WebOptions<Context> & {
     installation: (context: ForgeContext) => Installation | undefined;
-    authenticate: (
-      authorization: string,
-      installation: Installation,
-    ) => Promise<AuthenticationResult<Principal>>;
+    authenticate:
+      | WebtriggerAuthenticator<Installation, Principal>["authenticate"]
+      | WebtriggerAuthenticator<Installation, Principal>;
     /** Restrict admission to specific non-production Forge environments. */
     environment?: WebtriggerEnvironmentOptions;
     /** Construct handler context only from independently verified values. */
@@ -107,6 +104,9 @@ const json = (statusCode: number, value: unknown): WebtriggerResponse => ({
   headers: { "Content-Type": ["application/json; charset=utf-8"] },
   body: JSON.stringify(value),
 });
+const failure = (statusCode: number) =>
+  json(statusCode, { error: "Request rejected" });
+
 /** Authenticate each request before allowing JSON-RPC dispatch or discovery. */
 export function createWebtrigger<
   Context,
@@ -120,127 +120,80 @@ export function createWebtrigger<
   if (view.hasCritical && !auditPort)
     throw configInvalid("critical web methods require an audit publisher");
 
-  const { environment } = options;
-  const requirements = admissionRequirements.get(options.authenticate);
-  if (requirements?.environmentGate !== undefined && !environment)
-    throw configInvalid(requirements.environmentGate);
-  if (
-    requirements?.commandAuthority !== undefined &&
-    view.hasUnprotectedCommands
-  )
-    throw configInvalid(requirements.commandAuthority);
-  const environmentGate = createEnvironmentGate(environment);
+  const authenticator = readAuthenticator(options.authenticate);
+  const unmet: Record<AdmissionRequirement, boolean> = {
+    "environment-gate": !options.environment,
+    "command-authority": view.hasUnprotectedCommands,
+  };
+  for (const need of authenticator.requires)
+    if (unmet[need])
+      throw configInvalid(
+        `${authenticator.name} requires ${requirementDiagnostics[need]}`,
+      );
+  const environmentGate = createEnvironmentGate(options.environment);
+
+  // Admission failures the audit port must hear about even without a session.
+  const reportedFailure = (statusCode: number) => {
+    auditPort?.reportFailure("authentication");
+    return failure(statusCode);
+  };
 
   return async (
     request: WebtriggerRequest,
     forgeContext?: ForgeContext,
   ): Promise<WebtriggerResponse> => {
-    // A stage only reads values established by earlier, successful stages.
-    let ingress!: { authorization: string | undefined; body: string };
-    let installation!: Installation;
-    let authentication!: AuthenticationResult<Principal>;
-    let caller!: Extract<
-      AuthenticationResult<Principal>,
-      { kind: "authenticated" }
-    >;
-    let audit: DispatchAudit | undefined;
-    let context!: Context;
-
-    const stages: (() => StageOutcome | Promise<StageOutcome>)[] = [
-      function environment() {
-        switch (environmentGate?.()) {
-          case "unreadable":
-            return reject(403, "reportFailure");
-          case "refused":
-            return reject(403);
-          default:
-            return proceed;
-        }
-      },
-      function invocationContext() {
-        return forgeContext === undefined ? reject(503) : proceed;
-      },
-      function httpIngress() {
-        const result = validateWebtriggerRequest(request);
-        if (result.isErr()) return reject(result.error);
-        ingress = result.value;
-        return proceed;
-      },
-      function trustedInstallation() {
-        const found =
-          forgeContext == null
-            ? undefined
-            : fromThrowable(() =>
-                options.installation(forgeContext),
-              )().unwrapOr(undefined);
-        if (found == null)
-          return reject(ingress.authorization ? 503 : 401, "reportFailure");
-        installation = found;
-        return proceed;
-      },
-      async function authenticateCaller() {
-        authentication = await authenticate(
-          options.authenticate,
-          ingress.authorization,
-          installation,
-        );
-        return proceed;
-      },
-      function auditSession() {
-        const { status, reason } = authenticationOutcomes[authentication.kind];
-        const principal =
-          authentication.kind === "authenticated"
-            ? authentication.principal
-            : undefined;
-        const session = fromThrowable(() =>
-          auditPort?.createSession(installation, principal),
-        )();
-        if (session.isErr())
-          return reject(
-            authentication.kind === "authenticated" ? 503 : status,
-            "reportFailure",
-          );
-        audit = session.value;
-        const treatment = { session: audit, reason };
-        if (authentication.kind !== "authenticated")
-          return reject(status, treatment);
-        caller = authentication;
-        return { kind: "continue", audit: treatment } as const;
-      },
-      async function handlerContext() {
-        const result = await fromAsyncThrowable(async () =>
-          options.context(installation, caller.principal),
-        )();
-        if (result.isErr() || result.value == null) return reject(503);
-        context = result.value;
-        return proceed;
-      },
-      async function dispatch() {
-        const result = await fromAsyncThrowable(async () =>
-          web.dispatch(
-            ingress.body,
-            context,
-            audit,
-            caller.reader ? { reader: caller.reader } : undefined,
-          ),
-        )();
-        if (result.isErr() || result.value === undefined) return reject(503);
-        return { kind: "complete", response: json(200, result.value) } as const;
-      },
-    ];
-
-    for (const stage of stages) {
-      const decision = stage();
-      const outcome = decision instanceof Promise ? await decision : decision;
-      if (outcome.kind !== "complete") {
-        const treatment = outcome.audit;
-        if (treatment === "reportFailure")
-          auditPort?.reportFailure("authentication");
-        else if (treatment && treatment !== "none")
-          await treatment.session?.emit("authentication", treatment.reason);
-      }
-      if (outcome.kind !== "continue") return outcome.response;
+    switch (environmentGate?.()) {
+      case "unreadable":
+        return reportedFailure(403);
+      case "refused":
+        return failure(403);
     }
-    throw new Error("Webtrigger admission did not reach dispatch");
+    if (forgeContext === undefined) return failure(503);
+
+    const ingress = validateWebtriggerRequest(request);
+    if (ingress.isErr()) return failure(ingress.error);
+    const { authorization, body } = ingress.value;
+
+    const installation =
+      forgeContext === null
+        ? undefined
+        : fromThrowable(() => options.installation(forgeContext))().unwrapOr(
+            undefined,
+          );
+    if (installation == null) return reportedFailure(authorization ? 503 : 401);
+
+    const authentication = await authenticate(
+      authenticator.authenticate,
+      authorization,
+      installation,
+    );
+    const { status, reason } = authenticationOutcomes[authentication.kind];
+    const session = fromThrowable(() =>
+      auditPort?.createSession(
+        installation,
+        authentication.kind === "authenticated"
+          ? authentication.principal
+          : undefined,
+      ),
+    )();
+    if (session.isErr())
+      return reportedFailure(
+        authentication.kind === "authenticated" ? 503 : status,
+      );
+    const audit = session.value;
+    await audit?.emit("authentication", reason);
+    if (authentication.kind !== "authenticated") return failure(status);
+
+    const context = await fromAsyncThrowable(async () =>
+      options.context(installation, authentication.principal),
+    )();
+    if (context.isErr() || context.value == null) return failure(503);
+
+    const { reader } = authentication;
+    const response = await fromAsyncThrowable(async () =>
+      web.dispatch(body, context.value, audit, reader ? { reader } : undefined),
+    )();
+    if (response.isErr() || response.value === undefined) return failure(503);
+    return json(200, response.value);
   };
 }

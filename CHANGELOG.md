@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 - Pass a caller-bound reader as `{ reader }` after the optional audit session
   in reviewed web dispatcher `dispatch` and `invoke` calls.
+- `jiraBasicAuthenticator()` returns a `WebtriggerAuthenticator`
+  (`{ name, authenticate, requires }`) so its construction requirements can't
+  be lost by wrapping. `createWebtrigger` also accepts one from app
+  authenticators.
 
 ## [0.3.0] - 2026-12-27
 

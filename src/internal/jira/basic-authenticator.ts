@@ -1,5 +1,7 @@
-import { admissionRequirements } from "../admission-requirements";
-import type { AuthenticationResult } from "../authentication-result";
+import type {
+  AdmissionRequirement,
+  AuthenticationResult,
+} from "../authentication-result";
 import { isPlainObject } from "../shapes";
 import type { UserReader } from "../user-reader";
 
@@ -84,10 +86,12 @@ export function jiraBasicAuthenticator({
       return unavailable;
     }
   };
-  admissionRequirements.set(authenticate, {
-    environmentGate: "Jira Basic authentication requires an environment gate",
-    commandAuthority:
-      "Jira Basic authentication requires an authority on every web Command",
-  });
-  return authenticate;
+  return {
+    name: "Jira Basic authentication",
+    authenticate,
+    requires: [
+      "environment-gate",
+      "command-authority",
+    ] as const satisfies readonly AdmissionRequirement[],
+  };
 }

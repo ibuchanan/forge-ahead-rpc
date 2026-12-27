@@ -6,7 +6,11 @@ export type {
   AuditReasonFor,
   AuditReasonsByPhase,
 } from "./internal/audit";
-export type { AuthenticationResult } from "./internal/authentication-result";
+export type {
+  AdmissionRequirement,
+  AuthenticationResult,
+  WebtriggerAuthenticator,
+} from "./internal/authentication-result";
 export type {
   Authority,
   AuthorityDecision,

@@ -126,12 +126,10 @@ type PublicTypes = [
 ];
 void (0 as unknown as PublicTypes);
 
-type Authenticator = WebtriggerOptions<
-  object,
-  object,
-  object,
-  object
->["authenticate"];
+type Authenticator = Extract<
+  WebtriggerOptions<object, object, object, object>["authenticate"],
+  (...args: never) => unknown
+>;
 const authenticationResultMatchesCallback: [
   Same<AuthenticationResult<object>, Awaited<ReturnType<Authenticator>>>,
   Same<CommonJsAuthenticationResult<object>, AuthenticationResult<object>>,

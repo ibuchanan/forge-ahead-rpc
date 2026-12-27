@@ -78,9 +78,15 @@ permitted` over HTTP 200, not an HTTP 403 at admission.
 `createWebtrigger` throws `RpcConfigurationError` with `kind: "config-invalid"`
 if the Basic authenticator has no `environment` option, or if any Command in
 the reviewed web policy lacks `x-forge-ahead.authority` (even if not selected).
-These two guards do not apply to an app-supplied authenticator. Keep the
-returned Basic function intact; use `wrap` to customize its fetch rather
-than wrapping the authenticator itself.
+
+`jiraBasicAuthenticator()` returns a `WebtriggerAuthenticator`
+(`{ name, authenticate, requires }`), not a bare function. `requires` carries
+those two construction requirements (`environment-gate` and
+`command-authority`). To wrap the authenticator, build a new object that
+keeps `requires`. Passing a function that calls the object fails closed with
+HTTP 503. An app authenticator can declare the same requirements by passing
+its own `WebtriggerAuthenticator`. A bare function declares none. To customize
+only the Basic authenticator's fetch, use the `wrap` option.
 
 ### User reader
 

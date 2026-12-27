@@ -115,6 +115,7 @@ import {
   type JiraBasicAuthenticatorOptions,
   type JiraSiteInstallation,
   jiraBasicAuthenticator,
+  type WebtriggerAuthenticator,
   jiraSiteInstallation,
   type WebtriggerOptions,
 } from "forge-ahead-rpc/webtrigger";
@@ -131,6 +132,11 @@ type JiraFailure = Extract<
   { kind: "unauthorized" | "unavailable" }
 >;
 
+export const jiraAuthenticator: WebtriggerAuthenticator<
+  JiraSiteInstallation,
+  { accountId: string }
+> = jiraBasicAuthenticator();
+
 export function jiraFailure(
   result: Exclude<JiraBasicAuthenticationResult, { kind: "authenticated" }>,
 ): JiraFailure {
@@ -145,7 +151,8 @@ export function checkJiraAdmissionTypes(
   const installation: JiraSiteInstallation | undefined =
     jiraSiteInstallation(context);
   return (
-    installation && jiraBasicAuthenticator(options)(authorization, installation)
+    installation &&
+    jiraBasicAuthenticator(options).authenticate(authorization, installation)
   );
 }
 

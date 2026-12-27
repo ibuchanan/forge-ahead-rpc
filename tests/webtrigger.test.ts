@@ -1,9 +1,7 @@
 import { expect, test } from "bun:test";
 import { createProblemCatalog, err } from "@forge-ahead/errors";
 import { createDispatcher, createWebDispatcher } from "../src/index";
-// fallow-ignore-next-line boundary-violation -- Register a test authenticator without exposing registration to consumers.
-import { admissionRequirements } from "../src/internal/admission-requirements";
-import { createWebtrigger } from "../src/webtrigger";
+import { createWebtrigger, jiraBasicAuthenticator } from "../src/webtrigger";
 import {
   body,
   catalog,
@@ -16,11 +14,13 @@ type Options = ReturnType<typeof fixture>["options"];
 
 test("construction honors a non-Jira authenticator's declared environment requirement", () => {
   const { options } = fixture();
-  admissionRequirements.set(options.authenticate, {
-    environmentGate: "Test authentication requires an environment gate",
-  });
+  const authenticate = {
+    name: "Test authentication",
+    authenticate: options.authenticate,
+    requires: ["environment-gate"] as const,
+  };
 
-  expect(() => createWebtrigger(options)).toThrow(
+  expect(() => createWebtrigger({ ...options, authenticate })).toThrow(
     expect.objectContaining({
       kind: "config-invalid",
       message: "Test authentication requires an environment gate",
@@ -29,6 +29,7 @@ test("construction honors a non-Jira authenticator's declared environment requir
   expect(() =>
     createWebtrigger({
       ...options,
+      authenticate,
       environment: { read: () => "DEVELOPMENT" },
     }),
   ).not.toThrow();
@@ -36,17 +37,68 @@ test("construction honors a non-Jira authenticator's declared environment requir
 
 test("construction honors a non-Jira authenticator's declared Authority requirement", () => {
   const { options } = fixture();
-  admissionRequirements.set(options.authenticate, {
-    commandAuthority:
-      "Test authentication requires an Authority on every Command",
-  });
+  const authenticate = {
+    name: "Test authentication",
+    authenticate: options.authenticate,
+    requires: ["command-authority"] as const,
+  };
 
-  expect(() => createWebtrigger(options)).toThrow(
+  expect(() => createWebtrigger({ ...options, authenticate })).toThrow(
     expect.objectContaining({
       kind: "config-invalid",
-      message: "Test authentication requires an Authority on every Command",
+      message: "Test authentication requires an authority on every web Command",
     }),
   );
+});
+
+test.each([
+  ["no name", { requires: [] }],
+  [
+    "non-function authenticate",
+    { name: "Test", authenticate: 1, requires: [] },
+  ],
+  ["non-array requires", { name: "Test", requires: "environment-gate" }],
+  ["unknown requirement", { name: "Test", requires: ["environment_gate"] }],
+  ["inherited requirement", { name: "Test", requires: ["toString"] }],
+] as const)(
+  "construction rejects a malformed authenticator: %s",
+  (_label, malformed) => {
+    const { options } = fixture();
+    expect(() =>
+      createWebtrigger({
+        ...options,
+        authenticate: {
+          authenticate: options.authenticate,
+          ...malformed,
+        } as never,
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        kind: "config-invalid",
+        message: "invalid authenticator",
+      }),
+    );
+  },
+);
+
+test("wrapping the Jira authenticator as a function fails closed", async () => {
+  const { options, calls } = fixture();
+  const basic = jiraBasicAuthenticator({
+    fetch: async () => {
+      throw new Error("unreachable");
+    },
+  });
+  // The descriptor is not callable, so a naive wrapper is a type error and unavailable at runtime.
+  const wrapped = (async (authorization: string, installation: never) =>
+    (basic as unknown as typeof basic.authenticate)(
+      authorization,
+      installation,
+    )) as unknown as Options["authenticate"];
+  const handle = createWebtrigger({ ...options, authenticate: wrapped });
+
+  const response = await handle(request(), forgeContext);
+  expect(response.statusCode).toBe(503);
+  expect(calls).toEqual([]);
 });
 
 test.each([

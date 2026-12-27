@@ -63,7 +63,7 @@ JS
 import { doesNotMatch, ok } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const isolated = /(?:^|\/)(?:dispatch|web|webtrigger|admission-requirements|audit|notifier|generator)\.ts$|(?:^|\/)node_modules\/ajv\//;
+const isolated = /(?:^|\/)(?:dispatch|web|webtrigger|audit|notifier|generator)\.ts$|(?:^|\/)node_modules\/ajv\//;
 for (const extension of ["mjs", "cjs"]) {
   const result = await Bun.build({
     entrypoints: [`./node_modules/forge-ahead-rpc/dist/discovery.${extension}`],
