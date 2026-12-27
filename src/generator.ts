@@ -235,11 +235,24 @@ export function generateContractFiles(options: {
   const { mode, spec, out, validators } = options;
   if (mode !== "generate" && mode !== "check")
     throw configInvalid(`Expected mode "generate" or "check", got ${mode}`);
+  const files = planContractFiles(spec, out, validators);
+  if (mode === "check") return checkContractFiles(files);
+  writeContractFiles(files);
+  return ok(undefined);
+}
+
+type ContractFilePlan = readonly (readonly [path: string, content: string])[];
+
+function planContractFiles(
+  spec: string,
+  out: string,
+  validators?: FileValidatorOptions,
+): ContractFilePlan {
   const catalog = parseCatalog(readJson(spec));
   const contractFiles = Object.entries(
     emitContract(catalog, basename(spec), validators),
   ).map(([file, content]) => [join(out, file), content] as const);
-  const files = [
+  return [
     ...contractFiles,
     ...buildExternalFiles(
       contractFiles,
@@ -247,13 +260,18 @@ export function generateContractFiles(options: {
       validators?.schemas,
     ),
   ];
-  if (mode === "generate") {
-    for (const [path, content] of files) {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, content);
-    }
-    return ok(undefined);
+}
+
+function writeContractFiles(files: ContractFilePlan): void {
+  for (const [path, content] of files) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
   }
+}
+
+function checkContractFiles(
+  files: ContractFilePlan,
+): Result<void, ContractDrift> {
   const drift: RpcContractDriftEntry[] = [];
   for (const [artifact, content] of files) {
     if (!existsSync(artifact)) drift.push({ artifact, reason: "missing" });
