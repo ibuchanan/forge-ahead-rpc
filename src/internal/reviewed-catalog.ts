@@ -6,11 +6,7 @@ import {
   type ReviewedPolicy,
   type ReviewedPolicyTable,
 } from "./catalog";
-import {
-  configInvalid,
-  contractDrift,
-  selectionInvalid,
-} from "./configuration-error";
+import { contractDrift, selectionInvalid } from "./configuration-error";
 import type { OpenRpcDocument, OpenRpcSchema } from "./openrpc";
 import type { RemediationOptions } from "./remediation";
 import { mapSchema, type SchemaRecord } from "./schema-keywords";
@@ -62,26 +58,11 @@ function checkReview(
   { reviewed, remediationDescriptions }: Catalog,
   remediationActions: NonNullable<GeneratedReview["remediationActions"]>,
 ) {
-  const expectedPolicy = Object.fromEntries(reviewed);
-  const suppliedPolicy = supplied.webPolicy;
-  if (canonical(suppliedPolicy) !== canonical(expectedPolicy)) {
-    // Classify authority mismatches separately without re-reading matching policies.
-    const suppliedPolicies = new Map(Object.entries(suppliedPolicy ?? {}));
-    for (const name of new Set([
-      ...reviewed.keys(),
-      ...suppliedPolicies.keys(),
-    ])) {
-      const expected = reviewed.get(name)?.authority;
-      const actual = suppliedPolicies.get(name)?.authority;
-      if (canonical(actual) !== canonical(expected))
-        throw configInvalid(
-          `reviewed authority drift for ${name}; regenerate contract`,
-        );
-    }
-    throw contractDrift("reviewed web policy drift; regenerate contract", [
-      { artifact: "web policy", reason: "differs" },
-    ]);
-  }
+  assertReviewedArtifact(
+    "web policy",
+    supplied.webPolicy,
+    Object.fromEntries(reviewed),
+  );
   if (supplied.remediationActions !== undefined)
     assertReviewedArtifact(
       "remediation actions",

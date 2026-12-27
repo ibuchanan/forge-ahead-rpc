@@ -576,7 +576,13 @@ test.each([
   (_label, entry) => {
     expect(() =>
       createWebDispatcher(setup({ webPolicy: { [method]: entry } })),
-    ).toThrow(expect.objectContaining({ kind: "config-invalid" }));
+    ).toThrow(
+      expect.objectContaining({
+        kind: "contract-drift",
+        message: "reviewed web policy drift; regenerate contract",
+        drift: [{ artifact: "web policy", reason: "differs" }],
+      }),
+    );
   },
 );
 

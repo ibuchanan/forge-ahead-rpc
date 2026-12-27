@@ -294,9 +294,10 @@ once per declaring call, without caching. Only HTTP 200 with an explicit
 boolean `permissions.ADMINISTER.havePermission` yields an allow or deny;
 a missing reader, failed read, or unexpected response is `unavailable`.
 
-Construction throws `config-invalid` for a missing registered check, a
-registry name starting with `jira:`, or an authority declaration that
-is missing, extra, or reordered in generated `webPolicy`. The development
+Construction throws `config-invalid` for a missing registered check or a
+registry name starting with `jira:`. An authority declaration that is
+missing, extra, or reordered in generated `webPolicy` throws
+`contract-drift`, like any other web policy drift. The development
 selection profile still requires authorization. The trusted in-memory
 `createDispatcher` and `createExecutor` do not run authorities.
 
