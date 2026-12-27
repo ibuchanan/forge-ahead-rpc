@@ -135,29 +135,45 @@ export const remediationDescriptions = {
   expect(Object.keys(files)).toContain("contract.ts");
 });
 
-test("a hidden Command named __proto__ has an own entry in the remediation map", () => {
-  const hidden = {
-    ...catalog.methods[0],
-    name: "__proto__",
-    "x-forge-ahead": undefined,
+test("generated tables give a web-exposed Command named __proto__ its own entries", () => {
+  const document = {
+    ...catalog,
+    methods: [{ ...catalog.methods[0], name: "__proto__" }],
   };
-  const files = generateContract(
-    { ...catalog, methods: [hidden] },
-    "fixture.json",
-  );
-  const result = spawnSync(
-    "node",
-    [
-      "--input-type=module",
-      "--eval",
-      `${files["remediation.ts"].replaceAll(" as const;", ";")}\nconsole.log(JSON.stringify(Object.entries(remediationActions)));`,
-    ],
-    { encoding: "utf8" },
-  );
+  const files = generateContract(document, "fixture.json");
+  const typescript = new Bun.Transpiler({ loader: "ts" });
+  const result = spawnSync("node", ["--input-type=module"], {
+    encoding: "utf8",
+    input: `
+import assert from "node:assert/strict";
+import { ok } from "@forge-ahead/errors";
+import { createWebDispatcher } from "forge-ahead-rpc";
+${files["validators.js"]}
+${typescript.transformSync(files["web-policy.ts"])}
+${typescript.transformSync(files["remediation.ts"])}
+const method = "__proto__";
+const generated = { webPolicy, inputValidators, outputValidators, remediationActions, remediationDescriptions };
+assert.deepEqual(
+  Object.entries(generated).filter(([, table]) => !Object.hasOwn(table, method)).map(([name]) => name),
+  [],
+  "generated tables missing the Command's own key",
+);
+const web = createWebDispatcher({
+  ...generated,
+  catalog: ${JSON.stringify(document)},
+  handlers: { [method]: async ({ name }) => ok({ message: "Hello, " + name }) },
+  selection: () => ({ [method]: "asUser" }),
+  authorize: () => true,
+  canActAsUser: () => true,
+});
+console.log(JSON.stringify(await web.dispatch({ jsonrpc: "2.0", id: 1, method, params: { name: "Ada" } }, {})));`,
+  });
   expect(result.status, result.stderr).toBe(0);
-  expect(JSON.parse(result.stdout)).toEqual([
-    ["__proto__", ["correct_input", "retry_later"]],
-  ]);
+  expect(JSON.parse(result.stdout)).toEqual({
+    jsonrpc: "2.0",
+    id: 1,
+    result: { message: "Hello, Ada" },
+  });
 });
 
 test("the reviewed web policy is a pretty-printed JSON literal held as const", () => {

@@ -8,6 +8,30 @@ import { checkTypeName } from "./internal/schema-profile";
 import { fail } from "./internal/shapes";
 import { buildValidatorModule } from "./internal/validator-module";
 
+// A literal __proto__ key sets the prototype; a computed key creates data.
+function emitTable(
+  entries: Iterable<readonly [string, string]>,
+  pretty = false,
+) {
+  const properties = Array.from(entries, ([name, value]) => {
+    const key = JSON.stringify(name);
+    return `${name === "__proto__" ? `[${key}]` : key}: ${value}`;
+  });
+  if (!properties.length) return "{}";
+  return pretty
+    ? `{\n  ${properties.join(",\n").replaceAll("\n", "\n  ")}\n}`
+    : `{ ${properties.join(", ")} }`;
+}
+
+const emitDataTable = (entries: Iterable<readonly [string, unknown]>) =>
+  emitTable(
+    Array.from(
+      entries,
+      ([name, value]) => [name, JSON.stringify(value, null, 2)] as const,
+    ),
+    true,
+  );
+
 type ValidatorOptions = { components?: readonly string[] };
 type FileValidatorOptions = ValidatorOptions & {
   schemas?: Readonly<Record<string, { path: string; out: string }>>;
@@ -77,7 +101,7 @@ function emitContract(
       ).map(([kind, field]) => ({
         name: `${kind}Validators`,
         type: `{ [M in keyof Commands]: Validate<Commands[M]["${field}"]> }`,
-        value: `{ ${methods.map(({ name }, i) => `${JSON.stringify(name)}: ${kind}${i}`).join(", ")} }`,
+        value: emitTable(methods.map(({ name }, i) => [name, `${kind}${i}`])),
       })),
       ...components.map(({ name, validator }) => ({
         name: validator,
@@ -88,7 +112,9 @@ function emitContract(
             {
               name: "notificationValidators",
               type: '{ [N in keyof Notifications]: Validate<{ jsonrpc: "2.0"; method: N; params: Notifications[N] }> }',
-              value: `{ ${notifications.map(({ name }, i) => `[${JSON.stringify(name)}]: notification${i}`).join(", ")} }`,
+              value: emitTable(
+                notifications.map(({ name }, i) => [name, `notification${i}`]),
+              ),
             },
           ]
         : []),
@@ -97,14 +123,6 @@ function emitContract(
   const descriptions = methods.flatMap(({ name, remediation }) =>
     remediation ? [[name, remediation] as const] : [],
   );
-  // A literal __proto__ key sets the prototype; a computed key creates data.
-  const remediationLiteral = (
-    entries: readonly (readonly [string, unknown])[],
-  ) =>
-    JSON.stringify(Object.fromEntries(entries), null, 2).replace(
-      '\n  "__proto__":',
-      '\n  ["__proto__"]:',
-    );
   const actionNames = descriptions.map(
     ([name, actions]) => [name, Object.keys(actions)] as const,
   );
@@ -151,8 +169,8 @@ function emitContract(
     "contract.ts": contract,
     "validators.js": `${heading}${validators.code}`,
     "validators.d.ts": `${heading}import type { Commands${notifications.length ? ", Notifications" : ""} } from "./contract";\n${componentImport}type Validate<T> = (value: unknown) => value is T;\n${validators.declarations}`,
-    "web-policy.ts": `${heading}export const webPolicy = ${JSON.stringify(Object.fromEntries(reviewed), null, 2)} as const;\n`,
-    "remediation.ts": `${heading}export const remediationActions = ${remediationLiteral(actionNames)} as const;\n${descriptions.length ? `export const remediationDescriptions = ${remediationLiteral(descriptions)} as const;\n` : ""}`,
+    "web-policy.ts": `${heading}export const webPolicy = ${emitDataTable(reviewed)} as const;\n`,
+    "remediation.ts": `${heading}export const remediationActions = ${emitDataTable(actionNames)} as const;\n${descriptions.length ? `export const remediationDescriptions = ${emitDataTable(descriptions)} as const;\n` : ""}`,
   };
 }
 
