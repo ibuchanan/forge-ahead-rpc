@@ -30,9 +30,9 @@ others build on.
 | [Audit events](core/audit.md)                                                       | `src/internal/audit.ts`                               | Implemented, except installation-strengthened criticality |
 | [Error remediation](core/remediation.md)                                            | `src/internal/remediation.ts`                         | Shipped in 0.3.0                                          |
 | [Notifications](core/notifier.md)                                                   | `src/internal/notifier.ts`                            | Shipped in 0.3.0                                          |
-| [Site Admin authorization](core/authorities.md)                                     | Proposed core authorities                             | Deferred (P2)                                             |
+| [Authorities](core/authorities.md)                                                  | Proposed core authorities and user reader             | Specified (P2), ships first                               |
 | [Command observation](core/observation.md)                                          | Proposed core observers                               | Deferred (P3)                                             |
-| [Development Basic credential admission](webtrigger/development-basic-admission.md) | Proposed webtrigger admission                         | Deferred (P3)                                             |
+| [Development Basic credential admission](webtrigger/development-basic-admission.md) | Proposed webtrigger admission                         | Specified (P3), after Authorities                         |
 | [HTTP response extensions](webtrigger/response-headers.md)                          | Proposed webtrigger response headers                  | Deferred (P3)                                             |
 | [Validator extensions](generator/validator-extensions.md)                           | `src/generator.ts`, `src/internal/external-schema.ts` | Shipped in 0.3.0                                          |
 | [OpenRPC runtime validation](generator/openrpc-runtime-validation.md)               | Background for Ajv standalone validators              | Research                                                  |
@@ -63,8 +63,11 @@ notifications. These principles apply to all of them:
   package's first Forge peer dependency and needs an ADR.
 - **No new scopes or egress.**
 
-Release [call paths](forge/call-paths.md),
-[user-mode execution](forge/user-mode-execution.md), and
-[Site Admin authorization](core/authorities.md) together so no path
-dispatches without authorization. [Command observation](core/observation.md)
-is best after call paths.
+[Authorities](core/authorities.md) ship first, on the existing web call path.
+[Call paths](forge/call-paths.md) must not ship until every path it adds runs
+authorities, so no path dispatches without authorization.
+[User-mode execution](forge/user-mode-execution.md) builds on the user reader
+that authorities define.
+[Development Basic credential admission](webtrigger/development-basic-admission.md)
+ships after authorities. [Command observation](core/observation.md) is best
+after call paths.
