@@ -1,5 +1,5 @@
 import type { ErrorFailure } from "./errors";
-import { isPlainObject } from "./shapes";
+import { isPlainRecord, ownValue } from "./shapes";
 
 /** A Command rejection passed to the remediation callback before the handler runs. */
 export type PreHandlerFailure = {
@@ -23,12 +23,6 @@ export type RemediationOptions = {
   ) => { action: string; message?: string } | undefined;
 };
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (!isPlainObject(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
 function enumerableValue(object: object, key: string): unknown {
   const descriptor = Object.getOwnPropertyDescriptor(object, key);
   return descriptor?.enumerable ? descriptor.value : undefined;
@@ -47,8 +41,8 @@ function readHint(
   const action = enumerableValue(candidate, "action");
   if (typeof action !== "string" || !actions.includes(action)) return undefined;
   const message =
-    keyCount === 1 && descriptions && Object.hasOwn(descriptions, action)
-      ? descriptions[action]
+    keyCount === 1
+      ? ownValue(descriptions, action)
       : keyCount === 2
         ? enumerableValue(candidate, "message")
         : undefined;
@@ -62,19 +56,12 @@ function readHint(
   return undefined;
 }
 
-function ownEntry<T>(
-  table: Readonly<Record<string, T>> | undefined,
-  key: string,
-) {
-  return table && Object.hasOwn(table, key) ? table[key] : undefined;
-}
-
 /** Apply a Command's declared Remediation to both sources of error data. */
 export function createRemediation(options: RemediationOptions) {
   const actionsFor = (method: string) =>
     method === "rpc.discover"
       ? []
-      : (ownEntry(options.remediationActions, method) ?? []);
+      : (ownValue(options.remediationActions, method) ?? []);
 
   function handlerData(method: string, data: unknown): unknown {
     if (!isPlainRecord(data)) return data;
@@ -101,7 +88,7 @@ export function createRemediation(options: RemediationOptions) {
         const hint = readHint(
           candidate,
           actions,
-          ownEntry(options.remediationDescriptions, method),
+          ownValue(options.remediationDescriptions, method),
         );
         if (hint) return { name, data: { remediation: hint } };
       } catch {

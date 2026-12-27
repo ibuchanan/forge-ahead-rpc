@@ -1,6 +1,7 @@
 import { err, ok, type Result } from "@forge-ahead/errors";
 import { parseCatalog } from "./catalog";
 import { RpcConfigurationError } from "./configuration-error";
+import { ownValue } from "./shapes";
 
 type Envelope = { jsonrpc: "2.0"; method: string; params: unknown };
 type Validator = (envelope: unknown) => envelope is Envelope;
@@ -27,9 +28,7 @@ export function createNotifier<
 }) {
   const checked = new Map<string, Validator>();
   for (const { name } of parseCatalog(catalog).notifications) {
-    const validate = Object.hasOwn(validators, name)
-      ? validators[name]
-      : undefined;
+    const validate = ownValue(validators, name);
     if (typeof validate !== "function")
       throw new RpcConfigurationError(
         "config-invalid",

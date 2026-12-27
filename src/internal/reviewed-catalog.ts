@@ -8,7 +8,7 @@ import { RpcConfigurationError } from "./configuration-error";
 import type { OpenRpcDocument } from "./openrpc";
 import type { RemediationOptions } from "./remediation";
 import { publishedSchemas } from "./schema-profile";
-import { canonical, copyDefined } from "./shapes";
+import { canonical, copyDefined, ownValue } from "./shapes";
 
 type GeneratedReview = Pick<
   RemediationOptions,
@@ -34,8 +34,7 @@ function checkReview(
     (Object.keys(actionsByMethod).length !==
       Object.keys(remediationActions).length ||
       Object.entries(remediationActions).some(([method, actions]) => {
-        const names =
-          Object.hasOwn(actionsByMethod, method) && actionsByMethod[method];
+        const names = ownValue(actionsByMethod, method);
         return (
           !Array.isArray(names) ||
           names.length !== actions.length ||

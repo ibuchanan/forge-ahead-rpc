@@ -15,11 +15,28 @@ export function copyDefined<T extends object, K extends keyof T>(
   return result as Pick<T, K>;
 }
 
+/** Read an own table entry without falling back to the prototype. */
+export function ownValue<T>(
+  table: Readonly<Record<string, T>> | null | undefined,
+  key: string,
+): T | undefined {
+  return table && Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
 /** Untrusted input guard: a non-null, non-array object. */
 export function isPlainObject(
   value: unknown,
 ): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Require an ordinary or null-prototype record. */
+export function isPlainRecord(
+  value: unknown,
+): value is Record<string, unknown> {
+  if (!isPlainObject(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
 }
 
 /** Throw a consistently located validation error. */
@@ -70,12 +87,7 @@ export function isJsonValue(
     return true;
   if (typeof value === "number") return Number.isFinite(value);
   if (typeof value !== "object" || ancestors.has(value)) return false;
-  if (
-    !Array.isArray(value) &&
-    Object.getPrototypeOf(value) !== Object.prototype &&
-    Object.getPrototypeOf(value) !== null
-  )
-    return false;
+  if (!Array.isArray(value) && !isPlainRecord(value)) return false;
   ancestors.add(value);
   const values = Array.isArray(value)
     ? Array.from(value)

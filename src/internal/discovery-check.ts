@@ -3,6 +3,7 @@ import { err, errAsync, ok, type ResultAsync } from "@forge-ahead/errors";
 import type { Mode } from "./catalog";
 import type { RpcClientFailure } from "./client";
 import { RpcConfigurationError } from "./configuration-error";
+import { failureError } from "./failure";
 import type { OpenRpcDocument } from "./openrpc";
 import { publishedDocument } from "./reviewed-catalog";
 import { canonical, isPlainObject } from "./shapes";
@@ -53,8 +54,8 @@ export function checkDiscovery(
     const differences = compare(expected, actual);
     if (Object.values(differences).some((names) => names.length > 0))
       return err(
-        Object.assign(new Error(describe(differences)), {
-          kind: "discovery-mismatch" as const,
+        failureError(describe(differences), {
+          kind: "discovery-mismatch",
           digest,
           differences,
         }),

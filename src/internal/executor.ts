@@ -12,7 +12,7 @@ import type {
   ResolvedErrors,
 } from "./errors";
 import type { createRemediation, RemediationOptions } from "./remediation";
-import { isJsonValue, isPlainObject } from "./shapes";
+import { isJsonValue, isPlainObject, ownValue } from "./shapes";
 
 /**
  * A public failure name with optional handler-supplied JSON `data`.
@@ -70,13 +70,11 @@ function routableCommands<Context>({
   inputValidators,
   outputValidators,
 }: Options<Context>): ReadonlyMap<string, Command<Context>> {
-  const own = <T>(table: Record<string, T>, method: string) =>
-    Object.hasOwn(table, method) ? table[method] : undefined;
   const commands = new Map<string, Command<Context>>();
   for (const method of Object.getOwnPropertyNames(handlers)) {
-    const handler = own(handlers, method);
-    const input = own(inputValidators, method);
-    const output = own(outputValidators, method);
+    const handler = ownValue(handlers, method);
+    const input = ownValue(inputValidators, method);
+    const output = ownValue(outputValidators, method);
     if (handler && input && output)
       commands.set(method, { handler, input, output });
   }

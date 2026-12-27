@@ -6,6 +6,7 @@ import {
   isPlainObject,
   list,
   object,
+  ownValue,
 } from "./shapes";
 
 type Obj = Record<string, unknown>;
@@ -55,9 +56,7 @@ const schemaKeywordTable: Record<string, KeywordRule> = {
 };
 
 export function keywordRule(key: string): KeywordRule | undefined {
-  return Object.hasOwn(schemaKeywordTable, key)
-    ? schemaKeywordTable[key]
-    : undefined;
+  return ownValue(schemaKeywordTable, key);
 }
 
 type Visit = (value: unknown, suffix: string) => OpenRpcSchema;

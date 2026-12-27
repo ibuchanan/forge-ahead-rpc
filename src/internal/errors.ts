@@ -4,6 +4,7 @@ import {
   type DomainProblemDetails,
 } from "@forge-ahead/errors";
 import { RpcConfigurationError } from "./configuration-error";
+import { ownValue } from "./shapes";
 
 export type ErrorMember = { code: number; message: string; data?: unknown };
 export type ErrorFailure<Name extends string = string> = {
@@ -37,9 +38,7 @@ export function resolveRpcProblem(
     typeof failure === "number" ? errors.nameByCode(failure) : failure;
   if (name === undefined) return undefined;
 
-  const entry = Object.hasOwn(errorCatalog ?? {}, name)
-    ? errorCatalog?.[name]
-    : undefined;
+  const entry = ownValue(errorCatalog, name);
   const problem = entry
     ? createProblemCatalog(rpcProblemBase, { [name]: entry }).get(name)
     : isBuiltin(name)

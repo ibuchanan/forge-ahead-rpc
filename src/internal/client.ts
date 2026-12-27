@@ -7,6 +7,7 @@ import {
 } from "@forge-ahead/errors";
 import { RpcConfigurationError } from "./configuration-error";
 import type { ErrorMember } from "./errors";
+import { failureError } from "./failure";
 import { isPlainObject } from "./shapes";
 import type { WebtriggerRequest, WebtriggerResponse } from "./webtrigger-types";
 
@@ -42,11 +43,9 @@ export function createRpcClient(transport: RpcTransport) {
       return fromPromise(send(), transportFailure).andThen((reply) => {
         if (reply.status !== 200)
           return err(
-            Object.assign(
-              new Error(
-                `RPC endpoint rejected the request (HTTP ${reply.status})`,
-              ),
-              { kind: "http" as const, status: reply.status },
+            failureError(
+              `RPC endpoint rejected the request (HTTP ${reply.status})`,
+              { kind: "http", status: reply.status },
             ),
           );
         return decodeResponse(reply.body, id);
@@ -68,9 +67,10 @@ export type RpcClientFailure = Error &
   );
 
 function transportFailure(cause: unknown): RpcClientFailure {
-  return Object.assign(
-    new Error("RPC transport failed before a response", { cause }),
-    { kind: "transport" as const, cause },
+  return failureError(
+    "RPC transport failed before a response",
+    { kind: "transport", cause },
+    { cause },
   );
 }
 
@@ -101,8 +101,8 @@ function rpcFailure(error: unknown): RpcClientFailure {
   )
     return invalidResponse();
   const code = error["code"] as number;
-  return Object.assign(new Error(`JSON-RPC call failed (code ${code})`), {
-    kind: "rpc" as const,
+  return failureError(`JSON-RPC call failed (code ${code})`, {
+    kind: "rpc",
     code,
     error: {
       code,
@@ -113,8 +113,8 @@ function rpcFailure(error: unknown): RpcClientFailure {
 }
 
 function invalidResponse(): RpcClientFailure {
-  return Object.assign(new Error("Invalid or uncorrelated JSON-RPC response"), {
-    kind: "invalid-response" as const,
+  return failureError("Invalid or uncorrelated JSON-RPC response", {
+    kind: "invalid-response",
   });
 }
 
