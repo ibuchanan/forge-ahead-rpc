@@ -1,9 +1,13 @@
 import type { ResultAsync } from "@forge-ahead/errors";
 import {
+  type Authority,
+  type AuthorityDecision,
+  type AuthorityInput,
   checkDiscovery,
   type DispatchAudit,
   type UserReader,
   type WebDispatcher,
+  type WebOptions,
 } from "forge-ahead-rpc";
 import {
   createRpcClient,
@@ -65,18 +69,23 @@ export function checkClientTypes(
   return [harnessResult, clientResult, checkDiscovery(harness, catalog)];
 }
 
-export const authorities: NonNullable<
-  import("forge-ahead-rpc").WebOptions<{ enabled: boolean }>["authorities"]
-> = {
-  "notes:write": async ({ method, context, reader }) => {
-    const bound: UserReader | undefined = reader;
-    return (
-      method === "notes.write" &&
-      context.enabled &&
-      (bound === undefined ||
-        (await bound("/rest/api/3/myself")).status === 200)
-    );
-  },
+type NotesContext = { enabled: boolean };
+
+const canWriteNotes: Authority<NotesContext> = async ({
+  method,
+  context,
+  reader,
+}: AuthorityInput<NotesContext>): Promise<AuthorityDecision> => {
+  const bound: UserReader | undefined = reader;
+  return (
+    method === "notes.write" &&
+    context.enabled &&
+    (bound === undefined || (await bound("/rest/api/3/myself")).status === 200)
+  );
+};
+
+export const authorities: WebOptions<NotesContext>["authorities"] = {
+  "notes:write": canWriteNotes,
 };
 
 export function checkWebDispatcherInputs(

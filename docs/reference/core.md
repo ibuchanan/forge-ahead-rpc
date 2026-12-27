@@ -241,9 +241,12 @@ copies failure `data` or a peer's message into Problem Details.
 
 Declare named checks in `x-forge-ahead.authority`, for example
 `["notes:write", "enabled"]`, then regenerate `webPolicy`. Supply each
-app-owned check in the web dispatcher's `authorities` map. Each app check receives
-`{ method, context, reader }`, where `context` is trusted and `reader` is a
-per-call `UserReader` or `undefined`. Checks run in declaration order only
+app-owned check in the web dispatcher's `authorities` map. Import
+`Authority<Context>`, `AuthorityInput<Context>`, and `AuthorityDecision` from
+`forge-ahead-rpc` to type these checks. An `Authority` receives an
+`AuthorityInput` (`{ method, context, reader }`) and returns a boolean
+`AuthorityDecision` or a promise of one. The `context` is trusted; `reader`
+is a per-call `UserReader` or `undefined`. Checks run in declaration order only
 after the previous authorization steps allow. Unused registered checks
 never run.
 

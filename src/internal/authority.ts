@@ -2,15 +2,23 @@ import { RpcConfigurationError } from "./configuration-error";
 import { fail, isPlainRecord, ownValue } from "./shapes";
 import type { UserReader } from "./user-reader";
 
-type AuthorityInput<Context> = {
+/** Inputs to an app Authority for the selected Command. */
+export type AuthorityInput<Context> = {
   method: string;
   context: Context;
+  /** The caller-scoped reader, or undefined if none was bound. */
   reader: UserReader | undefined;
 };
 
-export type Authority<Context, Decision = boolean> = (
+/** An app Authority's decision: true allows, false denies. */
+export type AuthorityDecision = boolean;
+
+type AuthorityCheck<Context, Decision> = (
   input: AuthorityInput<Context>,
 ) => Decision | Promise<Decision>;
+
+/** A synchronous or asynchronous app check registered in WebOptions.authorities. */
+export type Authority<Context> = AuthorityCheck<Context, AuthorityDecision>;
 
 async function checkJiraAdminister({ reader }: AuthorityInput<unknown>) {
   const response = await reader?.(
@@ -27,7 +35,7 @@ async function checkJiraAdminister({ reader }: AuthorityInput<unknown>) {
 
 const builtInAuthorities = new Map<
   string,
-  Authority<unknown, boolean | undefined>
+  AuthorityCheck<unknown, AuthorityDecision | undefined>
 >([["jira:administer", checkJiraAdminister]]);
 const isReserved = (name: string) => name.startsWith("jira:");
 
@@ -57,9 +65,10 @@ export function resolveAuthorities<Context>(
   required: Iterable<string>,
   registered?: Readonly<Record<string, Authority<Context>>>,
 ) {
-  const authorities = new Map<string, Authority<Context, boolean | undefined>>(
-    Object.entries(registered ?? {}),
-  );
+  const authorities = new Map<
+    string,
+    AuthorityCheck<Context, AuthorityDecision | undefined>
+  >(Object.entries(registered ?? {}));
   for (const name of authorities.keys()) {
     if (isReserved(name))
       throw new RpcConfigurationError(

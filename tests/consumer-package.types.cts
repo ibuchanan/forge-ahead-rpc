@@ -12,6 +12,9 @@ export type CommonJsClientFailure = Extract<
 
 export type CommonJsAuthenticationResult<Principal> =
   webtrigger.AuthenticationResult<Principal>;
+export type CommonJsAuthority<Context> = rpc.Authority<Context>;
+export type CommonJsAuthorityDecision = rpc.AuthorityDecision;
+export type CommonJsAuthorityInput<Context> = rpc.AuthorityInput<Context>;
 export type CommonJsDispatcherOptions<Context> = rpc.DispatcherOptions<Context>;
 export type CommonJsExecutionMode = rpc.ExecutionMode;
 export type CommonJsRpcConfigurationError = rpc.RpcConfigurationError;

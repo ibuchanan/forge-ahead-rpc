@@ -5,6 +5,9 @@ import { createRequire } from "node:module";
 import type {
   AuditPhase,
   AuditReason,
+  Authority,
+  AuthorityDecision,
+  AuthorityInput,
   createDispatcher,
   createExecutor,
   createWebDispatcher,
@@ -45,6 +48,9 @@ import type {
 } from "forge-ahead-rpc/webtrigger";
 import type {
   CommonJsAuthenticationResult,
+  CommonJsAuthority,
+  CommonJsAuthorityDecision,
+  CommonJsAuthorityInput,
   CommonJsClientFailure,
   CommonJsDispatcherOptions,
   CommonJsExecutionMode,
@@ -123,6 +129,20 @@ const authenticationResultMatchesCallback: [
   Same<CommonJsAuthenticationResult<object>, AuthenticationResult<object>>,
 ] = [true, true];
 void authenticationResultMatchesCallback;
+
+const authorityTypesMatchOptions: [
+  Same<
+    WebOptions<object>["authorities"],
+    Readonly<Record<string, Authority<object>>> | undefined
+  >,
+  Same<Parameters<Authority<object>>[0], AuthorityInput<object>>,
+  Same<Awaited<ReturnType<Authority<object>>>, AuthorityDecision>,
+  Same<AuthorityDecision, boolean>,
+  Same<CommonJsAuthority<object>, Authority<object>>,
+  Same<CommonJsAuthorityInput<object>, AuthorityInput<object>>,
+  Same<CommonJsAuthorityDecision, AuthorityDecision>,
+] = [true, true, true, true, true, true, true];
+void authorityTypesMatchOptions;
 
 // Named contracts describe the same input and output shapes as the factories.
 const dispatcherTypesMatchFactories: [

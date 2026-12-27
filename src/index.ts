@@ -7,6 +7,11 @@ export type {
 } from "./internal/audit";
 export { createAuditSession } from "./internal/audit";
 export type {
+  Authority,
+  AuthorityDecision,
+  AuthorityInput,
+} from "./internal/authority";
+export type {
   ExecutionMode,
   ReviewedPolicy,
   ReviewedPolicyTable,
