@@ -62,6 +62,14 @@ test("executor returns semantic outcomes with trusted context separate from inpu
   ).toEqual(err({ name: "invalid-params" }));
 });
 
+test("executor runs a critical Command without requiring an audit acknowledgment", async () => {
+  const execute = createExecutor({ ...options, critical: () => true });
+
+  expect(
+    await execute("account.rename", { name: "Ada" }, { prefix: "Hello " }),
+  ).toEqual(ok("Hello Ada"));
+});
+
 test("an undeclared handler hint is stripped without changing the failure", async () => {
   const data = Object.freeze({ remediation: "Reconnect", detail: "Offline" });
   const execute = createExecutor({

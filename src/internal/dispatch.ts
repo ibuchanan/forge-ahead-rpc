@@ -17,7 +17,7 @@ import {
   type Options,
   routableCommands,
 } from "./executor";
-import { createRemediation } from "./remediation";
+import { createRemediation, type PreHandlerFailure } from "./remediation";
 import { isPlainObject, isRequestId } from "./shapes";
 
 export type Response =
@@ -92,48 +92,60 @@ export function admissionPipeline<
   const remediation = createRemediation(options);
   const execute = executor<Context, Catalog>(commands, remediation, errors);
 
-  const enter =
-    (entry: "dispatch" | "invoke" | "execute") =>
-    async (
-      method: string,
-      params: unknown,
-      context: Context,
-      emit: DispatchAudit["emit"],
-    ): Promise<Result<unknown, Failure>> => {
-      let admitted = false;
-      let outcome: Result<unknown, Failure>;
-      try {
-        if (entry !== "execute") {
-          if (entry === "dispatch" && method === "rpc.discover" && discover)
-            return await discover(params as Request["params"], context, emit);
-          const rejection = guard && (await guard(method, context, emit));
-          if (rejection)
-            return err(
-              rejection.name === "forbidden"
-                ? remediation.preHandlerFailure({ method, entry, ...rejection })
-                : rejection,
-            );
-        }
-        admitted = entry !== "execute";
-        outcome =
-          admitted &&
-          options.critical?.(method) &&
-          !(await emit("attempt", "started", method))
-            ? err({ name: "internal-error" })
-            : await execute(method, params, context, () =>
-                remediation.preHandlerFailure({
-                  method,
-                  name: "invalid-params",
-                  entry,
-                }),
-              );
-      } catch {
-        outcome = err({ name: "internal-error" });
-      }
-      if (admitted)
-        await emit("outcome", outcome.isOk() ? "succeeded" : "failed", method);
-      return outcome;
-    };
+  type Call<Params = unknown> = {
+    method: string;
+    params: Params;
+    context: Context;
+    entry: PreHandlerFailure["entry"];
+  };
+  type Emit = DispatchAudit["emit"];
+  type Outcome = Result<unknown, Failure>;
+
+  async function safely(run: () => Promise<Outcome>): Promise<Outcome> {
+    try {
+      return await run();
+    } catch {
+      return err({ name: "internal-error" });
+    }
+  }
+
+  function executeCommand({ method, params, context, entry }: Call) {
+    return execute(method, params, context, () =>
+      remediation.preHandlerFailure({ method, name: "invalid-params", entry }),
+    );
+  }
+
+  async function auditedExecute(call: Call, emit: Emit): Promise<Outcome> {
+    const { method } = call;
+    const outcome = await safely(async () =>
+      options.critical?.(method) && !(await emit("attempt", "started", method))
+        ? err({ name: "internal-error" })
+        : executeCommand(call),
+    );
+    await emit("outcome", outcome.isOk() ? "succeeded" : "failed", method);
+    return outcome;
+  }
+
+  const guardedExecute = guard
+    ? (call: Call, emit: Emit) =>
+        safely(async () => {
+          const { method, context, entry } = call;
+          const rejection = await guard(method, context, emit);
+          if (!rejection) return auditedExecute(call, emit);
+          return err(
+            rejection.name === "forbidden"
+              ? remediation.preHandlerFailure({ method, entry, ...rejection })
+              : rejection,
+          );
+        })
+    : auditedExecute;
+
+  const routeDispatch = discover
+    ? (call: Call<Request["params"]>, emit: Emit) =>
+        call.method === "rpc.discover"
+          ? safely(() => discover(call.params, call.context, emit))
+          : guardedExecute(call, emit)
+    : guardedExecute;
 
   function project(
     outcome: Result<unknown, ErrorFailure>,
@@ -143,9 +155,6 @@ export function admissionPipeline<
       : err(errorMember(errors, outcome.error));
   }
 
-  const dispatch = enter("dispatch");
-  const invoke = enter("invoke");
-  const executeDirect = enter("execute");
   return {
     async dispatch(
       request: unknown,
@@ -156,7 +165,10 @@ export function admissionPipeline<
       if (validated.isErr()) return validated.error;
       const { method, params, id } = validated.value;
       const outcome = project(
-        await dispatch(method, params, context, auditEmitter(audit)),
+        await routeDispatch(
+          { method, params, context, entry: "dispatch" },
+          auditEmitter(audit),
+        ),
       );
       return outcome.isOk()
         ? { jsonrpc: "2.0", id, result: outcome.value ?? null }
@@ -169,10 +181,15 @@ export function admissionPipeline<
       audit?: DispatchAudit,
     ): Promise<Result<unknown, ErrorMember>> {
       return project(
-        await invoke(method, params, context, auditEmitter(audit)),
+        await guardedExecute(
+          { method, params, context, entry: "invoke" },
+          auditEmitter(audit),
+        ),
       );
     },
     execute: (method: string, params: unknown, context: Context) =>
-      executeDirect(method, params, context, auditEmitter()),
+      safely(() =>
+        executeCommand({ method, params, context, entry: "execute" }),
+      ),
   };
 }
