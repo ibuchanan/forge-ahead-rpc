@@ -9,7 +9,7 @@ const declarations = {
   remediationActions: { [method]: [action] },
   remediationDescriptions: { [method]: { [action]: message } },
 };
-const failure = { method, name: "invalid-params", entry: "execute" } as const;
+const failure = { method, kind: "invalid-params", entry: "execute" } as const;
 
 function unexpectedGetter(): never {
   throw new Error("must not read the getter");
@@ -64,7 +64,7 @@ test.each(invalidHints)(
       policy.handlerData(method, { remediation: hint, keep: true }),
     ).toEqual({ keep: true });
     expect(policy.preHandlerFailure(failure)).toEqual({
-      name: "invalid-params",
+      kind: "invalid-params",
     });
   },
 );
@@ -81,7 +81,7 @@ test.each([
   });
   expect(policy.handlerData(method, data)).toEqual(data);
   expect(policy.preHandlerFailure(failure)).toEqual({
-    name: "invalid-params",
+    kind: "invalid-params",
     data,
   });
 });
@@ -94,7 +94,7 @@ test("only pre-handler hints default the description, from an enumerable action"
   });
   expect(policy.handlerData(method, { remediation: actionOnly })).toEqual({});
   expect(policy.preHandlerFailure(failure)).toEqual({
-    name: "invalid-params",
+    kind: "invalid-params",
     data: { remediation: { action, message } },
   });
   const hidden = Object.defineProperty({}, "action", {
@@ -105,7 +105,7 @@ test("only pre-handler hints default the description, from an enumerable action"
       ...declarations,
       remediation: () => hidden,
     }).preHandlerFailure(failure),
-  ).toEqual({ name: "invalid-params" });
+  ).toEqual({ kind: "invalid-params" });
 });
 
 test("discovery never carries a hint, even with a declared action", () => {
@@ -119,6 +119,6 @@ test("discovery never carries a hint, even with a declared action", () => {
     policy.handlerData(discovery, { remediation: hint, keep: true }),
   ).toEqual({ keep: true });
   expect(policy.preHandlerFailure({ ...failure, method: discovery })).toEqual({
-    name: "invalid-params",
+    kind: "invalid-params",
   });
 });

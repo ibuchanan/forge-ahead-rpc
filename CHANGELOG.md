@@ -11,19 +11,28 @@ All notable changes to this project are documented here.
   If constructing a `contract-drift` error, pass the drift entries as the
   third argument rather than passing `undefined` followed by the entries.
 
-### Notifier migration
+### Failure classification migration
 
-- **Breaking:** `notify` returns a `NotificationFailure` named `send-failed`
-  with the original `cause` when `send` throws or rejects. Check the Result
-  instead of catching a rejected `notify` call for delivery failures.
+- **Breaking:** Match library failures on `kind`. Replace `.name` with `.kind`
+  in execution and notification failures and in the `remediation` callback's
+  pre-handler failure. Direct web `invoke` failures now include `kind` alongside
+  `code`, `message`, and optional `data`. Handler-authored `{ name, data }`
+  inputs, JavaScript `Error.name`, and JSON-RPC wire errors are unchanged.
+- **Breaking:** When `send` throws or rejects, `notify` returns a failure with
+  `kind: "send-failed"` and the original `cause`. Check the Result instead of
+  catching a rejected `notify` call for delivery failures.
 
-### Discovery check migration
+### Contract comparison migration
 
-- **Breaking:** `checkDiscovery` now returns a Result. Use `result.value.digest`
-  on success and narrow `result.error.kind` to distinguish a discovery mismatch,
-  an unchanged RPC client failure, or invalid local configuration. Invalid
-  catalog or selection now returns `Err(RpcConfigurationError)` without sending
-  a request; handle it in the Result instead of catching a synchronous throw.
+- **Breaking:** `checkDiscovery` throws `RpcConfigurationError` synchronously
+  for an invalid local catalog or selection, before sending a request. With
+  valid setup, await the Result and use `result.value.digest` on success;
+  use `result.error.kind` to distinguish discovery mismatch from an unchanged
+  RPC client failure.
+- **Breaking:** `generateContractFiles` returns a synchronous Result in both
+  modes. Check `isErr()` for `contract-drift` instead of catching drift from
+  check mode. Invalid setup still throws, as does dispatcher construction with
+  mismatched reviewed artifacts. The tracer CLI reports drift and exits nonzero.
 
 ### RPC client migration
 

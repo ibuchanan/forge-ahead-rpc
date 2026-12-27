@@ -23,10 +23,10 @@ test("plain dispatch can advise callers when input is rejected", async () => {
     outputValidators,
     remediationActions,
     remediationDescriptions,
-    remediation: ({ method, name, entry }) => {
+    remediation: ({ method, kind, entry }) => {
       if (
         method === "greeting.hello" &&
-        name === "invalid-params" &&
+        kind === "invalid-params" &&
         entry === "dispatch"
       ) {
         return {

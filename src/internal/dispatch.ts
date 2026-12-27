@@ -5,12 +5,7 @@ import {
   type Result,
 } from "@forge-ahead/errors";
 import { auditEmitter, type DispatchAudit } from "./audit";
-import {
-  type ErrorFailure,
-  type ErrorMember,
-  errorMember,
-  resolveErrors,
-} from "./errors";
+import { type ErrorMember, errorMember, resolveErrors } from "./errors";
 import {
   type ExecutionFailure,
   executor,
@@ -32,8 +27,8 @@ type Request = {
 };
 
 type GuardRejection =
-  | { name: "method-not-found" }
-  | { name: "forbidden"; reason: "denied" | "unavailable" };
+  | { kind: "method-not-found" }
+  | { kind: "forbidden"; reason: "denied" | "unavailable" };
 
 type Adapter<Context> = {
   guard?: (
@@ -105,13 +100,13 @@ export function admissionPipeline<
     try {
       return await run();
     } catch {
-      return err({ name: "internal-error" });
+      return err({ kind: "internal-error" });
     }
   }
 
   function executeCommand({ method, params, context, entry }: Call) {
     return execute(method, params, context, () =>
-      remediation.preHandlerFailure({ method, name: "invalid-params", entry }),
+      remediation.preHandlerFailure({ method, kind: "invalid-params", entry }),
     );
   }
 
@@ -119,7 +114,7 @@ export function admissionPipeline<
     const { method } = call;
     const outcome = await safely(async () =>
       options.critical?.(method) && !(await emit("attempt", "started", method))
-        ? err({ name: "internal-error" })
+        ? err({ kind: "internal-error" })
         : executeCommand(call),
     );
     await emit("outcome", outcome.isOk() ? "succeeded" : "failed", method);
@@ -133,7 +128,7 @@ export function admissionPipeline<
           const rejection = await guard(method, context, emit);
           if (!rejection) return auditedExecute(call, emit);
           return err(
-            rejection.name === "forbidden"
+            rejection.kind === "forbidden"
               ? remediation.preHandlerFailure({ method, entry, ...rejection })
               : rejection,
           );
@@ -147,14 +142,6 @@ export function admissionPipeline<
           : guardedExecute(call, emit)
     : guardedExecute;
 
-  function project(
-    outcome: Result<unknown, ErrorFailure>,
-  ): Result<unknown, ErrorMember> {
-    return outcome.isOk()
-      ? ok(outcome.value)
-      : err(errorMember(errors, outcome.error));
-  }
-
   return {
     async dispatch(
       request: unknown,
@@ -164,28 +151,30 @@ export function admissionPipeline<
       const validated = validateEnvelope(request, errors.member);
       if (validated.isErr()) return validated.error;
       const { method, params, id } = validated.value;
-      const outcome = project(
-        await routeDispatch(
-          { method, params, context, entry: "dispatch" },
-          auditEmitter(audit),
-        ),
+      const outcome = await routeDispatch(
+        { method, params, context, entry: "dispatch" },
+        auditEmitter(audit),
       );
       return outcome.isOk()
         ? { jsonrpc: "2.0", id, result: outcome.value ?? null }
-        : { jsonrpc: "2.0", id, error: outcome.error };
+        : { jsonrpc: "2.0", id, error: errorMember(errors, outcome.error) };
     },
     async invoke(
       method: string,
       params: unknown,
       context: Context,
       audit?: DispatchAudit,
-    ): Promise<Result<unknown, ErrorMember>> {
-      return project(
-        await guardedExecute(
-          { method, params, context, entry: "invoke" },
-          auditEmitter(audit),
-        ),
+    ): Promise<Result<unknown, ErrorMember & { kind: string }>> {
+      const outcome = await guardedExecute(
+        { method, params, context, entry: "invoke" },
+        auditEmitter(audit),
       );
+      return outcome.isOk()
+        ? ok(outcome.value)
+        : err({
+            kind: outcome.error.kind,
+            ...errorMember(errors, outcome.error),
+          });
     },
     execute: (method: string, params: unknown, context: Context) =>
       safely(() =>

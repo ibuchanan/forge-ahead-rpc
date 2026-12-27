@@ -76,8 +76,12 @@ const failure = async (
   const outcome = await invoked;
   return outcome.isErr() ? outcome.error : "succeeded";
 };
-const notFound = { code: -32601, message: "Method not found" };
-const forbidden = { code: -32001, message: "Not permitted" };
+const notFound = {
+  kind: "method-not-found",
+  code: -32601,
+  message: "Method not found",
+};
+const forbidden = { kind: "forbidden", code: -32001, message: "Not permitted" };
 
 test("unselected, internal, unknown, and discovery methods cannot be invoked", async () => {
   let purged = false;
@@ -149,9 +153,10 @@ test("an app catalog's forbidden title reaches web denials", async () => {
     errorCatalog: { forbidden: { title: "Admins only", code: -32001 } },
   });
   const overridden = { code: -32001, message: "Admins only" };
-  expect(await failure(dispatcher.invoke("note.read", {}, {}))).toEqual(
-    overridden,
-  );
+  expect(await failure(dispatcher.invoke("note.read", {}, {}))).toEqual({
+    kind: "forbidden",
+    ...overridden,
+  });
   expect(
     await dispatcher.dispatch(
       { jsonrpc: "2.0", id: 5, method: "note.read", params: {} },
@@ -160,7 +165,7 @@ test("an app catalog's forbidden title reaches web denials", async () => {
   ).toEqual({ jsonrpc: "2.0", id: 5, error: overridden });
 });
 
-test("Command failures carry only the public code and message", async () => {
+test("Command failures carry kind and public details, not private exceptions", async () => {
   const dispatcher = web({
     handlers: {
       "note.write": async () => {
@@ -174,13 +179,22 @@ test("Command failures carry only the public code and message", async () => {
     await failure(
       dispatcher.invoke("note.write", { text: 1 }, {}, recorder().audit),
     ),
-  ).toEqual({ code: -32602, message: "Invalid params" });
+  ).toEqual({
+    kind: "invalid-params",
+    code: -32602,
+    message: "Invalid params",
+  });
   expect(
     await failure(
       dispatcher.invoke("note.write", { text: "x" }, {}, recorder().audit),
     ),
-  ).toEqual({ code: -32603, message: "Internal error" });
+  ).toEqual({
+    kind: "internal-error",
+    code: -32603,
+    message: "Internal error",
+  });
   expect(await failure(dispatcher.invoke("note.read", {}, {}))).toEqual({
+    kind: "internal-error",
     code: -32603,
     message: "Internal error",
   });
@@ -192,7 +206,11 @@ test("Command failures carry only the public code and message", async () => {
         },
       }).invoke("note.read", {}, {}),
     ),
-  ).toEqual({ code: -32603, message: "Internal error" });
+  ).toEqual({
+    kind: "internal-error",
+    code: -32603,
+    message: "Internal error",
+  });
 });
 
 const recorder = (acknowledge = true) => {
@@ -271,7 +289,7 @@ test("a refused attempt is audited as failed while standard Commands need no aud
     await failure(
       web(overrides).invoke("note.write", { text: "a" }, {}, refused.audit),
     ),
-  ).toEqual(internal);
+  ).toEqual({ kind: "internal-error", ...internal });
   expect(refused.events).toEqual([
     ["authorization", "allowed", "note.write"],
     ["attempt", "started", "note.write"],
@@ -279,7 +297,7 @@ test("a refused attempt is audited as failed while standard Commands need no aud
   ]);
   expect(
     await failure(web(overrides).invoke("note.write", { text: "a" }, {})),
-  ).toEqual(internal);
+  ).toEqual({ kind: "internal-error", ...internal });
   expect(writes).toBe(0);
   const read = await web(overrides).invoke("note.read", {}, {});
   expect(read.isOk()).toBe(true);
@@ -300,12 +318,12 @@ test("a reviewed-critical Command always fails closed without an acknowledging a
   const internal = { code: -32603, message: "Internal error" };
   expect(
     await failure(dispatcher.invoke("note.write", { text: "a" }, {})),
-  ).toEqual(internal);
+  ).toEqual({ kind: "internal-error", ...internal });
   expect(
     await failure(
       dispatcher.invoke("note.write", { text: "a" }, {}, recorder(false).audit),
     ),
-  ).toEqual(internal);
+  ).toEqual({ kind: "internal-error", ...internal });
   const request = {
     jsonrpc: "2.0",
     id: 8,
@@ -349,7 +367,14 @@ test("dispatch frames the same outcomes and audit events as invoke", async () =>
       ).toEqual(
         outcome.isOk()
           ? { jsonrpc: "2.0", id: 7, result: outcome.value }
-          : { jsonrpc: "2.0", id: 7, error: outcome.error },
+          : {
+              jsonrpc: "2.0",
+              id: 7,
+              error: {
+                code: outcome.error.code,
+                message: outcome.error.message,
+              },
+            },
       );
       expect(dispatched.events).toEqual(invoked.events);
     }
@@ -382,7 +407,11 @@ test("a throwing audit port fails a critical attempt closed but cannot undo an o
         throwingAt("attempt"),
       ),
     ),
-  ).toEqual({ code: -32603, message: "Internal error" });
+  ).toEqual({
+    kind: "internal-error",
+    code: -32603,
+    message: "Internal error",
+  });
   expect(writes).toBe(0);
   const saved = await web(overrides).invoke(
     "note.write",
@@ -476,7 +505,7 @@ test("invoke and dispatch carry catalog-declared hints without including them in
     await failure(
       dispatcher.invoke("note.write", { text: "x" }, {}, events.audit),
     ),
-  ).toEqual(expected);
+  ).toEqual({ kind: "export-blocked", ...expected });
   expect(
     await dispatcher.dispatch(
       { jsonrpc: "2.0", id: 4, method: "note.write", params: { text: "x" } },
@@ -534,10 +563,10 @@ test("web entry points default rejected input hints to the declared description"
   });
   expect(
     await failure(dispatcher.invoke(request.method, request.params, {})),
-  ).toEqual(error);
+  ).toEqual({ kind: "invalid-params", ...error });
   expect(calls).toEqual([
-    { method: "note.read", name: "invalid-params", entry: "dispatch" },
-    { method: "note.read", name: "invalid-params", entry: "invoke" },
+    { method: "note.read", kind: "invalid-params", entry: "dispatch" },
+    { method: "note.read", kind: "invalid-params", entry: "invoke" },
   ]);
 });
 
@@ -597,7 +626,7 @@ test("authorization failures carry the audited reason without validating input",
       },
     });
     expect(calls).toEqual([
-      { method: "note.read", name: "forbidden", reason, entry: "invoke" },
+      { method: "note.read", kind: "forbidden", reason, entry: "invoke" },
     ]);
     expect(events).toEqual([["authorization", reason, "note.read"]]);
   }
@@ -667,7 +696,10 @@ test("web advice is skipped except for selected Commands with a vocabulary", asy
     "error.code",
     -32603,
   );
-  expect(await dispatch("note.read")).toHaveProperty("error", forbidden);
+  expect(await dispatch("note.read")).toHaveProperty("error", {
+    code: -32001,
+    message: "Not permitted",
+  });
   expect(
     await dispatcher.dispatch(
       { jsonrpc: "2.0", id: 8, method: "note.write", params: {} },

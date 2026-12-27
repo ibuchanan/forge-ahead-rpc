@@ -129,8 +129,8 @@ test("built Node entry points emit usable notification declarations and check mo
           const valid = await notify(name, { title: "ok" });
           deepStrictEqual(valid.isOk(), true);
           deepStrictEqual(valid.value, undefined);
-          deepStrictEqual((await notify(name, { title: "x" })).error, { name: "invalid-params" });
-          deepStrictEqual((await notify("toString", {})).error, { name: "method-not-found" });
+          deepStrictEqual((await notify(name, { title: "x" })).error, { kind: "invalid-params" });
+          deepStrictEqual((await notify("toString", {})).error, { kind: "method-not-found" });
           deepStrictEqual(envelopes, [{ jsonrpc: "2.0", method: name, params: { title: "ok" } }]);
         });
       `,
@@ -154,7 +154,7 @@ result.then((outcome) => {
     const receipt: number = outcome.value;
   } else {
     const failure: NotificationFailure = outcome.error;
-    if (failure.name === "send-failed") {
+    if (failure.kind === "send-failed") {
       const cause: unknown = failure.cause;
     }
   }
@@ -201,10 +201,10 @@ if (notificationValidators["publication.published"](value)) {
         "x-notifications": [{ ...declaration, name: "publication.updated" }],
       }),
     );
-    expect(() => generateContractFiles(options)).toThrow("contract.ts differs");
-    expect(() => generateContractFiles(options)).toThrow(
-      "validators.js differs",
-    );
+    const drift = generateContractFiles(options);
+    if (!drift.isErr()) throw new Error("Expected notification artifact drift");
+    expect(drift.error.message).toContain("contract.ts differs");
+    expect(drift.error.message).toContain("validators.js differs");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

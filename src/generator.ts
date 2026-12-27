@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { err, ok, type Result } from "@forge-ahead/errors";
 import { type Catalog, parseCatalog } from "./internal/catalog";
 import {
   RpcConfigurationError,
@@ -179,16 +180,18 @@ function emitContract(
   };
 }
 
+type ContractDrift = Extract<RpcConfigurationError, { kind: "contract-drift" }>;
+
 /**
- * Generate the artifacts for the catalog at `spec` into `out`, or, in `check`
- * mode, fail without writing when any artifact is missing or differs.
+ * Write the catalog's artifacts, or check them without writing and return any
+ * drift as an Err. Invalid configuration and unexpected failures still throw.
  */
 export function generateContractFiles(options: {
   mode: string | undefined;
   spec: string;
   out: string;
   validators?: FileValidatorOptions;
-}) {
+}): Result<void, ContractDrift> {
   const { mode, spec, out, validators } = options;
   if (mode !== "generate" && mode !== "check")
     throw new RpcConfigurationError(
@@ -216,7 +219,7 @@ export function generateContractFiles(options: {
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, content);
     }
-    return;
+    return ok(undefined);
   }
   const drift: RpcContractDriftEntry[] = [];
   for (const [artifact, content] of files) {
@@ -224,17 +227,18 @@ export function generateContractFiles(options: {
     else if (readFileSync(artifact, "utf8") !== content)
       drift.push({ artifact, reason: "differs" });
   }
-  if (drift.length) {
-    const report = drift.map(
-      ({ artifact, reason }) =>
-        `${artifact} ${reason === "missing" ? "is missing" : "differs"}`,
-    );
-    throw new RpcConfigurationError(
+  if (!drift.length) return ok(undefined);
+  const report = drift.map(
+    ({ artifact, reason }) =>
+      `${artifact} ${reason === "missing" ? "is missing" : "differs"}`,
+  );
+  return err(
+    new RpcConfigurationError(
       "contract-drift",
       `Generated artifact drift: ${report.join(", ")}; run generate`,
       drift,
-    );
-  }
+    ) as ContractDrift,
+  );
 }
 
 function addExternalFiles(

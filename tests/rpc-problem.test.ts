@@ -15,7 +15,7 @@ test("projects a built-in RPC failure name to Problem Details", () => {
   });
 });
 
-test("the executor name and client code identify the same app problem", async () => {
+test("the executor failure kind and client code identify the same app problem", async () => {
   const errorCatalog = {
     "board-missing": {
       type: "https://example.test/problems/board-missing",
@@ -48,7 +48,7 @@ test("the executor name and client code identify the same app problem", async ()
     ...errorCatalog["board-missing"],
     detail: "Board missing",
   };
-  expect(resolveRpcProblem(execution.error.name, errorCatalog)).toMatchObject(
+  expect(resolveRpcProblem(execution.error.kind, errorCatalog)).toMatchObject(
     expected,
   );
   expect(resolveRpcProblem(remote.code, errorCatalog)).toMatchObject(expected);

@@ -39,7 +39,7 @@ export type WebDispatcher<Context> = {
     params: unknown,
     context: Context,
     audit?: DispatchAudit,
-  ): Promise<Result<unknown, ErrorMember>>;
+  ): Promise<Result<unknown, ErrorMember & { kind: string }>>;
 };
 
 /** Create views and a web-scoped in-memory dispatcher; caller authenticates before invoking dispatch. */
@@ -90,10 +90,10 @@ export function webDispatcher<Context>(
         const policy = served.select(selection(context)).get(method);
         if (!policy) {
           await emit("authorization", "unknown");
-          return { name: "method-not-found" };
+          return { kind: "method-not-found" };
         }
         const reason = await authorize(method, policy.execution, context, emit);
-        return reason === "allowed" ? undefined : { name: "forbidden", reason };
+        return reason === "allowed" ? undefined : { kind: "forbidden", reason };
       },
       async discover(params, context, emit) {
         // Discovery makes no product call as the user, so it is authorized asApp.
@@ -102,9 +102,9 @@ export function webDispatcher<Context>(
           (await authorize("rpc.discover", "asApp", context, emit)) !==
             "allowed"
         )
-          return err({ name: "forbidden" });
+          return err({ kind: "forbidden" });
         if (Object.keys(params).length !== 0)
-          return err({ name: "invalid-params" });
+          return err({ kind: "invalid-params" });
         return ok(discoverySnapshot(selection(context)));
       },
     },

@@ -192,7 +192,9 @@ test("check reports drift from a changed component reference without rewriting",
   await withCatalog((spec, out) => {
     const options = { spec, out, validators: { components: ["Item"] } };
     generateContractFiles({ mode: "generate", ...options });
-    generateContractFiles({ mode: "check", ...options });
+    expect(generateContractFiles({ mode: "check", ...options }).isOk()).toBe(
+      true,
+    );
     const validatorsPath = join(out, "validators.js");
     const before = readFileSync(validatorsPath, "utf8");
     writeFileSync(
@@ -204,9 +206,12 @@ test("check reports drift from a changed component reference without rewriting",
         },
       }),
     );
-    expect(() => generateContractFiles({ mode: "check", ...options })).toThrow(
-      `${validatorsPath} differs`,
-    );
+    const result = generateContractFiles({ mode: "check", ...options });
+    if (!result.isErr()) throw new Error("Expected generated artifact drift");
+    expect(result.error.drift).toContainEqual({
+      artifact: validatorsPath,
+      reason: "differs",
+    });
     expect(readFileSync(validatorsPath, "utf8")).toBe(before);
   });
 });

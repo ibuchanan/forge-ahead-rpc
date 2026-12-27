@@ -10,6 +10,7 @@ import type {
   createWebDispatcher,
   DispatchAudit,
   DispatcherOptions,
+  DiscoveryMismatch,
   ExecutionFailure,
   ExecutionMode,
   JsonRpcResponse,
@@ -31,7 +32,10 @@ import type {
   RpcError,
   RpcTransport,
 } from "forge-ahead-rpc/client";
-import { generateContract } from "forge-ahead-rpc/generator";
+import {
+  generateContract,
+  type generateContractFiles,
+} from "forge-ahead-rpc/generator";
 import type { createRpcPeerFake } from "forge-ahead-rpc/testing";
 import type {
   AuthenticationResult,
@@ -195,7 +199,7 @@ void sharedErrorMember;
 
 // Failure names: built-in names are a literal union, and application names
 // are exactly the error catalog's keys, inferred by createExecutor.
-type FailureName<
+type FailureKind<
   Catalog extends Record<string, { title: string; code: number }> = Record<
     never,
     never
@@ -203,20 +207,34 @@ type FailureName<
 > = Extract<
   Awaited<ReturnType<ReturnType<typeof createExecutor<object, Catalog>>>>,
   { error: unknown }
->["error"]["name"];
+>["error"]["kind"];
 type AppCatalog = { "not-configured": { title: string; code: number } };
-const typedFailureNames: [
-  ExecutionFailure["name"] extends string ? true : false,
-  string extends ExecutionFailure["name"] ? false : true,
-  Extract<ExecutionFailure["name"], "forbidden">,
-  "not-configured" extends ExecutionFailure<"not-configured">["name"]
+const typedFailureKinds: [
+  ExecutionFailure["kind"] extends string ? true : false,
+  string extends ExecutionFailure["kind"] ? false : true,
+  Extract<ExecutionFailure["kind"], "forbidden">,
+  "not-configured" extends ExecutionFailure<"not-configured">["kind"]
     ? true
     : false,
-  "not-configured" extends FailureName ? false : true,
-  "not-configured" extends FailureName<AppCatalog> ? true : false,
-  "unknown" extends FailureName<AppCatalog> ? false : true,
+  "not-configured" extends FailureKind ? false : true,
+  "not-configured" extends FailureKind<AppCatalog> ? true : false,
+  "unknown" extends FailureKind<AppCatalog> ? false : true,
 ] = [true, true, "forbidden", true, true, true, true];
-void typedFailureNames;
+void typedFailureKinds;
+
+// One discriminator works across the public error channels.
+type ReturnedError<R> = Extract<Awaited<R>, { error: unknown }>["error"];
+type PublicFailure =
+  | ExecutionFailure
+  | NotificationFailure
+  | PreHandlerFailure
+  | RpcClientFailure
+  | DiscoveryMismatch
+  | RpcConfigurationError
+  | ReturnedError<ReturnType<WebDispatcher<object>["invoke"]>>
+  | ReturnedError<ReturnType<typeof generateContractFiles>>;
+const failureKind = (failure: PublicFailure): string => failure.kind;
+void failureKind;
 
 const require = createRequire(import.meta.url);
 
@@ -289,7 +307,7 @@ for (const format of ["esm", "cjs"] as const) {
       [
         ...(format === "esm" ? ["--input-type=module"] : []),
         "-e",
-        `${load}\ngenerateContractFiles({ mode: "check", spec: "examples/tracer/openrpc.json", out: "examples/tracer/generated" });`,
+        `${load}\nconst result = generateContractFiles({ mode: "check", spec: "examples/tracer/openrpc.json", out: "examples/tracer/generated" }); if (!result.isOk()) throw result.error;`,
       ],
       { encoding: "utf8" },
     );

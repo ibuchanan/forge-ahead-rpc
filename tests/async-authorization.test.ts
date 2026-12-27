@@ -96,7 +96,7 @@ test("an asynchronous authorize that resolves anything but true denies", async (
       await outcomeOf(
         dispatcher.invoke("note.write", { text: "x" }, {}, audit),
       ),
-    ).toEqual({ error: forbidden });
+    ).toEqual({ error: { kind: "forbidden", ...forbidden } });
     expect(events).toEqual(["authorization:denied:note.write"]);
   }
 });
@@ -133,7 +133,7 @@ test("a failing authorization hook denies and is audited as unavailable", async 
     const outcome = await outcomeOf(
       web(overrides).invoke(method, params, {}, audit),
     );
-    expect(outcome).toEqual({ error: forbidden });
+    expect(outcome).toEqual({ error: { kind: "forbidden", ...forbidden } });
     expect(JSON.stringify(outcome)).not.toContain("private");
     expect(events).toEqual([`authorization:unavailable:${method}`]);
   }
@@ -199,7 +199,11 @@ test("an unselected method is not found without consulting authorize", async () 
     }).invoke("note.write", { text: "x" }, {}),
   );
   expect(outcome).toEqual({
-    error: { code: -32601, message: "Method not found" },
+    error: {
+      kind: "method-not-found",
+      code: -32601,
+      message: "Method not found",
+    },
   });
   expect(calls).toBe(0);
 });

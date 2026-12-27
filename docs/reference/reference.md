@@ -21,8 +21,10 @@ Only these entry-point exports are supported; other source modules and generated
 ## Configuration errors
 
 The package root exports `RpcConfigurationError` and its `RpcConfigurationErrorKind` type.
-Configuration checks throw this error synchronously, except `checkDiscovery`,
-which returns it as a `Result` failure.
+Invalid setup throws this error synchronously, including invalid catalogs or
+selections passed to `checkDiscovery`. Dispatcher construction also throws if
+reviewed artifacts drift. Standalone `generateContractFiles` in check mode
+returns artifact drift as an `Err` instead.
 Use `instanceof RpcConfigurationError` and branch on `error.kind`:
 
 - `catalog-invalid`: The OpenRPC or application error catalog is invalid.
@@ -58,10 +60,12 @@ empty and the other artifacts are unchanged.
 `generateContractFiles({ mode, spec, out })` reads the catalog at `spec`,
 generates it with `basename(spec)` as the source, and either writes every
 artifact into `out` (`mode: "generate"`, creating the directory) or checks them
-without writing (`mode: "check"`). If any artifacts are missing or differ,
-check throws an `RpcConfigurationError` with `kind: "contract-drift"` and a
-read-only `drift` list of `{ artifact, reason }` entries. `artifact` is the
-output path and `reason` is `"missing"` or `"differs"`. The message still names
+without writing (`mode: "check"`). Both modes return a synchronous
+`Result<void, Extract<RpcConfigurationError, { kind: "contract-drift" }>>`.
+A successful write or a matching check returns `Ok`. If any artifacts are
+missing or differ, check mode returns an `Err` with `kind: "contract-drift"`
+and a read-only `drift` list of `{ artifact, reason }` entries. `artifact` is
+the output path and `reason` is `"missing"` or `"differs"`. The message names
 each affected file and ends `run generate`. Reviewed artifacts checked at
 runtime use their descriptive name (for example, `web policy`) instead of an
 output path.
@@ -73,7 +77,7 @@ and works from ESM and CommonJS consumers.
 
 `createExecutor(options)` returns `execute(method, params, trustedContext)`,
 a promise of `@forge-ahead/errors` `Result` whose failure is an
-`ExecutionFailure<Name>`, `{ name, data? }`. Its `name` is one of the
+`ExecutionFailure<Name>`, `{ kind, data? }`. Its `kind` is one of the
 built-in error names (`parse-error`, `invalid-request`, `method-not-found`,
 `invalid-params`, `internal-error`, `command-failed`, `forbidden`) or one of
 the `errorCatalog` keys, which `createExecutor` infers as `Name`. Without a
@@ -103,8 +107,9 @@ matched by its registered `code`, not its `type`; unknown codes and codes reserv
 for the dispatcher become `command-failed`. None of the problem's members,
 including `detail`, `instance`, and extensions, is published. Only the named
 object form adds explicit public JSON `data` to the JSON-RPC error (and to
-`invoke` failures). The generated `HandlerMap<Context, Failure>` constrains
-`Failure` to these supported forms.
+`invoke` failures). Handler inputs still use `name`; the library normalizes
+it to `kind` in execution failures. The generated `HandlerMap<Context, Failure>`
+constrains `Failure` to these supported forms.
 
 `data.remediation` is reserved on every Command. A hint must be a plain object
 with exactly `action` and `message`: the action must be declared for that
@@ -124,7 +129,7 @@ match the catalog. A description mismatch fails construction with
 All four entry points accept a synchronous `remediation(failure)` callback.
 It runs only when a Command with declared actions fails input validation or
 web authorization before its handler runs. The callback receives only
-`{ method, name, entry }` and, for `forbidden`, `reason` (`denied` or
+`{ method, kind, entry }` and, when `kind` is `forbidden`, `reason` (`denied` or
 `unavailable`, as recorded in the authorization audit). `entry` is `execute`,
 `invoke`, or `dispatch` (including the webtrigger). Authorization refusal
 still takes precedence over input validation. Discovery, authentication,
@@ -138,14 +143,14 @@ For a typed app callback, narrow `method` and check `action` against the generat
 `RemediationAction<typeof method>`. Returning `undefined`, throwing, or
 producing invalid advice leaves the original failure unchanged. Valid advice
 is returned as `data: { remediation: { action, message } }` without changing the
-failure name, code, message, or request ID.
+failure kind, code, message, or request ID.
 
 The remaining `data` must be a plain JSON value: null, booleans, strings,
 finite numbers, arrays, and plain objects, with no cycles, functions, class
 instances, or `undefined`. Invalid `data` fails the call as `internal-error`
 without `data`. Reserved names, unregistered names, and thrown exceptions
 never produce `data`; the library never copies exception or request content.
-`createExecutor` failures carry the same `data` as `{ name, data }`.
+`createExecutor` failures carry the same public `data` alongside `kind`.
 
 `createDispatcher(options)` returns `dispatch(request, trustedContext)`, a
 promise of one JSON-RPC response. `request` may be a parsed value or a JSON
@@ -180,8 +185,9 @@ only; they do not provide idempotency or replay protection.
 `resolveRpcProblem(nameOrCode, errorCatalog?, { detail, instance }?)` returns an
 `@forge-ahead/errors` `DomainProblemDetails` value, or `undefined` if the name or
 code is not registered. Pass the same `errorCatalog` used to configure the
-executor or dispatcher. Use `failure.name` for an executor or notifier failure,
-or `failure.code` for a client failure whose `kind` is `"rpc"`.
+executor or dispatcher. Use `failure.kind` for an executor or notifier failure,
+or `failure.code` for a direct web `invoke` failure or a client failure whose
+`kind` is `"rpc"`.
 
 Built-in defaults come from `rpcErrorCatalog`. App entries supply their
 registered title, code, and optional `type` and `status`. An omitted type uses
@@ -226,12 +232,12 @@ const result = await notify("publication.published", {
 
 `notify` validates `{ jsonrpc: "2.0", method, params }` before calling `send`
 once. The envelope has no `id`. The result is `ok` with the value returned or
-resolved by `send`. An unknown name returns `err({ name: "method-not-found" })`;
-invalid payloads return `err({ name: "invalid-params" })`. Neither calls `send`.
-A throw or rejection from `send` returns `err({ name: "send-failed", cause })`,
+resolved by `send`. An unknown name returns `err({ kind: "method-not-found" })`;
+invalid payloads return `err({ kind: "invalid-params" })`. Neither calls `send`.
+A throw or rejection from `send` returns `err({ kind: "send-failed", cause })`,
 where `cause` is the original thrown or rejected value. Instead of catching a
 rejected `notify` call for delivery failures, check `result.isErr()` and narrow
-`result.error.name`. `NotificationFailure` is exported from `forge-ahead-rpc`.
+`result.error.kind`. `NotificationFailure` is exported from `forge-ahead-rpc`.
 The app owns delivery, retry, and deduplication policies; the notifier does not
 queue or retry. Inbound dispatch still rejects envelopes without an `id`.
 
@@ -289,10 +295,12 @@ Discovery makes no product call as the user, so `"asApp"` is passed and
 `invoke(method, params, trustedContext, audit?)` runs one web Command for a
 Forge resolver, Rovo action, or Automation action. It returns a
 `Result` instead of a JSON-RPC envelope: success holds the validated result,
-and failure holds only the public `{ code, message }` that `dispatch` would
-frame, plus any valid handler `data`. `dispatch` validates the envelope, answers `rpc.discover`, and frames
-the `invoke` outcome, so both apply the same selection, `authorize`,
-`canActAsUser` check for `asUser`, validation, and audit events.
+and failure holds `{ kind, code, message, data? }`. Match on `kind`, a built-in
+error name or a registered application error name. Only `invoke` includes
+`kind`; the `dispatch` wire error remains `{ code, message, data? }`. Both
+apply the same selection, `authorize`, `canActAsUser` check for `asUser`,
+validation, and audit events. `dispatch` also validates the envelope and
+answers `rpc.discover`.
 
 - **Unselected, internal, or unknown methods:** fail with `-32601 Method not
   found` and audit authorization as `unknown`.
@@ -333,7 +341,7 @@ The view keeps `summary`, `description`, declared `errors`, `x-retryable-errors`
 
 `checkDiscovery(client, catalog, selection?)` calls `rpc.discover` through a Result-returning client, such as one from `createRpcClient` in `forge-ahead-rpc/client`. It compares the result with `publishedDocument(catalog, selection)`. Pass the installation's `selection` map when the deployment serves a per-installation view; omit it for the reviewed maximum.
 
-The return type is `ResultAsync<{ digest: string }, DiscoveryMismatch | RpcClientFailure | RpcConfigurationError>`. Await it and use `isOk()` or `isErr()` to narrow the result. Invalid catalog or selection configuration returns an `RpcConfigurationError` in the Result without sending a request. Unexpected exceptions are not converted to Result errors.
+The return type is `ResultAsync<{ digest: string }, DiscoveryMismatch | RpcClientFailure>`. Await it and use `isOk()` or `isErr()` to narrow the result, then branch on `result.error.kind` for failures. An invalid local catalog or selection throws `RpcConfigurationError` synchronously, before sending a request. Unexpected exceptions are not converted to Result errors.
 
 - **Match:** the success value is `{ digest }`, where `digest` is `sha256:` plus the hex SHA-256 of the expected view serialized with sorted object keys. Key order does not change it; record it with deployed runs.
 - **Mismatch:** the error value is a `DiscoveryMismatch`: `kind: "discovery-mismatch"`, the same `digest`, and `differences`:

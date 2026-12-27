@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -10,8 +11,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { generateContract, generateContractFiles } from "../src/generator";
 import { RpcConfigurationError } from "../src/index";
 
@@ -20,7 +20,7 @@ const catalog = JSON.parse(readFileSync(spec, "utf8"));
 const committed = "examples/tracer/generated";
 
 function withOutput(run: (out: string) => void) {
-  const dir = mkdtempSync(join(tmpdir(), "tmp_rovo_generator_"));
+  const dir = mkdtempSync("tmp_rovodev_generator_");
   try {
     run(join(dir, "generated"));
   } finally {
@@ -38,11 +38,13 @@ const snapshot = (dir: string) =>
 
 test("generate writes the committed artifacts and check then passes", () => {
   withOutput((out) => {
-    generateContractFiles({ mode: "generate", spec, out });
+    expect(generateContractFiles({ mode: "generate", spec, out }).isOk()).toBe(
+      true,
+    );
     expect(snapshot(out)).toEqual(snapshot(committed));
-    expect(() =>
-      generateContractFiles({ mode: "check", spec, out }),
-    ).not.toThrow();
+    expect(generateContractFiles({ mode: "check", spec, out }).isOk()).toBe(
+      true,
+    );
   });
 });
 
@@ -54,23 +56,41 @@ test("check reports every missing or differing artifact without modifying it", (
     unlinkSync(missing);
     writeFileSync(differs, "edited");
 
-    assert.throws(
-      () => generateContractFiles({ mode: "check", spec, out }),
-      (error) => {
-        assert.ok(error instanceof RpcConfigurationError);
-        assert.equal(error.kind, "contract-drift");
-        expect(error.drift).toEqual([
-          { artifact: missing, reason: "missing" },
-          { artifact: differs, reason: "differs" },
-        ]);
-        expect(error.message).toBe(
-          `Generated artifact drift: ${missing} is missing, ${differs} differs; run generate`,
-        );
-        return true;
-      },
+    const result = generateContractFiles({ mode: "check", spec, out });
+    if (!result.isErr()) throw new Error("Expected generated artifact drift");
+    expect(result.error.kind).toBe("contract-drift");
+    expect(result.error.drift).toEqual([
+      { artifact: missing, reason: "missing" },
+      { artifact: differs, reason: "differs" },
+    ]);
+    expect(result.error.message).toBe(
+      `Generated artifact drift: ${missing} is missing, ${differs} differs; run generate`,
     );
     expect(readdirSync(out)).not.toContain("validators.d.ts");
     expect(readFileSync(differs, "utf8")).toBe("edited");
+  });
+});
+
+test("the tracer CLI reports drift to stderr and exits nonzero", () => {
+  withOutput((out) => {
+    const cwd = dirname(out);
+    const fixtureSpec = join(cwd, spec);
+    mkdirSync(dirname(fixtureSpec), { recursive: true });
+    writeFileSync(fixtureSpec, readFileSync(spec));
+
+    const result = spawnSync(
+      process.execPath,
+      ["run", resolve("examples/tracer/generate.ts"), "check"],
+      { cwd, encoding: "utf8" },
+    );
+    expect(result.status, result.stderr).toBe(1);
+    expect(
+      result.stderr.startsWith(
+        `Generated artifact drift: ${join(committed, "contract.ts")} is missing`,
+      ),
+    ).toBe(true);
+    expect(result.stderr).toContain("; run generate");
+    expect(() => readdirSync(join(cwd, committed))).toThrow();
   });
 });
 
@@ -85,6 +105,18 @@ test("an unknown mode is rejected before reading the catalog or writing output",
     expect(() => readdirSync(out)).toThrow();
   });
 });
+
+test.each(["generate", "check"])(
+  "%s throws on a missing catalog file",
+  (mode) => {
+    withOutput((out) => {
+      const spec = join(dirname(out), "missing.json");
+      assert.throws(() => generateContractFiles({ mode, spec, out }), {
+        code: "ENOENT",
+      });
+    });
+  },
+);
 
 test.each([
   ["generate", "{}"],

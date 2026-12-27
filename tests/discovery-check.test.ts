@@ -145,20 +145,26 @@ test.each([
     selection: { "issue.read": "asApp" as const },
   },
 ])(
-  "returns $kind without calling the client",
-  async ({ kind, input, selection }) => {
-    const result = await checkDiscovery(
-      {
-        call: () =>
-          expect.unreachable("invalid configuration must not send a request"),
-      },
-      input,
-      selection,
+  "throws $kind synchronously without calling the client",
+  ({ kind, input, selection }) => {
+    let called = false;
+    expect(() =>
+      checkDiscovery(
+        {
+          call: () => {
+            called = true;
+            return expect.unreachable(
+              "invalid configuration must not send a request",
+            );
+          },
+        },
+        input,
+        selection,
+      ),
+    ).toThrow(
+      expect.objectContaining({ name: RpcConfigurationError.name, kind }),
     );
-    if (result.isOk())
-      return expect.unreachable("expected a configuration failure");
-    expect(result.error).toBeInstanceOf(RpcConfigurationError);
-    expect(result.error.kind).toBe(kind);
+    expect(called).toBe(false);
   },
 );
 

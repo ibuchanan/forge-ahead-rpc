@@ -75,11 +75,11 @@ test.each([
     error: { ...invalidParams, ...details },
   });
   expect(await createExecutor(options)(method, {}, {})).toEqual(
-    err({ name: "invalid-params", ...details }),
+    err({ kind: "invalid-params", ...details }),
   );
   expect(remediation.mock.calls).toEqual([
-    [{ method, name: "invalid-params", entry: "dispatch" }],
-    [{ method, name: "invalid-params", entry: "execute" }],
+    [{ method, kind: "invalid-params", entry: "dispatch" }],
+    [{ method, kind: "invalid-params", entry: "execute" }],
   ]);
   expect(handler).not.toHaveBeenCalled();
 });

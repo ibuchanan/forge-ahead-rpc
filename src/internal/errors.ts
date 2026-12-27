@@ -9,7 +9,7 @@ import { RpcConfigurationError } from "./configuration-error";
 
 export type ErrorMember = { code: number; message: string; data?: unknown };
 export type ErrorFailure<Name extends string = string> = {
-  name: Name;
+  kind: Name;
   data?: unknown;
 };
 
@@ -152,7 +152,7 @@ export function errorMember(
   failure: ErrorFailure,
 ): ErrorMember {
   return {
-    ...errors.member(failure.name),
+    ...errors.member(failure.kind),
     ...(Object.hasOwn(failure, "data") && { data: failure.data }),
   };
 }

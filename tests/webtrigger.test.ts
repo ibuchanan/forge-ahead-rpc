@@ -66,12 +66,12 @@ type Options = ReturnType<typeof fixture>["options"];
 const forgeContext = { installation: { id: "trusted" } };
 
 test.each([
-  [-32042, -32042, "Account missing"],
-  [-32043, -32000, "Command failed"],
-  [-32700, -32000, "Command failed"],
+  [-32042, -32042, "Account missing", "account-missing"],
+  [-32043, -32000, "Command failed", "command-failed"],
+  [-32700, -32000, "Command failed", "command-failed"],
 ] as const)(
   "catalog problem %i stays private across dispatch, invoke, and HTTP",
-  async (code, publicCode, message) => {
+  async (code, publicCode, message, kind) => {
     const { options } = fixture();
     const errorCatalog = {
       "account-missing": { code: -32042, title: "Account missing" },
@@ -97,7 +97,7 @@ test.each([
     expect(await createDispatcher(setup)(frame, context)).toEqual(expected);
     expect(
       await createWebDispatcher(setup).invoke("write.one", {}, context),
-    ).toEqual(err(error));
+    ).toEqual(err({ kind, ...error }));
     const response = await createWebtrigger(setup)(request(), forgeContext);
     expect(JSON.parse(response.body)).toEqual(expected);
   },
@@ -155,7 +155,7 @@ test("webtrigger remedies rejected inputs only after transport and authenticatio
     },
   });
   expect(failures).toEqual([
-    { method: "write.one", name: "invalid-params", entry: "dispatch" },
+    { method: "write.one", kind: "invalid-params", entry: "dispatch" },
   ]);
   expect(calls).toEqual([]);
 });

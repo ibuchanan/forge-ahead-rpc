@@ -6,8 +6,8 @@ export type PreHandlerFailure = {
   method: string;
   entry: "execute" | "dispatch" | "invoke";
 } & (
-  | { name: "invalid-params"; reason?: never }
-  | { name: "forbidden"; reason: "denied" | "unavailable" }
+  | { kind: "invalid-params"; reason?: never }
+  | { kind: "forbidden"; reason: "denied" | "unavailable" }
 );
 
 export type RemediationOptions = {
@@ -79,8 +79,8 @@ export function createRemediation(options: RemediationOptions) {
 
   function preHandlerFailure(
     failure: PreHandlerFailure,
-  ): ErrorFailure<PreHandlerFailure["name"]> {
-    const { method, name } = failure;
+  ): ErrorFailure<PreHandlerFailure["kind"]> {
+    const { method, kind } = failure;
     const actions = actionsFor(method);
     if (actions.length) {
       try {
@@ -90,12 +90,12 @@ export function createRemediation(options: RemediationOptions) {
           actions,
           ownValue(options.remediationDescriptions, method),
         );
-        if (hint) return { name, data: { remediation: hint } };
+        if (hint) return { kind, data: { remediation: hint } };
       } catch {
         // Advice is optional; preserve the original failure.
       }
     }
-    return { name };
+    return { kind };
   }
 
   return { handlerData, preHandlerFailure };

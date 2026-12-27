@@ -46,16 +46,16 @@ function handlerFailure<ApplicationName extends string>(
     const registered = errors.nameByCode(error.code);
     const name =
       registered === undefined ? undefined : errors.reportable(registered);
-    return { name: name ?? "command-failed" };
+    return { kind: name ?? "command-failed" };
   }
   const explicit = isPlainObject(error) ? error : undefined;
   const reported = explicit ? explicit["name"] : error;
-  const name =
+  const kind =
     typeof reported === "string" ? errors.reportable(reported) : undefined;
-  if (!name) return { name: "command-failed" };
-  if (!explicit || !Object.hasOwn(explicit, "data")) return { name };
+  if (!kind) return { kind: "command-failed" };
+  if (!explicit || !Object.hasOwn(explicit, "data")) return { kind };
   const data = sanitizeData(explicit["data"]);
-  return isJsonValue(data) ? { name, data } : { name: "internal-error" };
+  return isJsonValue(data) ? { kind, data } : { kind: "internal-error" };
 }
 
 type Command<Context> = {
@@ -98,7 +98,7 @@ export function executor<
     invalidParams: () => ExecutionFailure,
   ): Promise<Result<unknown, ExecutionFailure<ApplicationName>>> => {
     const command = commands.get(method);
-    if (!command) return err({ name: "method-not-found" });
+    if (!command) return err({ kind: "method-not-found" });
     const { handler, input, output } = command;
     if (!input(params)) return err(invalidParams());
     const result = await handler(params as never, context);
@@ -110,6 +110,6 @@ export function executor<
       );
     return output(result.value)
       ? ok(result.value)
-      : err({ name: "internal-error" });
+      : err({ kind: "internal-error" });
   };
 }

@@ -105,20 +105,28 @@ test("external schemas without an ID report per-file drift without publishing to
       generateContractFiles(contractOnly);
       generateContractFiles(options);
       const check = { ...options, mode: "check" };
-      generateContractFiles(check);
+      expect(generateContractFiles(check).isOk()).toBe(true);
       // External schemas don't change any artifact consumed by the dispatcher.
-      generateContractFiles({ ...contractOnly, mode: "check" });
+      expect(
+        generateContractFiles({ ...contractOnly, mode: "check" }).isOk(),
+      ).toBe(true);
       writeFileSync(path, JSON.stringify({ type: "integer" }));
-      expect(() => generateContractFiles(check)).toThrow(
-        `${out}.js differs, ${out}.d.ts differs`,
-      );
+      const changed = generateContractFiles(check);
+      if (!changed.isErr()) throw new Error("Expected external schema drift");
+      expect(changed.error.drift).toEqual([
+        { artifact: `${out}.js`, reason: "differs" },
+        { artifact: `${out}.d.ts`, reason: "differs" },
+      ]);
       expect(readFileSync(`${out}.d.ts`, "utf8")).toContain(
         "Frontmatter = string",
       );
       rmSync(`${out}.js`);
-      expect(() => generateContractFiles(check)).toThrow(
-        `${out}.js is missing`,
-      );
+      const missing = generateContractFiles(check);
+      if (!missing.isErr()) throw new Error("Expected external schema drift");
+      expect(missing.error.drift).toContainEqual({
+        artifact: `${out}.js`,
+        reason: "missing",
+      });
     },
     { type: "string" },
   );

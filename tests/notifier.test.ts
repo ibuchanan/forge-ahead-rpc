@@ -97,7 +97,7 @@ test.each(["throw", "reject"])(
     const result = await notify(name, { title: "Published" });
     if (!result.isErr()) throw new Error("Expected a send failure");
     const error = result.error;
-    if (error.name !== "send-failed") throw new Error("Expected send-failed");
+    if (error.kind !== "send-failed") throw new Error("Expected send-failed");
     expect(error.cause).toBe(failure);
     expect(attempts).toBe(1);
   },

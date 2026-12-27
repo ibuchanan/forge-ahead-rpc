@@ -43,7 +43,7 @@ test("executor reports a created catalog problem by its registered code", async 
   });
   expect(
     await execute("account.rename", { name: "Ada" }, { prefix: "Hello " }),
-  ).toEqual(err({ name: "account-missing" }));
+  ).toEqual(err({ kind: "account-missing" }));
 });
 
 test("executor returns semantic outcomes with trusted context separate from input", async () => {
@@ -53,13 +53,13 @@ test("executor returns semantic outcomes with trusted context separate from inpu
   ).toEqual(ok("Hello Ada"));
   expect(
     await execute("account.rename", { name: "blocked" }, { prefix: "Hello " }),
-  ).toEqual(err({ name: "command-failed" }));
+  ).toEqual(err({ kind: "command-failed" }));
   expect(
     await execute("unknown", { name: "Ada" }, { prefix: "Hello " }),
-  ).toEqual(err({ name: "method-not-found" }));
+  ).toEqual(err({ kind: "method-not-found" }));
   expect(
     await execute("account.rename", { name: 3 }, { prefix: "Hello " }),
-  ).toEqual(err({ name: "invalid-params" }));
+  ).toEqual(err({ kind: "invalid-params" }));
 });
 
 test("executor runs a critical Command without requiring an audit acknowledgment", async () => {
@@ -80,7 +80,7 @@ test("an undeclared handler hint is stripped without changing the failure", asyn
   });
   expect(
     await execute("account.rename", { name: "Ada" }, { prefix: "" }),
-  ).toEqual(err({ name: "command-failed", data: { detail: "Offline" } }));
+  ).toEqual(err({ kind: "command-failed", data: { detail: "Offline" } }));
 });
 
 test("executor remedies rejected params without running the handler", async () => {
@@ -102,14 +102,14 @@ test("executor remedies rejected params without running the handler", async () =
     await execute("account.rename", { name: 3 }, { prefix: "private" }),
   ).toEqual(
     err({
-      name: "invalid-params",
+      kind: "invalid-params",
       data: {
         remediation: { action: "correct_input", message: "Enter a name" },
       },
     }),
   );
   expect(calls).toEqual([
-    { method: "account.rename", name: "invalid-params", entry: "execute" },
+    { method: "account.rename", kind: "invalid-params", entry: "execute" },
   ]);
 });
 
@@ -137,7 +137,7 @@ test("invalid advice cannot replace an executor failure", async () => {
     });
     expect(
       await execute("account.rename", { name: 3 }, { prefix: "private" }),
-    ).toEqual(err({ name: "invalid-params" }));
+    ).toEqual(err({ kind: "invalid-params" }));
   }
 });
 
@@ -163,6 +163,6 @@ test("executor routes the commands configured at construction", async () => {
     await execute("account.rename", { name: "Ada" }, { prefix: "Hello " }),
   ).toEqual(ok("Hello Ada"));
   expect(await execute("account.added", {}, { prefix: "" })).toEqual(
-    err({ name: "method-not-found" }),
+    err({ kind: "method-not-found" }),
   );
 });
