@@ -2,14 +2,63 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-27
 
-- Pass a caller-bound reader as `{ reader }` after the optional audit session
-  in reviewed web dispatcher `dispatch` and `invoke` calls.
-- `jiraBasicAuthenticator()` returns a `WebtriggerAuthenticator`
-  (`{ name, authenticate, requires }`) so its construction requirements can't
-  be lost by wrapping. `createWebtrigger` also accepts one from app
-  authenticators.
+### 🚀 Features
+
+- _(rpc)_ 01 Enforce contract-declared app authorities
+- _(webtrigger)_ 02 Gate admission by environment
+- _(webtrigger)_ 03 Resolve trusted Jira site installations
+- _(webtrigger)_ 04 Hand off caller-scoped user readers
+- _(rpc)_ 05 Ship the Jira administer authority
+- _(webtrigger)_ 06 Verify Jira Basic credentials
+- _(webtrigger)_ 07 Require authorities for Basic admission
+- _(webtrigger)_ 08 Export Jira Basic admission
+- _(rpc)_ 06 Export named Authority types
+- _(types)_ 15 Export names for public RPC signatures
+- _(discovery)_ 17 Ship a standalone discovery entry
+- _(webtrigger)_ [**breaking**] Carry authenticator requirements
+
+### 🐛 Bug Fixes
+
+- _(webtrigger)_ 02 Audit failed installation selection
+- _(authority)_ Classify authority drift as contract drift
+- _(jira)_ Reject inherited installation context
+
+### 🚜 Refactor
+
+- _(webtrigger)_ 03 Bundle per-call trusted inputs
+- _(webtrigger)_ 04 Share authentication result types
+- _(webtrigger)_ 05 Consolidate authority checks
+- _(webtrigger)_ 07 Extract the environment gate
+- _(webtrigger)_ 08 Let authenticators declare requirements
+- _(webtrigger)_ 09 Make admission stages explicit
+- _(rpc)_ 10 Consolidate Command admission
+- _(config)_ Centralize configuration error construction
+- _(generator)_ 12 Share schema profile checks
+- _(catalog)_ 13 Simplify parsing and publishing
+- _(generator)_ 14 Split planning, writing and checking
+- _(errors)_ 16 Defer built-in catalog construction
+- _(errors)_ Extract the shared failure constructor
+- _(schema)_ Define rules per schema profile
+- _(generator)_ Simplify Ajv helper detection
+- _(dispatch)_ Separate admission from execution
+
+### 📚 Documentation
+
+- Organize RPC reference and specs by entry point
+- Specify authorities and development Basic admission
+- _(spec)_ Record the authority drift question
+- _(profile)_ 18 Clarify production-only package selection
+
+### 🧪 Testing
+
+- _(webtrigger)_ 01 Split development Basic admission tests
+- _(generator)_ 12 Pin external schema profile behavior
+
+### ⚙️ Miscellaneous Tasks
+
+- _(tooling)_ 19 Run lint tasks in parallel with Bun
 
 ## [0.3.0] - 2026-12-27
 
@@ -95,6 +144,10 @@ All notable changes to this project are documented here.
 - 01 Pin audit event sequences
 - Fix envelope JSON round-trip expectation
 - 01 Pin remediation and audit criticality
+
+### ⚙️ Miscellaneous Tasks
+
+- _(release)_ V0.3.0
 
 ### ◀️ Revert
 
