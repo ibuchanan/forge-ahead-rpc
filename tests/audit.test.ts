@@ -1,6 +1,12 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
+import { setImmediate } from "node:timers/promises";
 import { err, ok } from "@forge-ahead/errors";
-import { createWebtrigger, type WebtriggerRequest } from "../src/webtrigger";
+import {
+  type AuditEvent,
+  type AuditPhase,
+  createWebtrigger,
+  type WebtriggerRequest,
+} from "../src/webtrigger";
 
 const catalog = {
   openrpc: "1.3.2",
@@ -175,20 +181,45 @@ test("an authenticated answer without an object principal is unavailable", async
   }
 });
 
-test("unacknowledged timeout prevents critical execution even if delivery is uncertain", async () => {
-  calls.length = 0;
-  const response = await createWebtrigger({
+test("a late audit acknowledgement does not run a critical Command after timeout", async () => {
+  const attempt = Promise.withResolvers<void>();
+  const write = mock(async () => ok("saved"));
+  const publish = mock((event: AuditEvent) =>
+    event.type === "com.forge-ahead.rpc.attempt"
+      ? attempt.promise
+      : Promise.resolve(),
+  );
+  const onFailure = mock((_phase: AuditPhase) => {});
+  const invocation = createWebtrigger({
     ...options,
-    audit: {
-      ...options.audit,
-      timeoutMs: 5,
-      publish: async (event: { type: string }) => {
-        if (event.type.endsWith(".attempt")) await new Promise<void>(() => {});
-      },
-    },
+    handlers: { "write.one": write },
+    audit: { ...options.audit, timeoutMs: 5, publish, onFailure },
   })(request, trusted);
-  expect(JSON.parse(response.body).error.code).toBe(-32603);
-  expect(calls).toEqual(["failure"]);
+
+  const failure = {
+    jsonrpc: "2.0",
+    id: 7,
+    error: { code: -32603, message: "Internal error" },
+  };
+  const response = await invocation;
+  expect(JSON.parse(response.body)).toEqual(failure);
+  expect(write).not.toHaveBeenCalled();
+  expect(onFailure.mock.calls).toEqual([["attempt"]]);
+  expect(publish).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "com.forge-ahead.rpc.attempt" }),
+  );
+  expect(publish).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: "com.forge-ahead.rpc.outcome",
+      data: expect.objectContaining({ method: "write.one", reason: "failed" }),
+    }),
+  );
+
+  attempt.resolve();
+  // Let work triggered by the acknowledgement run before checking the handler.
+  await setImmediate();
+  expect(write).not.toHaveBeenCalled();
+  expect(JSON.parse(response.body)).toEqual(failure);
 });
 
 test("rejected authentication emits a safe best-effort event without changing its status", async () => {

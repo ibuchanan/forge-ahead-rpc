@@ -444,11 +444,15 @@ Authentication and authorization decisions are published best-effort;
 a publication failure calls `onFailure` without changing the 401/403/503
 or denial. Critical attempts must receive acknowledgement before the handler
 starts; publication rejection or timeout returns a sanitized JSON-RPC internal
-error without executing it, even if delivery may have occurred. An outcome
-publication failure calls `onFailure` but does not turn a successful write
-into a retryable error. No rollback, automatic retry, audit completeness,
-or durable retention is claimed. In-memory dispatcher tests can run without
-a publisher; this does not verify deployed audit security.
+error without executing it. The timeout bounds the wait for acknowledgement;
+it does not cancel publication. A missing acknowledgement does not mean the
+sink did not receive the event, and a late acknowledgement does not run the
+blocked Command.
+
+An outcome publication failure calls `onFailure` but does not turn a
+successful write into a retryable error. No rollback, automatic retry, audit
+completeness, or durable retention is claimed. In-memory dispatcher tests can
+run without a publisher; this does not verify deployed audit security.
 
 ### Audit sessions
 
