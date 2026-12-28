@@ -121,6 +121,38 @@ test("generate writes the committed artifacts and check then passes", () => {
   });
 });
 
+test("check can inspect partial output after a failed artifact write", () => {
+  withOutput((out) => {
+    const blocked = join(out, "remediation.ts");
+    mkdirSync(blocked, { recursive: true });
+
+    expect(() =>
+      generateContractFiles({ mode: "generate", spec, out }),
+    ).toThrow(expect.objectContaining({ code: "EISDIR", path: blocked }));
+    expect(readFileSync(join(out, "contract.ts"), "utf8")).toBe(
+      readFileSync(join(committed, "contract.ts"), "utf8"),
+    );
+
+    rmSync(blocked, { recursive: true });
+    const partial = snapshot(out);
+    const result = generateContractFiles({ mode: "check", spec, out });
+    if (!result.isErr()) throw new Error("Expected generated artifact drift");
+    expect(result.error.kind).toBe("contract-drift");
+    expect(result.error.drift).toContainEqual({
+      artifact: blocked,
+      reason: "missing",
+    });
+    expect(snapshot(out)).toEqual(partial);
+
+    expect(generateContractFiles({ mode: "generate", spec, out }).isOk()).toBe(
+      true,
+    );
+    expect(generateContractFiles({ mode: "check", spec, out }).isOk()).toBe(
+      true,
+    );
+  });
+});
+
 test("check reports every missing or differing artifact without modifying it", () => {
   withOutput((out) => {
     generateContractFiles({ mode: "generate", spec, out });

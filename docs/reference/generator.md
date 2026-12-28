@@ -39,6 +39,12 @@ each affected file and ends `run generate`. Reviewed artifacts checked at
 runtime use their descriptive name (for example, `web policy`) instead of an
 output path.
 
+Generate mode is not atomic across the artifact set. A filesystem write failure
+throws, and artifacts already written are not rolled back. After removing the
+filesystem obstruction, run `check` with the same inputs to identify missing or
+changed artifacts without modifying them. Then rerun `generate` and use `check`
+to confirm the artifacts match.
+
 An invalid catalog or malformed external schema JSON throws `catalog-invalid`
 in either mode, before checking or writing artifacts. For malformed JSON,
 `issue.where` identifies the input file. Scripts must narrow raw mode arguments
