@@ -47,24 +47,30 @@ export function validateWebtriggerRequest(
   if (Buffer.byteLength(request.body, "utf8") > 65_536) return err(413);
   if (request.queryParameters && Object.keys(request.queryParameters).length)
     return err(400);
+  if (!acceptsBody(request.body, onMethod)) return err(400);
+  return ok({ authorization: authorizations[0], body: request.body });
+}
+
+function acceptsBody(
+  body: string,
+  onMethod?: (method: string) => void,
+): boolean {
   try {
-    const parsed: unknown = JSON.parse(request.body);
+    const parsed: unknown = JSON.parse(body);
     if (
       onMethod &&
       isPlainObject(parsed) &&
       typeof parsed["method"] === "string"
     )
       onMethod(parsed["method"]);
-    if (
+    return !(
       parsed !== null &&
       typeof parsed === "object" &&
       "params" in parsed &&
       containsCredentials(parsed.params)
-    )
-      return err(400);
+    );
   } catch (error) {
     // Malformed JSON reaches dispatch after authentication; inspection failures do not.
-    if (!(error instanceof SyntaxError)) return err(400);
+    return error instanceof SyntaxError;
   }
-  return ok({ authorization: authorizations[0], body: request.body });
 }

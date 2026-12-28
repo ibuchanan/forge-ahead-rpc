@@ -62,20 +62,8 @@ function parseReviewMetadata(
       `${where}.authority`,
       "only web-reviewed methods may declare authorities",
     );
-  if (declaresResponse) {
-    if (web !== true)
-      fail(
-        `${where}.response`,
-        "only web-reviewed methods may declare response policy",
-      );
-    if (
-      !isPlainObject(response) ||
-      !Object.hasOwn(response, "store") ||
-      response["store"] !== false ||
-      Object.keys(response).length !== 1
-    )
-      fail(`${where}.response`, "expected { store: false }");
-  }
+  if (declaresResponse)
+    validateResponsePolicy(response, web, `${where}.response`);
   if (web !== true) return;
   if (execution === undefined || audit === undefined)
     fail(where, "invalid reviewed metadata");
@@ -87,6 +75,22 @@ function parseReviewMetadata(
     }),
     ...(declaresResponse && { response: { store: false } }),
   };
+}
+
+function validateResponsePolicy(
+  response: unknown,
+  web: boolean | undefined,
+  where: string,
+): void {
+  if (web !== true)
+    fail(where, "only web-reviewed methods may declare response policy");
+  if (
+    !isPlainObject(response) ||
+    !Object.hasOwn(response, "store") ||
+    response["store"] !== false ||
+    Object.keys(response).length !== 1
+  )
+    fail(where, "expected { store: false }");
 }
 
 function validateErrorMetadata(method: Record<string, unknown>): void {
