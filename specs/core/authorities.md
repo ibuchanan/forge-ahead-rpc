@@ -43,9 +43,9 @@ library, so a runtime table can't redefine what a reviewer approved.
 
 To make the caller-scoped read possible without exposing the credential, an
 authenticator may return a **user reader** alongside the principal. The
-webtrigger passes that reader to authorities on each call. The reader never
-reaches the context factory or handlers. [User-mode execution](../forge/user-mode-execution.md)
-can later reuse it for `asUser` handlers.
+webtrigger passes that reader to Authorities on each call. It never reaches
+the context factory. [User-mode execution](../forge/user-mode-execution.md)
+also makes it available to `asUser` handlers after admission.
 
 Everything is optional. A contract that declares no authorities, and an app
 that registers none, see no change.
@@ -199,8 +199,8 @@ that registers none, see no change.
 - The webtrigger passes the reader in an optional per-call object with a
   `reader` property after the audit session argument. `createWebDispatcher`
   `dispatch` and `invoke` accept the same shape. The admission pipeline carries
-  the bound audit emitter and reader together. The reader never enters
-  `Context`, the context factory, handlers, audit events, or responses.
+  the bound audit emitter and reader together. It does not enter the base
+  context, the context factory, `asApp` handlers, audit events, or responses.
 - The reader is bound per request and never cached.
 - Budgets and timeouts belong to whoever binds the reader. For the
   [Basic authenticator](../webtrigger/development-basic-admission.md), that's
@@ -249,8 +249,8 @@ that registers none, see no change.
     async-authorization suites, and the remediation-and-criticality suite.
   - **Webtrigger:** the `createWebtrigger` handler for the reader handoff,
     covering authenticator-returned readers, malformed readers, and proof
-    that the context factory and handlers never receive the reader. Prior
-    art: the webtrigger suite.
+    that the context factory and `asApp` handlers never receive the reader.
+    Prior art: the webtrigger suite.
 - Order tests record each step to show that authorities run after
   `authorize` and `canActAsUser`, are skipped after a refusal, stop at the
   first refusal, and run before params validation. A Command with invalid

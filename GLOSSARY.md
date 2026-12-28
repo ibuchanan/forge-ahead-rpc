@@ -15,8 +15,8 @@ before its handler runs.
 _Avoid_: role, permission (for the check itself), guard
 
 **User reader**:
-A caller-scoped way for an Authority to read product data using verified
-credentials.
+A caller-scoped way to read product data using verified credentials, available
+to Authorities and to Commands that execute as the caller.
 _Avoid_: user impersonation, principal
 
 ### Remediation

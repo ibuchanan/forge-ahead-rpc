@@ -112,6 +112,7 @@ function fixture(overrides: Overrides = {}) {
     authenticate: async () => ({
       kind: "authenticated",
       principal: { accountId: "verified" },
+      reader: async () => ({ status: 200, body: null }),
     }),
     context: (installation, principal) => ({ installation, principal }),
     audit: {

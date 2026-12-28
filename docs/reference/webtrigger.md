@@ -30,7 +30,8 @@ Import `createWebtrigger` from `forge-ahead-rpc/webtrigger` (the opt-in
 `authenticate(authorization, installation)` (a fresh verification returning
 `{ kind: "authenticated", principal }`, `{ kind: "unauthorized" }`,
 `{ kind: "forbidden" }`, or `{ kind: "unavailable" }`), and
-`context(installation, principal)` (the trusted handler context). Supply
+`context(installation, principal, callPath)` (the trusted base context).
+This adapter passes `callPath` as `"web"`. Supply
 `selection` explicitly; no selection or missing configuration fails closed.
 An app-supplied authenticator is the primary route. The app owns the
 security review and trusted installation binding. The adapter does not
@@ -96,13 +97,25 @@ only the Basic authenticator's fetch, use the `wrap` option.
 An authenticator may optionally return `{ kind: "authenticated", principal,
 reader }`. Bind the [`UserReader`](core.md#command-authorities) to the
 verified caller for that request. The adapter passes `{ reader }` to the
-reviewed dispatcher after the optional audit session. The dispatcher supplies
-the reader only to Command authorities such as
-[`jira:administer`](core.md#command-authorities);
-it is not cached and does not enter the context factory, handlers, audit
-events, or responses. Omit the `reader` property when there is no reader.
-A present non-function value yields HTTP 503 and the `unavailable`
-authentication audit reason, just like a malformed principal.
+reviewed dispatcher. The dispatcher supplies it to Command Authorities and,
+after admission, adds `context.user.request` to a shallow copy of the base
+context for `asUser` handlers only. Use a plain base context object and leave
+`user` to the dispatcher. It does not hand the reader to `asApp` handlers,
+`rpc.discover`, the context factory, or audit publishers, and does not cache
+it or include it in responses.
+
+`jiraBasicAuthenticator()` binds this reader automatically. An `asUser`
+handler can call `await context.user.request("/rest/api/3/myself")`; it
+gets the Jira status and body, not the credential. Use the generated
+`WebHandlerMap` to type handlers by execution mode. `asUser` calls without
+a bound reader fail with `-32001 Not permitted`, even if `canActAsUser`
+returns `true`. If supplied, `canActAsUser` is an additional check that must
+return `true`. Omit the `reader` property from the authentication result
+when there is no reader. A present non-function value yields HTTP 503 and
+the `unavailable` authentication audit reason, just like a malformed principal.
+
+See [Read Jira as the verified caller](../how-to/how-to.md#read-jira-as-the-verified-caller)
+for a Basic admission example.
 
 ### Environment gate
 

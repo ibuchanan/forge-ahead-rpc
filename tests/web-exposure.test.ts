@@ -393,7 +393,7 @@ test("generation and runtime reject malformed reviewed policy with the same mess
   }
 });
 
-test("selected asUser method needs an explicit Forge user-context check", async () => {
+test("selected asUser method requires a bound reader by default", async () => {
   let calls = 0;
   const web = createWebDispatcher({
     ...options,
@@ -480,7 +480,11 @@ test("selected, authorized method executes through the existing validators", asy
     },
   });
   const acknowledged = { emit: async () => true };
-  expect(await web.dispatch(request("public.one"), {}, acknowledged)).toEqual({
+  expect(
+    await web.dispatch(request("public.one"), {}, acknowledged, {
+      reader: async () => ({ status: 200, body: null }),
+    }),
+  ).toEqual({
     jsonrpc: "2.0",
     id: 1,
     result: "done",

@@ -12,6 +12,7 @@ import {
   type CallInputs,
   type DispatcherOptions,
   type JsonRpcResponse,
+  type RpcHandler,
   routableCommands,
 } from "./dispatch";
 import type { ErrorMember } from "./errors";
@@ -20,10 +21,16 @@ import type { OpenRpcDocument } from "./openrpc";
 import { reviewedCatalog } from "./reviewed-catalog";
 import type { UserReader } from "./user-reader";
 
+export type UserHandlerContext<Context> = Context & {
+  readonly user: { readonly request: UserReader };
+};
+
 export type WebOptions<Context> = Omit<
   DispatcherOptions<Context>,
-  "critical"
+  "critical" | "handlers"
 > & {
+  /** Use the generated WebHandlerMap to match each handler to its reviewed mode. */
+  handlers: Record<string, RpcHandler<UserHandlerContext<Context>>>;
   /**
    * Trusted installation policy that makes more Commands critical, never fewer.
    * Only an explicit `true` strengthens; a throw fails the call closed.
@@ -40,7 +47,7 @@ export type WebOptions<Context> = Omit<
     mode: ExecutionMode,
     context: Context,
   ) => boolean | Promise<boolean>;
-  /** Confirm Forge can act as the Jira-verified user in trusted context; required for asUser. */
+  /** Optionally restrict asUser further; a callable reader is always required. */
   canActAsUser?: (context: Context) => boolean | Promise<boolean>;
   /** App-owned checks named by reviewed Commands. */
   authorities?: Readonly<Record<string, Authority<Context>>>;
@@ -48,7 +55,7 @@ export type WebOptions<Context> = Omit<
   authorizeDiscovery?: boolean;
 };
 
-/** Web per-call inputs: the caller-scoped reader goes only to authorities. */
+/** Web per-call inputs: bind the reader separately from the base context. */
 type WebInputs = CallInputs & { reader?: UserReader };
 
 type Dispatcher<Context, Inputs> = {
@@ -128,7 +135,10 @@ export function webDispatcher<Context>(
     try {
       const authorized =
         (await options.authorize?.(method, mode, context)) === true &&
-        (mode !== "asUser" || (await options.canActAsUser?.(context)) === true);
+        (mode !== "asUser" ||
+          ((options.canActAsUser === undefined ||
+            (await options.canActAsUser(context)) === true) &&
+            typeof reader === "function"));
       reason = authorized
         ? await evaluateAuthorities(required, { method, context, reader })
         : "denied";
@@ -138,20 +148,28 @@ export function webDispatcher<Context>(
     await emit("authorization", reason, method);
     return reason;
   };
-  const commands = routableCommands(options);
+  // The reviewed mode selects the handler context at runtime. The generated
+  // WebHandlerMap checks the corresponding per-method types for consumers.
+  const dispatchOptions = options as DispatcherOptions<Context>;
+  const commands = routableCommands(dispatchOptions);
   const served = view.serve((name) => commands.has(name));
   // Callers can edit returned documents without changing the reviewed catalog.
   const discoverySnapshot = (selected?: Record<string, ExecutionMode>) =>
     structuredClone(served.publish(selected));
   const { dispatch, invoke } = admissionPipeline(
     {
-      ...options,
+      ...dispatchOptions,
       critical: (method, context) =>
         view.critical(method) || strengthen?.(method, context) === true,
       remediationActions: view.remediationActions,
       remediationDescriptions: view.remediationDescriptions,
     },
     {
+      handlerContext(method, context, { reader }: WebInputs) {
+        return view.execution(method) === "asUser"
+          ? { ...context, user: { request: reader } }
+          : context;
+      },
       async guard(method, context, inputs: WebInputs) {
         const policy = await selectForCall(method, inputs, () =>
           served.select(selection(context)).get(method),

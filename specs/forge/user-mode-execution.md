@@ -2,14 +2,28 @@
 
 <!-- cspell:words webtrigger -->
 
-Status: deferred, not declined, 2026-12-26 (P2, with [call
-paths](call-paths.md)). Section 5 of Workdown's upstream request, kept until it
-is grilled into a full spec. API names are illustrative. Follows the [principles
+Status: web dispatcher and Basic webtrigger slice implemented (ticket 20).
+The other [call paths](call-paths.md) remain deferred. Section 5 of Workdown's
+upstream request. API names for deferred paths are illustrative. Follows the [principles
 for deferred capabilities](../README.md#principles-for-deferred-capabilities).
 Proposed home: the `forge-ahead-rpc/forge` entry point proposed by [call
 paths](call-paths.md).
 
-## Proposal
+## Implemented web slice
+
+- Basic admission binds a verified reader. In-process callers supply one via
+  `invoke(method, params, context, audit, { reader })`. It remains per-call.
+- `asUser` requires a callable reader. An explicit `canActAsUser` is an
+  additional gate, not a way to invoke a handler without a reader.
+- The dispatcher adds `context.user.request` only at the `asUser` handler.
+  The generated `WebHandlerMap` types it by reviewed execution mode;
+  the in-memory `HandlerMap` is unchanged.
+- Basic admission still requires a declared Authority. An app may declare
+  `verified-caller` and check for a reader when no other permission is needed.
+- The web context factory receives `"web"` as its third argument, never the
+  reader. Auditing and discovery do not receive the handler context.
+
+## Remaining proposal for other call paths
 
 - Each call path binds a user-scoped product reader to the verified principal
   (`fetch` with the forwarded credential and `redirect: "error"` for web;

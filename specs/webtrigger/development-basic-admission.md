@@ -247,8 +247,9 @@ Jira admin authenticator.
   classified. There's no identity cache.
 - An `authenticated` result also returns a user reader bound to the
   forwarded credential and `apiBase`, as defined by
-  [authorities](../core/authorities.md). The reader goes only to authorities,
-  never to the context factory or handlers.
+  [authorities](../core/authorities.md). It goes to Authorities and to
+  `asUser` handlers as described in [user-mode execution](../forge/user-mode-execution.md),
+  never to the context factory.
 - The factory returns a `WebtriggerAuthenticator`:
   `{ name, authenticate, requires }`, where `requires` lists the
   `environment-gate` and `command-authority` requirements. The requirements

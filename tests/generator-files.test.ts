@@ -205,7 +205,9 @@ const web = createWebDispatcher({
   authorize: () => true,
   canActAsUser: () => true,
 });
-console.log(JSON.stringify(await web.dispatch({ jsonrpc: "2.0", id: 1, method, params: { name: "Ada" } }, {})));`,
+console.log(JSON.stringify(await web.dispatch({ jsonrpc: "2.0", id: 1, method, params: { name: "Ada" } }, {}, undefined, {
+  reader: async () => ({ status: 200, body: null }),
+})));`,
   });
   expect(result.status, result.stderr).toBe(0);
   expect(JSON.parse(result.stdout)).toEqual({

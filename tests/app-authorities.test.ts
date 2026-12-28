@@ -83,6 +83,8 @@ const setup = (overrides: Partial<WebOptions<typeof context>> = {}) =>
     ...overrides,
   }) satisfies WebOptions<typeof context>;
 
+const readerInputs = { reader: async () => ({ status: 200, body: null }) };
+
 const recordAuthorization = (steps: string[]) => ({
   emit: async (phase: string, reason: string, name?: string) => {
     if (phase === "authorization") steps.push(`${name}:${reason}`);
@@ -397,7 +399,9 @@ test("webtrigger hands off a fresh caller reader without leaking its identity", 
       },
       handlers: {
         [method]: async (_params, context) => {
-          observed.push(context);
+          const { user, ...base } = context;
+          observed.push(base);
+          expect(user.request === readers.get(context.accountId)).toBe(true);
           return ok(context.accountId);
         },
       },
@@ -506,7 +510,7 @@ test("dispatch and invoke authorize in reviewed order before validation and exec
           return true;
         },
         "notes:member": async (input) => {
-          expect(input).toEqual({ method, context, reader: undefined });
+          expect(input).toEqual({ method, context, ...readerInputs });
           expect(input.context).toBe(context);
           steps.push("notes:member");
           return true;
@@ -541,7 +545,12 @@ test("dispatch and invoke authorize in reviewed order before validation and exec
     "handle",
   ];
   expect(
-    await dispatcher.dispatch(call(), context, recordAuthorization(steps)),
+    await dispatcher.dispatch(
+      call(),
+      context,
+      recordAuthorization(steps),
+      readerInputs,
+    ),
   ).toEqual({ jsonrpc: "2.0", id: 1, result: "notes" });
   expect(steps.splice(0)).toEqual(expected);
   const result = await dispatcher.invoke(
@@ -549,6 +558,7 @@ test("dispatch and invoke authorize in reviewed order before validation and exec
     {},
     context,
     recordAuthorization(steps),
+    readerInputs,
   );
   expect(result.isOk() && result.value).toBe("notes");
   expect(steps).toEqual(expected);
@@ -647,8 +657,19 @@ test.each(outcomes)(
       }),
     );
     const audit = recordAuthorization(steps);
-    const dispatched = await dispatcher.dispatch(call(), context, audit);
-    const invoked = await dispatcher.invoke(method, {}, context, audit);
+    const dispatched = await dispatcher.dispatch(
+      call(),
+      context,
+      audit,
+      readerInputs,
+    );
+    const invoked = await dispatcher.invoke(
+      method,
+      {},
+      context,
+      audit,
+      readerInputs,
+    );
     if (reason === "allowed") {
       expect(dispatched).toEqual({ jsonrpc: "2.0", id: 1, result: "notes" });
       expect(invoked.isOk() && invoked.value).toBe("notes");
@@ -741,12 +762,14 @@ test("trusted in-memory dispatch and execution remain independent of web authori
       enabled: () => false,
     },
   });
-  expect(await createDispatcher(options)(call(), context)).toEqual({
+  const { handlers: _webHandlers, ...base } = options;
+  const inMemory = { ...base, handlers: { [method]: async () => ok("notes") } };
+  expect(await createDispatcher(inMemory)(call(), context)).toEqual({
     jsonrpc: "2.0",
     id: 1,
     result: "notes",
   });
-  const outcome = await createExecutor(options)(method, {}, context);
+  const outcome = await createExecutor(inMemory)(method, {}, context);
   expect(outcome.isOk() && outcome.value).toBe("notes");
   expect(calls).toBe(0);
 });

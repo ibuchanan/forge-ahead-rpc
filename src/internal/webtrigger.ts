@@ -6,13 +6,13 @@ import type {
   WebtriggerAuthenticator,
 } from "./authentication-result";
 import { configInvalid } from "./configuration-error";
+import type { JsonRpcResponse } from "./dispatch";
 import {
   type CallTrace,
   type ObservationGate,
   type ObservationOptions,
   openObservation,
 } from "./observation";
-import type { JsonRpcResponse } from "./dispatch";
 import { reviewedCatalog } from "./reviewed-catalog";
 import { type WebOptions, webDispatcher } from "./web";
 import {
@@ -101,7 +101,11 @@ export type WebtriggerOptions<Context, ForgeContext, Installation, Principal> =
     /** Restrict admission to specific non-production Forge environments. */
     environment?: WebtriggerEnvironmentOptions;
     /** Construct handler context only from independently verified values. */
-    context: (installation: Installation, principal: Principal) => Context;
+    context: (
+      installation: Installation,
+      principal: Principal,
+      callPath: "web",
+    ) => Context;
     /** App-provided acknowledged CloudEvents publisher; required for critical methods. */
     audit?: AuditPort<Installation, Principal>;
     /** Fire-and-forget call telemetry; never changes a response. */
@@ -243,7 +247,7 @@ export function createWebtrigger<
     if (!admitted) return reject(status, "identity");
 
     const context = await fromAsyncThrowable(async () =>
-      options.context(installation, authentication.principal),
+      options.context(installation, authentication.principal, "web"),
     )();
     if (context.isErr() || context.value == null) return failure(503);
 

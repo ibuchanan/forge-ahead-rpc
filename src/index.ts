@@ -85,5 +85,9 @@ export type {
 export { publishedDocument } from "./internal/reviewed-catalog";
 export { createTestProfileSelection } from "./internal/test-profile";
 export type { UserReader } from "./internal/user-reader";
-export type { WebDispatcher, WebOptions } from "./internal/web";
+export type {
+  UserHandlerContext,
+  WebDispatcher,
+  WebOptions,
+} from "./internal/web";
 export { createWebDispatcher } from "./internal/web";

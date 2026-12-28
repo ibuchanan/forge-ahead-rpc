@@ -26,6 +26,62 @@ contract-generated `Caller`, regenerate the contract so the type reflects
 its Command-specific success value. See the [RPC client reference](../reference/client.md)
 for the failure kinds and fields.
 
+## Read Jira as the verified caller
+
+Set `x-forge-ahead` on the OpenRPC Command and regenerate the contract:
+
+```json
+{
+  "web": true,
+  "execution": "asUser",
+  "audit": "standard",
+  "authority": ["verified-caller"]
+}
+```
+
+Use an app Authority like `verified-caller`
+only when authentication is sufficient; otherwise declare the Authority that
+checks the required permission. This example assumes a single reviewed
+Command, `account.read`, with a result schema for Jira's account response.
+
+```ts
+import { getAppContext } from "@forge/api";
+import { err, ok } from "@forge-ahead/errors";
+import {
+  createWebtrigger,
+  jiraBasicAuthenticator,
+  jiraSiteInstallation,
+} from "forge-ahead-rpc/webtrigger";
+
+export const run = createWebtrigger({
+  catalog,
+  webPolicy,
+  inputValidators,
+  outputValidators,
+  installation: jiraSiteInstallation,
+  authenticate: jiraBasicAuthenticator(),
+  environment: { read: () => getAppContext().environmentType },
+  context: (_installation, principal, callPath) => ({ principal, callPath }),
+  selection: () => ({ "account.read": "asUser" }),
+  authorize: (method) => method === "account.read",
+  authorities: {
+    "verified-caller": ({ reader }) => typeof reader === "function",
+  },
+  handlers: {
+    "account.read": async (_params, { user }) => {
+      const { status, body } = await user.request("/rest/api/3/myself");
+      return status === 200 ? ok(body) : err("command-failed");
+    },
+  },
+});
+```
+
+Import `catalog` from your OpenRPC file and the policy and validators from the
+regenerated artifacts. Keep the path in application code, not in caller input.
+For additional Commands, use the generated `WebHandlerMap` to type each
+handler by execution mode. The same reader can be used by Authorities, but
+is never put in the principal.
+
 ## Verify Jira Basic admission on an installed app
 
 Local tests can't establish three deployment facts that

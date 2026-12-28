@@ -232,8 +232,9 @@ copies failure `data` or a peer's message into Problem Details.
 `Promise<boolean>`. The dispatcher awaits it once per request, and only
 `true` allows. Without `authorize`, every web Command is denied.
 
-- **Order:** selection, then `authorize`, then `canActAsUser` for `asUser`,
-  then declared authorities, then one authorization audit event, then params
+- **Order:** selection, then `authorize`, then the optional `canActAsUser`
+  callback and required reader for `asUser`, then declared authorities,
+  then one authorization audit event, then params
   validation and the handler.
   Unselected methods never reach `authorize`.
 - **Selection failures:** if the installation selection throws or specifies a
@@ -277,8 +278,8 @@ Pass `{ reader }` after the optional audit session, for example
 `dispatch(request, trustedContext, audit, { reader })` or
 `invoke(method, params, trustedContext, audit, { reader })`. Pass `undefined`
 for the audit argument if there is no session. The input object is optional;
-the dispatcher passes the reader only to Command authorities, never to
-discovery, handler context, audit events, or responses.
+the dispatcher passes the reader to Command Authorities and `asUser`
+handlers, never to `asApp` handlers, discovery, audit events, or responses.
 
 Only an explicit `true` (including from a promise) allows the next step.
 `false` stops the call as `denied`; any other result, throw, or rejection
@@ -323,7 +324,7 @@ publishes their names.
 
 ### Invoking web Commands without framing
 
-`invoke(method, params, trustedContext, audit?)` runs one web Command for a
+`invoke(method, params, trustedContext, audit?, { reader }?)` runs one web Command for a
 Forge resolver, Rovo action, or Automation action. It returns a
 `Result` instead of a JSON-RPC envelope: success holds the validated result,
 and failure holds `{ kind, code, message, data? }`. Match on `kind`, a built-in
@@ -331,7 +332,10 @@ error name or a registered application error name. Only `invoke` includes
 `kind`; the `dispatch` wire error remains `{ code, message, data? }`. Both
 apply the same selection, `authorize`, `canActAsUser` check for `asUser`,
 validation, and audit events. `dispatch` also validates the envelope and
-answers `rpc.discover`.
+answers `rpc.discover`. Supply a callable reader bound to the verified caller
+for `asUser`; the dispatcher hands it to the handler as `context.user.request`.
+A missing or non-function reader fails with `forbidden`; `canActAsUser` can
+restrict admission further but cannot replace the reader.
 
 - **Unselected, internal, or unknown methods:** fail with `-32601 Method not
   found` and audit authorization as `unknown`.

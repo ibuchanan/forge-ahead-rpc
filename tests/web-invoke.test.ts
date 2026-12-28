@@ -36,7 +36,7 @@ const isText = (value: unknown) =>
   Object.keys(value).length === 1 &&
   typeof (value as { text?: unknown }).text === "string";
 
-const web = (overrides: Record<string, unknown> = {}) =>
+const buildWeb = (overrides: Record<string, unknown> = {}) =>
   createWebDispatcher({
     catalog: document,
     webPolicy: {
@@ -65,6 +65,38 @@ const web = (overrides: Record<string, unknown> = {}) =>
     ...overrides,
   });
 
+const readerInputs = { reader: async () => ({ status: 200, body: null }) };
+const web = (overrides?: Record<string, unknown>) => {
+  const dispatcher = buildWeb(overrides);
+  return {
+    ...dispatcher,
+    dispatch: (
+      ...[request, context, audit]: Parameters<typeof dispatcher.dispatch>
+    ) => dispatcher.dispatch(request, context, audit, readerInputs),
+    invoke: (
+      ...[method, params, context, audit]: Parameters<typeof dispatcher.invoke>
+    ) => dispatcher.invoke(method, params, context, audit, readerInputs),
+  };
+};
+
+test("invoke hands the bound reader to an asUser handler by default", async () => {
+  const dispatcher = buildWeb({
+    canActAsUser: undefined,
+    handlers: {
+      "note.read": async (
+        _: never,
+        context: {
+          user: { request: (path: string) => Promise<{ body: unknown }> };
+        },
+      ) => ok((await context.user.request("/rest/api/3/myself")).body),
+    },
+  });
+  const outcome = await dispatcher.invoke("note.read", {}, {}, undefined, {
+    reader: async (path) => ({ status: 200, body: `read ${path}` }),
+  });
+  expect(outcome.isOk() && outcome.value).toBe("read /rest/api/3/myself");
+});
+
 test("a selected, authorized Command is invoked without JSON-RPC framing", async () => {
   const outcome = await web().invoke("note.read", {}, {});
   expect(outcome.isOk() && outcome.value).toBe("hello");
@@ -82,6 +114,36 @@ const notFound = {
   message: "Method not found",
 };
 const forbidden = { kind: "forbidden", code: -32001, message: "Not permitted" };
+
+test("invoke refuses a missing or malformed reader even when canActAsUser allows", async () => {
+  const dispatcher = buildWeb();
+  for (const inputs of [undefined, { reader: "not a function" as never }]) {
+    expect(
+      await failure(dispatcher.invoke("note.read", {}, {}, undefined, inputs)),
+    ).toEqual(forbidden);
+  }
+});
+
+test("invoke never adds the bound reader to an asApp context", async () => {
+  const context = { installed: true };
+  const dispatcher = buildWeb({
+    handlers: {
+      "note.write": async (_: never, received: unknown) => {
+        expect(received).toBe(context);
+        expect(received).not.toHaveProperty("user");
+        return ok("saved");
+      },
+    },
+  });
+  const outcome = await dispatcher.invoke(
+    "note.write",
+    { text: "hi" },
+    context,
+    recorder().audit,
+    readerInputs,
+  );
+  expect(outcome.isOk() && outcome.value).toBe("saved");
+});
 
 test("unselected, internal, unknown, and discovery methods cannot be invoked", async () => {
   let purged = false;

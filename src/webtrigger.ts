@@ -61,7 +61,7 @@ export type {
   RemediationOptions,
 } from "./internal/remediation";
 export type { UserReader } from "./internal/user-reader";
-export type { WebOptions } from "./internal/web";
+export type { UserHandlerContext, WebOptions } from "./internal/web";
 export {
   createWebtrigger,
   type WebtriggerOptions,

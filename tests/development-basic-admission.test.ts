@@ -5,6 +5,7 @@ import {
   type JiraBasicAuthenticatorOptions,
   jiraBasicAuthenticator,
   jiraSiteInstallation,
+  type UserReader,
 } from "../src/webtrigger";
 import { body, catalog, fixture, request } from "./fixtures/webtrigger";
 
@@ -54,7 +55,9 @@ function basicFixture(
       installation: jiraSiteInstallation,
       authenticate: jiraBasicAuthenticator(config),
       environment: { read: () => "DEVELOPMENT" },
-      context: (...args: [{ apiBase: string }, { accountId: string }]) => {
+      context: (
+        ...args: [{ apiBase: string }, { accountId: string }, "web"]
+      ) => {
         contextArgs.push(args);
         return { principal: args[1] };
       },
@@ -157,7 +160,7 @@ test("dispatches a Basic caller with Jira ADMINISTER through the wrapped reader"
   );
   expect(calls).toEqual(["jira-user"]);
   expect(contextArgs).toEqual([
-    [jiraSiteInstallation(basicContext), { accountId: "jira-user" }],
+    [jiraSiteInstallation(basicContext), { accountId: "jira-user" }, "web"],
   ]);
   expect(events.map(({ data }) => data.reason)).toContain("allowed");
   const observed = JSON.stringify({ response, events, contextArgs, failures });
@@ -282,6 +285,7 @@ test("admits an active Jira account with one fresh myself call per Command", asy
         apiBase: `https://api.atlassian.com/ex/jira/${jiraCloudId}`,
       },
       { accountId: "jira-user" },
+      "web",
     ]),
   );
   expect(
@@ -635,10 +639,18 @@ test.each([
   },
 );
 
-test("asUser uses Jira-verified identity and never falls back to asApp", async () => {
-  const { options } = basicFixture({
-    fetch: async () => Response.json(activeAccount),
+test("asUser reads Jira as the verified caller without exposing credentials", async () => {
+  const issuePath = "/rest/api/3/issue/10042";
+  const fetchCalls: unknown[] = [];
+  const { options, events } = basicFixture({
+    fetch: async (url, init) => {
+      fetchCalls.push([url, init]);
+      return Response.json(
+        url === myselfUrl ? activeAccount : { key: "DOC-42" },
+      );
+    },
   });
+  const paths: string[] = [];
   const policy = {
     ...options.webPolicy["write.one"],
     execution: "asUser" as const,
@@ -661,13 +673,22 @@ test("asUser uses Jira-verified identity and never falls back to asApp", async (
       checked.push(context.principal.accountId);
       return forgeCanAct;
     },
+    context: (_installation, principal, callPath: "web") => {
+      paths.push(callPath);
+      return { principal };
+    },
     handlers: {
       "write.one": async (
         _: never,
-        context: { principal: { accountId: string } },
+        context: {
+          principal: { accountId: string };
+          user: { request: UserReader };
+        },
       ) => {
+        expect(context.principal).toEqual({ accountId: "jira-user" });
         executed.push(context.principal.accountId);
-        return ok("saved");
+        const { body } = await context.user.request(issuePath);
+        return ok((body as { key: string }).key);
       },
     },
   });
@@ -685,8 +706,24 @@ test("asUser uses Jira-verified identity and never falls back to asApp", async (
   expect(JSON.parse(permitted.body)).toEqual({
     jsonrpc: "2.0",
     id: 7,
-    result: "saved",
+    result: "DOC-42",
   });
   expect(checked).toEqual(["jira-user", "jira-user"]);
   expect(executed).toEqual(["jira-user"]);
+  expect(paths).toEqual(["web", "web"]);
+  expect(fetchCalls).toEqual(
+    [
+      myselfUrl,
+      myselfUrl,
+      myselfUrl.replace("/rest/api/3/myself", issuePath),
+    ].map((url) => [
+      url,
+      {
+        method: "GET",
+        headers: { Authorization: basicHeader, Accept: "application/json" },
+        redirect: "error",
+      },
+    ]),
+  );
+  expect(JSON.stringify({ permitted, events })).not.toContain(basicCredential);
 });

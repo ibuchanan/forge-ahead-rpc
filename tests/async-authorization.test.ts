@@ -174,7 +174,11 @@ test("authorize is awaited once, before canActAsUser, audit, validation, and the
     },
   };
   expect(
-    await outcomeOf(dispatcher.invoke("note.read", {}, {}, audit)),
+    await outcomeOf(
+      dispatcher.invoke("note.read", {}, {}, audit, {
+        reader: async () => ({ status: 200, body: null }),
+      }),
+    ),
   ).toEqual({ value: "hello" });
   expect(steps).toEqual([
     "authorize:note.read:asUser",

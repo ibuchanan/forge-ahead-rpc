@@ -166,10 +166,18 @@ function buildContractTypes(
     ({ name, input, output }) =>
       `${JSON.stringify(name)}: { params: ${emitSchemaType(input)}; result: ${emitSchemaType(output)} };`,
   );
+  const userCommands = methods
+    .filter(({ policy }) => policy?.execution === "asUser")
+    .map(({ name }) => JSON.stringify(name));
   return [
     heading.slice(0, -1),
     'import type { DomainProblemDetails, Result, ResultAsync } from "@forge-ahead/errors";',
     'import type { RpcClientFailure } from "forge-ahead-rpc/client";',
+    ...(userCommands.length
+      ? [
+          'import type { UserHandlerContext } from "forge-ahead-rpc/webtrigger";',
+        ]
+      : []),
     "",
     "export interface Commands {",
     ...entries.map((entry) => `  ${entry}`),
@@ -177,6 +185,16 @@ function buildContractTypes(
     "export type HandlerMap<Context, Failure extends string | { name: string; data?: unknown } | DomainProblemDetails> = {",
     '  [M in keyof Commands]: (params: Commands[M]["params"], context: Context) => Promise<Result<Commands[M]["result"], Failure>>;',
     "};",
+    ...(userCommands.length
+      ? [
+          `type UserCommands = ${userCommands.join(" | ")};`,
+          "export type WebHandlerMap<Context, Failure extends string | { name: string; data?: unknown } | DomainProblemDetails> = {",
+          '  [M in keyof Commands]: (params: Commands[M]["params"], context: M extends UserCommands ? UserHandlerContext<Context> : Context) => Promise<Result<Commands[M]["result"], Failure>>;',
+          "};",
+        ]
+      : [
+          "export type WebHandlerMap<Context, Failure extends string | { name: string; data?: unknown } | DomainProblemDetails> = HandlerMap<Context, Failure>;",
+        ]),
     'export type Caller = <M extends keyof Commands>(method: M, params: Commands[M]["params"]) => ResultAsync<Commands[M]["result"], RpcClientFailure>;',
     ...(Object.keys(remediationDescriptions).length
       ? [

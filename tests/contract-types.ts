@@ -3,6 +3,7 @@ import type {
   Caller,
   HandlerMap,
   RemediationAction,
+  WebHandlerMap,
 } from "../examples/tracer/generated/contract";
 import type {
   AuditEvent,
@@ -15,6 +16,19 @@ import type {
 
 export type OpenRpcSchema =
   OpenRpcDocument["methods"][number]["result"]["schema"];
+
+const webHandlers = {
+  "greeting.hello": async ({ name }, context) => {
+    await context.user.request("/rest/api/3/myself");
+    return ok({ message: name });
+  },
+  "greeting.ping": async (_params, context) => {
+    // @ts-expect-error asApp handlers do not get the user reader
+    void context.user;
+    return ok(true);
+  },
+} satisfies WebHandlerMap<{ prefix: string }, string>;
+void webHandlers;
 
 const handlers = {
   "greeting.hello": async ({ name }) => ok({ message: name }),

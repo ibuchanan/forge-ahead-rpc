@@ -72,6 +72,11 @@ type GuardRejection =
 export type CallInputs = { emit: DispatchAudit["emit"]; trace?: CallTrace };
 
 type Adapter<Context, Inputs extends CallInputs> = {
+  handlerContext?: (
+    method: string,
+    context: Context,
+    inputs: Inputs,
+  ) => Context;
   guard: (
     method: string,
     context: Context,
@@ -85,7 +90,7 @@ type Adapter<Context, Inputs extends CallInputs> = {
   ) => Promise<Result<unknown, ExecutionFailure>> | undefined;
 };
 
-const inMemory: Adapter<unknown, CallInputs> = {
+const inMemory = {
   guard: () => undefined,
   discover: () => undefined,
 };
@@ -227,7 +232,10 @@ export function admissionPipeline<
         }),
       );
     if (inputs.trace) inputs.trace.handled = true;
-    const result = await handler(params as never, context);
+    const handlerContext = adapter.handlerContext
+      ? adapter.handlerContext(method, context, inputs)
+      : context;
+    const result = await handler(params as never, handlerContext);
     if (result.isErr())
       return err(
         handlerFailure(result.error, errors, (data) =>

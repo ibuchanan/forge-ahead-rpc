@@ -121,6 +121,7 @@ export function reviewedCatalog(
       ({ authority }) => !authority?.length,
     ),
     requiredAuthorities: requiredAuthorityNames(reviewed.values()),
+    execution: (method: string) => reviewed.get(method)?.execution,
     critical,
     hasCritical,
     remediationActions,
