@@ -158,6 +158,31 @@ test("uses distinct request IDs unless the caller supplies one", async () => {
   expect(ids).toEqual([1, 2, "chosen"]);
 });
 
+test("correlates overlapping calls that complete out of order", async () => {
+  const firstReply = Promise.withResolvers<void>();
+  const rpc = createRpcClient(async (body) => {
+    const { id, params } = JSON.parse(body);
+    if (params.name === "Ada") await firstReply.promise;
+    return {
+      status: 200,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id,
+        result: `Hello ${params.name}`,
+      }),
+    };
+  });
+
+  const first = rpc.call("greeting.hello", { name: "Ada" });
+  const second = rpc.call("greeting.hello", { name: "Grace" });
+  const secondResult = await second;
+  firstReply.resolve();
+  const firstResult = await first;
+
+  expect(secondResult).toEqual(ok("Hello Grace"));
+  expect(firstResult).toEqual(ok("Hello Ada"));
+});
+
 const endpoint = "https://peer.example.test/rpc";
 
 test("calls a Command over fetch with the endpoint's headers", async () => {
