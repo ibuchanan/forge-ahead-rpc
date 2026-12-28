@@ -98,6 +98,52 @@ test("webtrigger routing groups repeated query parameters and copies repeated re
   ]);
 });
 
+test("replacing a pending script affects only subsequent fetches", async () => {
+  const peer = createRpcPeerFake();
+  const controller = new AbortController();
+  const reason = new Error("stop waiting for the original peer");
+  peer.pendingUntilAbort(endpoint);
+  const original = peer.fetch(endpoint, { signal: controller.signal });
+  const rejected = expect(original).rejects.toBe(reason);
+
+  try {
+    peer.raw(endpoint, { body: "replacement" });
+    const response = await peer.fetch(endpoint);
+    expect(await response.text()).toBe("replacement");
+  } finally {
+    controller.abort(reason);
+    await rejected;
+  }
+});
+
+test("aborting after a delegated handler starts still returns its response", async () => {
+  const peer = createRpcPeerFake();
+  const controller = new AbortController();
+  const started = Promise.withResolvers<void>();
+  const reply = Promise.withResolvers<WebtriggerResponse>();
+  peer.webtrigger(
+    endpoint,
+    () => {
+      started.resolve();
+      return reply.promise;
+    },
+    undefined,
+  );
+
+  const response = peer.fetch(endpoint, { signal: controller.signal });
+  await started.promise;
+  controller.abort();
+  reply.resolve({
+    statusCode: 202,
+    headers: { "Content-Type": ["text/plain"] },
+    body: "accepted",
+  });
+
+  const received = await response;
+  expect(received.status).toBe(202);
+  expect(await received.text()).toBe("accepted");
+});
+
 test("a notification reply is scripted as a raw HTTP 204, and there is no empty shortcut", async () => {
   const peer = createRpcPeerFake();
   expect(peer).not.toHaveProperty("empty");

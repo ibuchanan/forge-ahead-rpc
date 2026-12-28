@@ -54,7 +54,8 @@ fetch seam, for example as `fetchTransport({ endpoint, fetch: peer.fetch })`.
 It never patches global `fetch` or opens a socket.
 
 Each scripting method takes an endpoint URL and replaces any earlier script for
-it. Endpoints match by normalized URL, including the query string:
+subsequent fetches. An in-flight fetch keeps the script it already selected.
+Endpoints match by normalized URL, including the query string:
 
 | Method                                  | The peer replies with                                                                                                  |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -68,7 +69,9 @@ it. Endpoints match by normalized URL, including the query string:
 - **Unscripted endpoints:** fetch rejects with `TypeError: No RPC peer scripted
   for this endpoint` and nothing is recorded.
 - **Aborts:** a request whose signal is already aborted rejects before it is
-  recorded.
+  recorded. `pendingUntilAbort` rejects with the signal's reason. The fake does
+  not emulate network cancellation: aborting after a delegated webtrigger
+  handler starts does not cancel it or discard its eventual response.
 - **`result` and `error`:** require a single JSON request body with a string or
   finite-number `id`; otherwise the fetch rejects with a `TypeError`.
 - **`webtrigger`:** converts the fetch request to a Forge request (array-valued
