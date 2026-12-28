@@ -68,7 +68,7 @@ function parseReviewMetadata(
   if (declaresAuthority && !callPath.length)
     fail(`${where}.authority`, "only reviewed methods may declare authorities");
   if (declaresResponse)
-    validateResponsePolicy(response, callPath.length > 0, `${where}.response`);
+    validateResponsePolicy(response, callPath, `${where}.response`);
   if (!callPath.length) return;
   if (execution === undefined || audit === undefined)
     fail(where, "invalid reviewed metadata");
@@ -102,10 +102,10 @@ function parseCallPaths(
 
 function validateResponsePolicy(
   response: unknown,
-  reviewed: boolean,
+  callPath: readonly CallPath[],
   where: string,
 ): void {
-  if (!reviewed)
+  if (!callPath.length)
     fail(where, "only reviewed methods may declare response policy");
   if (
     !isPlainObject(response) ||
@@ -114,6 +114,8 @@ function validateResponsePolicy(
     Object.keys(response).length !== 1
   )
     fail(where, "expected { store: false }");
+  if (callPath.includes("action"))
+    fail(where, "non-storable responses cannot use the action call path");
 }
 
 function validateErrorMetadata(method: Record<string, unknown>): void {
@@ -389,6 +391,11 @@ function parseMethod(
       boundedString(name, field, method[field], limit);
   const policy = parseReviewMetadata(method);
   const parsed = methodSchemas(method, where, validateSchema);
+  if (
+    policy?.callPath.includes("action") &&
+    parsed.params.some((param) => param.name === "context")
+  )
+    fail(`${name}.params.context`, "reserved by the action call path");
   return {
     name,
     method: typedMethod(name, method, parsed, remediation),

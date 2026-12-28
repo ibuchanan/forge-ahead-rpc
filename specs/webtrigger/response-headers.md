@@ -35,10 +35,9 @@ declaration must make the whole HTTP response non-storable.
 
 ## Other surfaces
 
-In-process `invoke()` does not return HTTP metadata and cannot identify the
-calling surface. UI Kit may use it normally. App review must reject wiring a
-non-storable Command to a Rovo or Automation action, including via direct
-`invoke()` calls: those surfaces retain or forward outputs, and the library
-cannot enforce non-storage there. When reviewed action bindings exist, their
-validator must reject the combination. No manifest inspection or surface
-parameter is added here.
+In-process `invoke()` does not return HTTP metadata. UI Kit may use it
+normally. Contract generation now rejects a non-storable Command that
+declares the `action` call path, a rule previously enforced in app review.
+Rovo and Automation can retain or forward outputs. Generation does not
+inspect the Forge manifest or detect custom wiring that calls `invoke()`
+through another path; app review still needs to check that wiring.

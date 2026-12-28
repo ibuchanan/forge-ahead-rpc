@@ -170,7 +170,7 @@ this adapter alone does not claim deployed security validation.
 
 ### Non-storable responses
 
-Declare `x-forge-ahead.response: { "store": false }` on a web-reviewed
+Declare `x-forge-ahead.response: { "store": false }` on a reviewed
 Command and regenerate the web policy. Once HTTP ingress reads that Command
 name, `createWebtrigger` adds `Cache-Control: ["no-store"]` to every response,
 including authentication and validation failures. It does not read a body
@@ -179,10 +179,11 @@ has no declaration, the response does not get this header. The declaration is no
 `rpc.discover`.
 
 In-process `invoke()` has no HTTP response headers. UI Kit can use it
-normally, but do not wire a non-storable Command to Rovo or Automation
-actions: those surfaces can retain or forward the response, and the library
-cannot detect such bindings today. This declaration does not change audit
-or app storage.
+normally. Contract generation now rejects a non-storable Command that
+declares the `action` call path. This rule was previously enforced in app
+review because Rovo and Automation can retain or forward the response. App
+review still needs to catch custom action wiring that calls `invoke()`
+through another path. This declaration does not change audit or app storage.
 
 ## Audit
 

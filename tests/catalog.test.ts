@@ -16,6 +16,61 @@ const catalog = {
   methods: [{ ...command, name: "read" }],
 };
 
+test("generation rejects non-storable responses only on the action path", () => {
+  const generate = (callPath: string[]) =>
+    generateContract(
+      {
+        ...catalog,
+        methods: [
+          {
+            ...catalog.methods[0],
+            "x-forge-ahead": {
+              callPath,
+              execution: "asApp",
+              audit: "standard",
+              response: { store: false },
+            },
+          },
+        ],
+      },
+      "example.json",
+    );
+
+  expect(() => generate(["web", "action"])).toThrow(
+    expect.objectContaining({ kind: "catalog-invalid" }),
+  );
+  for (const path of ["web", "resolver"])
+    expect(generate([path])["web-policy.ts"]).toContain('"store": false');
+});
+
+test("generation reserves the context parameter only on the action path", () => {
+  const generate = (callPath: string[]) =>
+    generateContract(
+      {
+        ...catalog,
+        methods: [
+          {
+            ...catalog.methods[0],
+            params: [{ name: "context", schema: { type: "string" } }],
+            "x-forge-ahead": {
+              callPath,
+              execution: "asApp",
+              audit: "standard",
+            },
+          },
+        ],
+      },
+      "example.json",
+    );
+
+  expect(() => generate(["action"])).toThrow(
+    expect.objectContaining({ kind: "catalog-invalid" }),
+  );
+  expect(generate(["web", "resolver"])["contract.ts"]).toContain(
+    '"context"?: string',
+  );
+});
+
 test.each([
   [
     "non-boolean required flag",
