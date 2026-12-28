@@ -278,14 +278,15 @@ Each adapter runs these steps in order and fails closed at each one:
    missing, the call is refused with gate `identity`.
 4. Bind the reader from `asUser()` and the trusted product base, passed
    through `wrap`. It has the same rules as every user reader: relative
-   paths only, no redirects, bound per call, never cached.
+   paths only, no redirects, bound per call, never cached. If binding or
+   wrapping the reader throws, identity verification is unavailable.
 5. Verify identity by reading `/rest/api/3/myself` through the reader. It
    must return `200`, a nonempty `accountId` equal to Forge's account ID,
-   `accountType: "atlassian"`, and `active: true`. A mismatch, an inactive
-   or non-`atlassian` account, or a malformed body is refused. Any other
-   status, or a throw, is unavailable. All of these use gate `identity`.
-   The principal is `{ accountId }`, the same shape Basic admission
-   returns.
+   `accountType: "atlassian"`, and `active: true`. A `401` or `403`, a
+   mismatch, an inactive or non-`atlassian` account, or a malformed `200`
+   body is refused. A throw or any other status is unavailable. All of these
+   use gate `identity`. The principal is `{ accountId }`, the same shape
+   Basic admission returns.
 6. Build the context with `context(installation, principal, callPath)`.
 7. Open an audit session with the observation correlation ID.
 8. Dispatch through the reviewed web dispatcher with `{ reader, callPath }`.
@@ -293,6 +294,26 @@ Each adapter runs these steps in order and fails closed at each one:
 
 The pipeline adds one Jira read per call before dispatch. That is the same
 cost as Workdown's hand-written `myself` check.
+
+### Identity failure presentation
+
+- An identity refusal yields `-32001 Not permitted` without a `retry_later`
+  hint. If identity verification is unavailable, the adapter yields
+  `-32002 Identity verification unavailable`, the non-web equivalent of
+  the webtrigger's HTTP 503 for identity unavailability. Reserve `-32002`
+  for this adapter error: non-web adapter construction throws
+  `config-invalid` if an application error mapping uses it. Existing
+  web-only mappings are unaffected.
+- Both outcomes stop before reviewed dispatch and never run the handler.
+  The unavailable error carries the fixed, adapter-owned hint below in
+  `error.data.remediation`. It needs no Command declaration and does not
+  invoke the Command's Remediation callback. Do not expose Jira response
+  details, account IDs, or exception text. The hint is advisory; the adapter
+  does not retry the call.
+
+  ```json
+  { "action": "retry_later", "message": "Retry later." }
+  ```
 
 ### Resolver adapter
 
@@ -304,8 +325,10 @@ cost as Workdown's hand-written `myself` check.
   `invalid-params`.
 - The function returns `{ result }` on success or `{ error }` with the same
   `code`, `message`, and `data`, including any Remediation hint, as the web
-  path's JSON-RPC response. It never throws for a JSON-RPC error, so Forge
-  doesn't replace the error with a generic one.
+  path's JSON-RPC response for dispatch failures. An identity failure uses
+  the same `{ error }` shape, including `data.remediation` when unavailable.
+  It never throws for a JSON-RPC error, so Forge doesn't replace the error
+  with a generic one.
 - No `rpc.discover` is defined on the resolver path.
 
 ### Action adapter
@@ -319,10 +342,13 @@ cost as Workdown's hand-written `myself` check.
   `payload.context` never select the tenant, principal, or method.
 - Default presentation returns the result on success and throws an `Error`
   whose message is the JSON-RPC message and code on error, so Automation
-  marks the step failed and Rovo reports a failure.
-- An optional `present(response)` receives the JSON-RPC response and returns
-  the Forge return value. If it throws, the adapter uses the default
-  presentation. Presenting an error as a normal return is the app's choice.
+  marks the step failed and Rovo reports a failure. For unavailable
+  identity verification, the thrown message is
+  `Identity verification unavailable (-32002). Retry later.`
+- An optional `present(response)` receives the JSON-RPC response, including
+  the structured hint on identity unavailability, and returns the Forge
+  return value. If it throws, the adapter uses the default presentation.
+  Presenting an error as a normal return is the app's choice.
   The docs warn that Automation then treats the step as successful.
 
 ### Observation and audit
@@ -369,6 +395,12 @@ cost as Workdown's hand-written `myself` check.
 - Table tests cover the identity read (status, mismatched account,
   inactive, non-`atlassian`, malformed body, throw), installation and
   account failures, and presenter outcomes (return, throw).
+- For both adapters, assert that a Jira `503` or thrown identity read stops
+  before dispatch and yields `-32002` with retry-later advice: structured
+  in the resolver result and the action presenter input, and in the default
+  action exception message even when the presenter throws. Assert that an
+  identity refusal yields `-32001` without that advice and that non-web
+  construction rejects an application mapping for `-32002`.
 - A security test passes an `asUser` binder that answers `myself` for a
   different account and shows the call is refused before any handler runs.
 - An action test shows that a `payload.context.cloudId` naming another site
