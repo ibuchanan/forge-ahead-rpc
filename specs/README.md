@@ -39,7 +39,7 @@ others build on.
 | [OpenRPC runtime validation](generator/openrpc-runtime-validation.md)               | Background for Ajv standalone validators              | Research                                                  |
 | [Testing helpers](testing/vitest-webtrigger-helpers.md)                             | `src/testing.ts`, `src/internal/testing-peer.ts`      | Shipped in 0.1.0                                          |
 | [Discoverable errors and retry classification](openrpc-profile/error-metadata.md)   | `src/internal/catalog.ts`                             | Shipped in 0.1.0                                          |
-| [Call paths](forge/call-paths.md)                                                   | Proposed `forge-ahead-rpc/forge` adapters             | Deferred (P2)                                             |
+| [Call paths](forge/call-paths.md)                                                   | Proposed `forge-ahead-rpc/forge` adapters             | Ready for agent (P2)                                      |
 | [User-mode execution](forge/user-mode-execution.md)                                 | Proposed `forge-ahead-rpc/forge` readers              | Deferred (P2)                                             |
 
 ## Principles for deferred capabilities
