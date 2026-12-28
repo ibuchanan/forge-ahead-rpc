@@ -306,6 +306,7 @@ test("Node 22-targeted package resolves ESM and CommonJS entries", async () => {
       "jiraBasicAuthenticator",
       "jiraSiteInstallation",
     ],
+    "forge-ahead-rpc/forge": ["defineResolvers", "jiraSiteInstallation"],
     "forge-ahead-rpc/generator": ["generateContract", "generateContractFiles"],
     "forge-ahead-rpc/client": [
       "createRpcClient",

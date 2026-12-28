@@ -2,6 +2,7 @@
   "entry": {
     "index": "./src/index.ts",
     "webtrigger": "./src/webtrigger.ts",
+    "forge": "./src/forge.ts",
     "generator": "./src/generator.ts",
     "client": "./src/client-entry.ts",
     "discovery": "./src/discovery.ts",

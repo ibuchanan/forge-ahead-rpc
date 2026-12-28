@@ -2,6 +2,7 @@ import type { ResultAsync } from "@forge-ahead/errors";
 import type * as core from "forge-ahead-rpc";
 import type * as clientTypes from "forge-ahead-rpc/client";
 import type * as discovery from "forge-ahead-rpc/discovery";
+import type * as forge from "forge-ahead-rpc/forge";
 import type * as generator from "forge-ahead-rpc/generator";
 import type * as testing from "forge-ahead-rpc/testing";
 import type * as web from "forge-ahead-rpc/webtrigger";
@@ -9,6 +10,24 @@ import type * as web from "forge-ahead-rpc/webtrigger";
 // This fixture is checked both as .cts and as .mts against the packed package.
 type Equal<A, B> = [A, B] extends [B, A] ? true : false;
 type Assert<T extends true> = T;
+export type ForgeResolverChecks = [
+  Assert<Equal<ReturnType<typeof forge.defineResolvers>, void>>,
+  Assert<
+    Equal<typeof forge.jiraSiteInstallation, typeof web.jiraSiteInstallation>
+  >,
+  Assert<
+    Equal<
+      Parameters<forge.ForgeResolverOptions<unknown, unknown>["context"]>[2],
+      "resolver"
+    >
+  >,
+  Assert<
+    Equal<
+      forge.ForgeResolverResponse,
+      { result: unknown } | { error: core.ErrorMember }
+    >
+  >,
+];
 export type ReviewedCallPathChecks = [
   Assert<Equal<core.CallPath, "web" | "resolver" | "action">>,
   Assert<Equal<web.CallPath, core.CallPath>>,

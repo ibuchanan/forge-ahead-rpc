@@ -2,8 +2,8 @@
 
 <!-- cspell:words webtrigger workdown apiRoute actionProvider -->
 
-Status: ready-for-agent, 2026-12-28 (P2). Section 4 of Workdown's upstream
-request. Follows the
+Status: resolver adapter implemented, 2026-12-28; action adapter pending
+(P2). Section 4 of Workdown's upstream request. Follows the
 [principles for deferred capabilities](../README.md#principles-for-deferred-capabilities).
 Home: a new `forge-ahead-rpc/forge` entry point that takes Forge
 capabilities as options and so has no Forge peer dependency. An ADR records
@@ -316,6 +316,24 @@ cost as Workdown's hand-written `myself` check.
   ```
 
 ### Resolver adapter
+
+- The [Forge resolver reference][resolver] documents backend
+  `request.context.accountId`, `installContext` (the installation context
+  ARI), and optional `installation` metadata. The Jira helper resolves
+  the site from `installContext`, not the installation ID. Only the backend
+  context is used for admission; [Forge's security guidance][context-security]
+  excludes browser `getContext()` from authorization.
+- `Resolver.define` and [bridge `invoke`][invoke] accept matching string
+  keys, so a dotted Command name is used directly, with no renaming.
+- The [Jira API][request-jira] is already scoped to the invocation site.
+  The injected binder uses `api.asUser()` without an account ID and adapts
+  library-owned relative paths to Forge's route API. It does not construct
+  an absolute URL or impersonate the account from context.
+
+[resolver]: https://developer.atlassian.com/platform/forge/runtime-reference/forge-resolver/
+[context-security]: https://developer.atlassian.com/platform/forge/app-context-security/
+[invoke]: https://developer.atlassian.com/platform/forge/apis-reference/ui-api-bridge/invoke/
+[request-jira]: https://developer.atlassian.com/platform/forge/apis-reference/fetch-api-product-requestjira/
 
 - `defineResolvers(resolver, options)` calls `resolver.define(method, fn)`
   once for each Command whose reviewed policy declares `resolver`. The

@@ -50,7 +50,7 @@ export function createCallPipeline<
 
     return {
       trace,
-      finish(httpStatus: number, response?: JsonRpcResponse) {
+      finish(httpStatus: number | undefined, response?: JsonRpcResponse) {
         observed?.finish(httpStatus, response);
       },
       async auditRejection(
@@ -67,8 +67,11 @@ export function createCallPipeline<
         reason?: AuditReasonFor<"authentication">,
       ): Promise<PostAdmissionResult> {
         // Web authentication is audited even when building handler context fails.
-        const session = await openAudit(installation, principal, reason);
-        if (session.isErr()) return { kind: "audit-unavailable" };
+        const webSession =
+          callPath === "web"
+            ? await openAudit(installation, principal, reason)
+            : undefined;
+        if (webSession?.isErr()) return { kind: "audit-unavailable" };
 
         const context = await fromAsyncThrowable(async () =>
           options.context(installation, principal, callPath),
@@ -76,6 +79,9 @@ export function createCallPipeline<
         if (context.isErr() || context.value == null)
           return { kind: "unavailable" };
 
+        const session =
+          webSession ?? (await openAudit(installation, principal, reason));
+        if (session.isErr()) return { kind: "audit-unavailable" };
         const response = await fromAsyncThrowable(async () =>
           options.dispatch(request, context.value, session.value, {
             callPath,

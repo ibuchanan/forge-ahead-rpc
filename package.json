@@ -21,6 +21,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./forge": {
+      "import": {
+        "types": "./dist/forge.d.mts",
+        "default": "./dist/forge.mjs"
+      },
+      "require": {
+        "types": "./dist/forge.d.cts",
+        "default": "./dist/forge.cjs"
+      }
+    },
     "./webtrigger": {
       "import": {
         "types": "./dist/webtrigger.d.mts",

@@ -10,6 +10,7 @@ catalog that the generator and runtime both read.
 | ---------------------------- | --------------------- | ------------------------------ |
 | `forge-ahead-rpc`            | `src/index.ts`        | [core.md](core.md)             |
 | `forge-ahead-rpc/webtrigger` | `src/webtrigger.ts`   | [webtrigger.md](webtrigger.md) |
+| `forge-ahead-rpc/forge`      | `src/forge.ts`        | [forge.md](forge.md)           |
 | `forge-ahead-rpc/generator`  | `src/generator.ts`    | [generator.md](generator.md)   |
 | `forge-ahead-rpc/client`     | `src/client-entry.ts` | [client.md](client.md)         |
 | `forge-ahead-rpc/discovery`  | `src/discovery.ts`    | [discovery.md](discovery.md)   |

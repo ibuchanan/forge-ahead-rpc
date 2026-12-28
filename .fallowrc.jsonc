@@ -11,6 +11,7 @@
         "publicFiles": [
           "src/index.ts",
           "src/webtrigger.ts",
+          "src/forge.ts",
           "src/generator.ts",
           "src/client-entry.ts",
           "src/discovery.ts",

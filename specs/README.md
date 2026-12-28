@@ -15,7 +15,7 @@ each spec is named for the module it specifies or would add.
 | [`generator/`](generator)             | `forge-ahead-rpc/generator`                        | [generator.md](../docs/reference/generator.md)             |
 | [`testing/`](testing)                 | `forge-ahead-rpc/testing`                          | [testing.md](../docs/reference/testing.md)                 |
 | [`openrpc-profile/`](openrpc-profile) | The catalog format read by generator and runtime   | [openrpc-profile.md](../docs/reference/openrpc-profile.md) |
-| [`forge/`](forge)                     | Proposed `forge-ahead-rpc/forge` (not yet created) | None                                                       |
+| [`forge/`](forge)                     | `forge-ahead-rpc/forge`                            | [forge.md](../docs/reference/forge.md)                     |
 
 `forge-ahead-rpc/client` and `forge-ahead-rpc/discovery` have no separate
 specs. See [ADR 0002](../docs/adr/0002-ship-the-rpc-client-from-its-own-entry-point.md)
@@ -39,7 +39,7 @@ others build on.
 | [OpenRPC runtime validation](generator/openrpc-runtime-validation.md)               | Background for Ajv standalone validators              | Research                                                  |
 | [Testing helpers](testing/vitest-webtrigger-helpers.md)                             | `src/testing.ts`, `src/internal/testing-peer.ts`      | Shipped in 0.1.0                                          |
 | [Discoverable errors and retry classification](openrpc-profile/error-metadata.md)   | `src/internal/catalog.ts`                             | Shipped in 0.1.0                                          |
-| [Call paths](forge/call-paths.md)                                                   | Proposed `forge-ahead-rpc/forge` adapters             | Ready for agent (P2)                                      |
+| [Call paths](forge/call-paths.md)                                                   | `forge-ahead-rpc/forge` adapters                      | Resolver implemented; action adapter pending (P2)         |
 | [User-mode execution](forge/user-mode-execution.md)                                 | Proposed `forge-ahead-rpc/forge` readers              | Deferred (P2)                                             |
 
 ## Principles for deferred capabilities

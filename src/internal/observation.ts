@@ -81,14 +81,19 @@ const gateByFailure: ReadonlyMap<string, ObservationGate> = new Map([
 ]);
 
 /** An HTTP rejection is refused when it is a 4xx the caller caused. */
-const httpOutcome = (trace: CallTrace, httpStatus: number) =>
-  !trace.fault && httpStatus >= 400 && httpStatus < 500 ? "refused" : "failed";
+const httpOutcome = (trace: CallTrace, httpStatus: number | undefined) =>
+  !trace.fault &&
+  httpStatus !== undefined &&
+  httpStatus >= 400 &&
+  httpStatus < 500
+    ? "refused"
+    : "failed";
 
 /** Classify a finished call from what its trace recorded. */
 function settle(
   trace: CallTrace,
   refusedNames: ReadonlySet<string>,
-  httpStatus: number,
+  httpStatus: number | undefined,
   response?: JsonRpcResponse,
 ): Omit<
   CommandFinished,
@@ -106,7 +111,7 @@ function settle(
     outcome = refusedNames.has(trace.failure ?? "") ? "refused" : "failed";
   return {
     outcome,
-    httpStatus,
+    ...(httpStatus !== undefined && { httpStatus }),
     ...(error && { code: error.code }),
     ...(gate && { gate }),
     ...(method && { method }),
@@ -117,7 +122,7 @@ function settle(
 export type ObservedCall = {
   correlationId: string;
   trace: CallTrace;
-  finish(httpStatus: number, response?: JsonRpcResponse): void;
+  finish(httpStatus: number | undefined, response?: JsonRpcResponse): void;
 };
 
 /** Validate observers once; returns `undefined` when observation is not configured. */
