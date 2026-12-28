@@ -162,6 +162,22 @@ is implied by a 503 after an uncertain operation. The app must ensure its
 custom authenticator meets the security requirements of its deployment;
 this adapter alone does not claim deployed security validation.
 
+### Non-storable responses
+
+Declare `x-forge-ahead.response: { "store": false }` on a web-reviewed
+Command and regenerate the web policy. Once HTTP ingress reads that Command
+name, `createWebtrigger` adds `Cache-Control: ["no-store"]` to every response,
+including authentication and validation failures. It does not read a body
+that an earlier gate would skip. If the body cannot be parsed or the Command
+has no declaration, the response does not get this header. The declaration is not part of
+`rpc.discover`.
+
+In-process `invoke()` has no HTTP response headers. UI Kit can use it
+normally, but do not wire a non-storable Command to Rovo or Automation
+actions: those surfaces can retain or forward the response, and the library
+cannot detect such bindings today. This declaration does not change audit
+or app storage.
+
 ## Audit
 
 `createWebtrigger` accepts an optional [`audit` port](core.md#audit). A

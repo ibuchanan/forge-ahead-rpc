@@ -7,6 +7,6 @@ export type WebtriggerRequest = {
 };
 export type WebtriggerResponse = {
   statusCode: number;
-  headers: { "Content-Type": string[] };
+  headers: { "Content-Type": string[]; "Cache-Control"?: string[] };
   body: string;
 };

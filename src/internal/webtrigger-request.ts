@@ -31,6 +31,7 @@ function headerValues(entries: [string, string[]][], name: string): string[] {
 /** Validate untrusted HTTP input before authentication; JSON-RPC parsing stays in dispatch. */
 export function validateWebtriggerRequest(
   request: WebtriggerRequest,
+  onMethod?: (method: string) => void,
 ): Result<{ authorization: string | undefined; body: string }, number> {
   if (request.method !== "POST") return err(405);
   if (!validHeaders(request.headers)) return err(400);
@@ -48,6 +49,12 @@ export function validateWebtriggerRequest(
     return err(400);
   try {
     const parsed: unknown = JSON.parse(request.body);
+    if (
+      onMethod &&
+      isPlainObject(parsed) &&
+      typeof parsed["method"] === "string"
+    )
+      onMethod(parsed["method"]);
     if (
       parsed !== null &&
       typeof parsed === "object" &&

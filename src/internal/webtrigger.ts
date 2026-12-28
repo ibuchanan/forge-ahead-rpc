@@ -116,6 +116,7 @@ export type WebtriggerOptions<Context, ForgeContext, Installation, Principal> =
 type WebCall = {
   trace: CallTrace;
   correlationId?: string;
+  noStore?: boolean;
   /** The JSON-RPC response behind an HTTP 200. */
   rpc?: JsonRpcResponse;
 };
@@ -178,6 +179,7 @@ export function createWebtrigger<
     request: WebtriggerRequest,
     forgeContext: ForgeContext | undefined,
     { reject, reported }: ReturnType<typeof stopper>,
+    call: WebCall,
   ):
     | { rejected: WebtriggerResponse }
     | {
@@ -194,7 +196,9 @@ export function createWebtrigger<
     if (forgeContext === undefined)
       return { rejected: reject(503, "installation") };
 
-    const ingress = validateWebtriggerRequest(request);
+    const ingress = validateWebtriggerRequest(request, (method) => {
+      call.noStore = view.responseMustNotBeStored(method);
+    });
     if (ingress.isErr()) return { rejected: reject(ingress.error, "input") };
     const { authorization, body } = ingress.value;
 
@@ -220,7 +224,7 @@ export function createWebtrigger<
     const stop = stopper(trace);
     const { reject } = stop;
     const reportedFailure = stop.reported;
-    const ready = beforeAuthentication(request, forgeContext, stop);
+    const ready = beforeAuthentication(request, forgeContext, stop, call);
     if ("rejected" in ready) return ready.rejected;
     const { authorization, body, installation } = ready;
 
@@ -272,6 +276,7 @@ export function createWebtrigger<
       ? { trace: observed.trace, correlationId: observed.correlationId }
       : { trace: {} };
     const response = await admit(request, forgeContext, call);
+    if (call.noStore) response.headers["Cache-Control"] = ["no-store"];
     observed?.finish(response.statusCode, call.rpc);
     return response;
   };

@@ -21,6 +21,8 @@ export type ReviewedPolicy = {
   execution: ExecutionMode;
   audit: AuditLevel;
   authority?: readonly string[];
+  /** Whether callers may retain the response; unrelated to audit or app storage. */
+  response?: { readonly store: false };
 };
 /** Generated web policy indexed by method name. */
 export type ReviewedPolicyTable = Record<string, ReviewedPolicy>;
@@ -38,12 +40,13 @@ function parseReviewMetadata(
         key !== "web" &&
         key !== "execution" &&
         key !== "audit" &&
-        key !== "authority",
+        key !== "authority" &&
+        key !== "response",
     )
   )
     fail(where, "invalid reviewed metadata");
 
-  const { web, execution, audit, authority } = value;
+  const { web, execution, audit, authority, response } = value;
   if (
     (web !== undefined && typeof web !== "boolean") ||
     (execution !== undefined &&
@@ -53,19 +56,36 @@ function parseReviewMetadata(
   )
     fail(where, "invalid reviewed metadata");
   const declaresAuthority = Object.hasOwn(value, "authority");
+  const declaresResponse = Object.hasOwn(value, "response");
   if (declaresAuthority && web !== true)
     fail(
       `${where}.authority`,
       "only web-reviewed methods may declare authorities",
     );
+  if (declaresResponse) {
+    if (web !== true)
+      fail(
+        `${where}.response`,
+        "only web-reviewed methods may declare response policy",
+      );
+    if (
+      !isPlainObject(response) ||
+      !Object.hasOwn(response, "store") ||
+      response["store"] !== false ||
+      Object.keys(response).length !== 1
+    )
+      fail(`${where}.response`, "expected { store: false }");
+  }
   if (web !== true) return;
   if (execution === undefined || audit === undefined)
     fail(where, "invalid reviewed metadata");
-  if (!declaresAuthority) return { execution, audit };
   return {
     execution,
     audit,
-    authority: parseAuthorityNames(authority, `${where}.authority`),
+    ...(declaresAuthority && {
+      authority: parseAuthorityNames(authority, `${where}.authority`),
+    }),
+    ...(declaresResponse && { response: { store: false } }),
   };
 }
 

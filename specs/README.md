@@ -34,7 +34,7 @@ others build on.
 | [Authorities](core/authorities.md)                                                  | Core authorities and user reader                      | Implemented                                               |
 | [Command observation](core/observation.md)                                          | `src/internal/observation.ts`                         | Implemented for the web call path                         |
 | [Development Basic credential admission](webtrigger/development-basic-admission.md) | Jira Basic admission and environment gate             | Implemented                                               |
-| [HTTP response extensions](webtrigger/response-headers.md)                          | Proposed webtrigger response headers                  | Deferred (P3)                                             |
+| [Non-storable responses](webtrigger/response-headers.md)                            | Reviewed response retention and HTTP translation      | Implemented for the web call path                         |
 | [Validator extensions](generator/validator-extensions.md)                           | `src/generator.ts`, `src/internal/external-schema.ts` | Shipped in 0.3.0                                          |
 | [OpenRPC runtime validation](generator/openrpc-runtime-validation.md)               | Background for Ajv standalone validators              | Research                                                  |
 | [Testing helpers](testing/vitest-webtrigger-helpers.md)                             | `src/testing.ts`, `src/internal/testing-peer.ts`      | Shipped in 0.1.0                                          |
@@ -49,8 +49,9 @@ sections 1–3 became error remediation, validator extensions, and
 notifications. These principles apply to all of them:
 
 - **The contract is the review surface.** Exposure, execution mode,
-  authorization requirements, and HTTP headers are declared in OpenRPC and
-  generated into reviewed policy. No runtime table can widen what was reviewed.
+  authorization requirements, and response policy are declared in OpenRPC and
+  generated into reviewed policy. The HTTP adapter translates response policy
+  into headers. No runtime table can widen what was reviewed.
 - **Trust comes only from Forge invocation context.** Caller params, model
   input, and Forge-added payload fields never select the tenant, principal, or
   method. Missing or contradictory context fails closed.

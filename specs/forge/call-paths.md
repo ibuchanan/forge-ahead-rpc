@@ -44,6 +44,8 @@ Command" gap comes from Workdown's `invokeCommand` passing
   admission model is checked; peer webtriggers, Jira event triggers, and queue
   consumers.
 - When this lands, error remediation gains `callPath` alongside `entry`.
+- Reviewed Rovo and Automation action bindings must reject Commands declaring
+  [non-storable responses](../webtrigger/response-headers.md).
 
 ## Open questions
 
