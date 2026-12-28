@@ -230,6 +230,7 @@ test("refuses non-relative paths from a Basic Command authority without fetching
         if (!reader) return false;
         await expect(reader("rest/api/3/myself")).rejects.toThrow();
         await expect(reader("//example.test")).rejects.toThrow();
+        await expect(reader("/\\example.test")).rejects.toThrow();
         await expect(reader("https://example.test")).rejects.toThrow();
         return true;
       },

@@ -400,6 +400,50 @@ function fixture() {
   };
 }
 
+test("refuses non-relative reader paths without calling Jira", async () => {
+  const f = fixture();
+  const method = "note.write";
+  const review = {
+    ...app,
+    callPath: ["resolver"],
+    authority: ["enabled"],
+  } as const;
+  const refused: string[] = [];
+  const enabled = async ({ reader }: { reader: UserReader | undefined }) => {
+    for (const path of [
+      "rest/api/3/myself",
+      "//example.test",
+      "/\\example.test",
+      "https://example.test",
+    ])
+      await reader?.(path).catch((error: unknown) => {
+        if (error instanceof TypeError) refused.push(path);
+      });
+    return true;
+  };
+  defineResolvers(f.resolver, {
+    ...f.options,
+    webPolicy: { ...webPolicy, [method]: review },
+    catalog: {
+      ...f.options.catalog,
+      methods: f.options.catalog.methods.map((entry) =>
+        entry.name === method ? { ...entry, "x-forge-ahead": review } : entry,
+      ),
+    },
+    authorities: { enabled },
+  });
+  expect(await f.call()).toEqual({ result: "written" });
+  expect(refused).toEqual([
+    "rest/api/3/myself",
+    "//example.test",
+    "/\\example.test",
+    "https://example.test",
+  ]);
+  expect(f.requestJira.mock.calls.map(([path]) => path)).toEqual([
+    "/rest/api/3/myself",
+  ]);
+});
+
 test("registers only resolver Commands using their dotted method names", async () => {
   const f = fixture();
   defineResolvers(f.resolver, f.options);

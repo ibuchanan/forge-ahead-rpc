@@ -10,7 +10,7 @@ import {
 } from "./internal/observation";
 import { reviewedCatalog } from "./internal/reviewed-catalog";
 import { isPlainRecord, ownValue } from "./internal/shapes";
-import type { UserReader } from "./internal/user-reader";
+import { productReader, type UserReader } from "./internal/user-reader";
 import { type WebOptions, webDispatcher } from "./internal/web";
 
 export {
@@ -78,19 +78,7 @@ async function verifyIdentity(
 ) {
   try {
     const client = asUser();
-    const read: UserReader = async (path, signal) => {
-      if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\"))
-        throw new TypeError("Expected a single-slash relative product path");
-      const response = await client.requestJira(path, {
-        method: "GET",
-        redirect: "error",
-        headers: { Accept: "application/json" },
-        ...(signal && { signal }),
-      });
-      if (response.redirected) throw new Error("Unexpected redirect");
-      const body: unknown = await response.json().catch(() => undefined);
-      return { status: response.status, body };
-    };
+    const read = productReader((path, init) => client.requestJira(path, init));
     const reader = wrap ? wrap(read) : read;
     const { status, body } = await reader("/rest/api/3/myself");
     if (status === 401 || status === 403) return { kind: "forbidden" } as const;

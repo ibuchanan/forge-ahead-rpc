@@ -3,7 +3,7 @@ import type {
   AuthenticationResult,
 } from "../authentication-result";
 import { isPlainObject } from "../shapes";
-import type { UserReader } from "../user-reader";
+import { productReader, type UserReader } from "../user-reader";
 
 export type JiraBasicFetch = (
   input: string,
@@ -51,32 +51,19 @@ export function jiraBasicAuthenticator({
     const unavailable = { kind: "unavailable" as const };
     try {
       const request = wrap ? wrap(fetch) : fetch;
-      const get = async (path: string, signal?: AbortSignal) => {
-        if (!path.startsWith("/") || path.startsWith("//"))
-          throw new TypeError("Expected a single-slash relative product path");
-        const response = await request(`${apiBase}${path}`, {
-          method: "GET",
-          headers: { Authorization: authorization, Accept: "application/json" },
-          redirect: "error",
-          ...(signal && { signal }),
-        });
-        if (response.redirected) throw new Error("Unexpected redirect");
-        return response;
-      };
-      const response = await get("/rest/api/3/myself");
-      if (response.status === 401 || response.status === 403)
-        return unauthorized;
-      if (response.status !== 200) return unavailable;
-      const account: unknown = await response.json();
+      const reader = productReader((path, init) =>
+        request(`${apiBase}${path}`, {
+          ...init,
+          headers: { Authorization: authorization, ...init.headers },
+        }),
+      );
+      const { status, body: account } = await reader("/rest/api/3/myself");
+      if (status === 401 || status === 403) return unauthorized;
+      if (status !== 200) return unavailable;
       if (!isPlainObject(account)) return unavailable;
       const { accountId, accountType, active } = account;
       if (typeof accountId !== "string" || !accountId) return unavailable;
       if (accountType !== "atlassian" || active !== true) return unauthorized;
-      const reader: UserReader = async (path, signal) => {
-        const result = await get(path, signal);
-        const body: unknown = await result.json();
-        return { status: result.status, body };
-      };
       return {
         kind: "authenticated" as const,
         principal: { accountId },
