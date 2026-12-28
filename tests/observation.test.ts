@@ -522,6 +522,48 @@ test.each(rpcCases)("JSON-RPC response: $path", async (scenario) => {
   });
 });
 
+test.each([
+  { policy: "default", overrides: {}, gate: {} },
+  {
+    policy: "authorized",
+    overrides: { authorizeDiscovery: true },
+    gate: { gate: "binding" },
+  },
+])("discovery selection failure under the $policy policy", async (scenario) => {
+  const { audited, call } = fixture({
+    ...scenario.overrides,
+    selection: () => {
+      throw new Error("private selection failure");
+    },
+  });
+  const { response, finished } = await call(rpc("rpc.discover"));
+
+  expect(response.statusCode).toBe(200);
+  expect(JSON.parse(response.body)).toEqual({
+    jsonrpc: "2.0",
+    id: 1,
+    error: { code: -32603, message: "Internal error" },
+  });
+  expect(finished).toEqual({
+    ...web,
+    httpStatus: 200,
+    code: -32603,
+    outcome: "failed",
+    method: "rpc.discover",
+    ...scenario.gate,
+  });
+  expect(
+    audited.map(({ type, data }) => [type, data.reason, data.method]),
+  ).toEqual(
+    scenario.policy === "authorized"
+      ? [
+          ["com.forge-ahead.rpc.authentication", "authenticated", undefined],
+          ["com.forge-ahead.rpc.authorization", "unavailable", "rpc.discover"],
+        ]
+      : [["com.forge-ahead.rpc.authentication", "authenticated", undefined]],
+  );
+});
+
 test("events carry no params, results, credentials, principal, or messages", async () => {
   const { observed, call } = fixture();
   await call(rpc("note.read", { text: "boom" }));

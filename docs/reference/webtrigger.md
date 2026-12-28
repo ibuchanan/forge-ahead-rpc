@@ -283,10 +283,20 @@ and for failures outside admission.
 | Audit session failed after authentication, or context unavailable     | 503                | none           | `failed`              |
 | JSON-RPC parse error, invalid request, or invalid params              | 200                | `input`        | `refused`             |
 | Method unknown, unselected, or not declared for `web`                 | 200                | `binding`      | `refused`             |
-| Installation selection failed                                         | 200                | `binding`      | `failed`              |
+| Installation selection failed for a Command or authorized discovery   | 200                | `binding`      | `failed`              |
+| Installation selection failed for default discovery                   | 200                | none           | `failed`              |
 | `authorize`, `canActAsUser`, or an Authority denied or unavailable    | 200                | `authority`    | `refused`             |
 | Handler, output validation, or critical attempt audit                 | 200                | none           | by error name (below) |
 | Success                                                               | 200                | none           | `succeeded`           |
+
+Discovery still goes through web admission and never runs a Command handler.
+If installation selection throws for `rpc.discover` with empty params, both
+policies return the same `-32603 Internal error` and report a `failed`
+observation with `method: "rpc.discover"` and no `mode`. Only with
+`authorizeDiscovery: true` does the observation include `gate: "binding"`
+and the adapter attempt an `authorization` audit event with reason
+`unavailable`. The default policy omits the gate and does not attempt an
+authorization audit event; the authentication audit is unchanged.
 
 Built-in `parse-error`, `invalid-request`, `method-not-found`,
 `invalid-params`, and `forbidden` errors are `refused`, including when a
