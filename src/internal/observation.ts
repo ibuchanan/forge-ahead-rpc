@@ -51,18 +51,29 @@ export type ObservationOptions = {
   refused?: readonly string[];
 };
 
+type CallState =
+  | { kind: "unbound" }
+  | { kind: "discovery"; method: "rpc.discover" }
+  | {
+      kind: "command";
+      method: string;
+      mode: ExecutionMode;
+      execution: "not-entered" | "entered";
+    };
+
 /** Facts the dispatcher and adapter record about one call, read only when it finishes. */
 export type CallTrace = {
-  method?: string;
-  mode?: ExecutionMode;
+  state: CallState;
   gate?: ObservationGate;
   /** The failure kind of a JSON-RPC error response. */
   failure?: string;
-  /** Set once the handler is invoked, so later failures carry no gate. */
-  handled?: boolean;
   /** An operator-visible failure rather than a caller refusal. */
   fault?: boolean;
 };
+
+export const createCallTrace = (): CallTrace => ({
+  state: { kind: "unbound" },
+});
 
 const refusedBuiltins: ReadonlySet<string> = new Set<BuiltinErrorName>([
   "parse-error",
@@ -99,10 +110,12 @@ function settle(
   CommandFinished,
   "phase" | "callPath" | "correlationId" | "durationMs"
 > {
-  const { method, mode } = trace;
+  const { state } = trace;
   const error = response && "error" in response ? response.error : undefined;
-  // A failure kind the library raised before the handler names its gate.
-  const preHandler = error && !trace.handled ? trace.failure : undefined;
+  // A failure kind the library raised before entering execution names its gate.
+  const enteredExecution =
+    state.kind === "command" && state.execution === "entered";
+  const preHandler = error && !enteredExecution ? trace.failure : undefined;
   const gate =
     trace.gate ?? (preHandler ? gateByFailure.get(preHandler) : undefined);
   let outcome: ObservationOutcome = "succeeded";
@@ -114,8 +127,8 @@ function settle(
     ...(httpStatus !== undefined && { httpStatus }),
     ...(error && { code: error.code }),
     ...(gate && { gate }),
-    ...(method && { method }),
-    ...(mode && { mode }),
+    ...(state.kind !== "unbound" && { method: state.method }),
+    ...(state.kind === "command" && { mode: state.mode }),
   };
 }
 
@@ -162,7 +175,7 @@ export function openObservation(
   return (callPath) => {
     const correlationId = randomUUID();
     const startedAt = performance.now();
-    const trace: CallTrace = {};
+    const trace = createCallTrace();
     publish({ phase: "started", callPath, correlationId });
     return {
       correlationId,

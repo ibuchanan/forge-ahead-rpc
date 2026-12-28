@@ -208,10 +208,13 @@ export function webDispatcher<Context>(
           await inputs.emit("authorization", "unknown");
           return { kind: "method-not-found" };
         }
-        if (inputs.trace) {
-          inputs.trace.method = method;
-          inputs.trace.mode = policy.execution;
-        }
+        if (inputs.trace)
+          inputs.trace.state = {
+            kind: "command",
+            method,
+            mode: policy.execution,
+            execution: "not-entered",
+          };
         const reason = await authorize(
           method,
           policy.execution,
@@ -222,7 +225,7 @@ export function webDispatcher<Context>(
         return reason === "allowed" ? undefined : { kind: "forbidden", reason };
       },
       async discover(method, params, context, inputs: WebInputs) {
-        if (inputs.trace) inputs.trace.method = method;
+        if (inputs.trace) inputs.trace.state = { kind: "discovery", method };
         const hasParams = Object.keys(params).length !== 0;
         let document: OpenRpcDocument | undefined;
         if (options.authorizeDiscovery === true) {

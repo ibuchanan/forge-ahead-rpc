@@ -213,6 +213,53 @@ test("a null handler context preserves the authentication audit and finishes the
   ]);
 });
 
+test("a selected asUser Command whose handler context fails has no gate", async () => {
+  const { call, audited } = fixture({
+    context: (installation) => ({
+      installation,
+      get principal(): Principal {
+        throw new Error("private context");
+      },
+    }),
+  });
+  const { response, finished } = await call(rpc("note.write"));
+
+  expect(JSON.parse(response.body)).toEqual({
+    jsonrpc: "2.0",
+    id: 1,
+    error: { code: -32603, message: "Internal error" },
+  });
+  expect(finished).toEqual({
+    ...web,
+    outcome: "failed",
+    httpStatus: 200,
+    code: -32603,
+    method: "note.write",
+    mode: "asUser",
+  });
+  expect(audited.map(({ data }) => data.reason)).toEqual([
+    "authenticated",
+    "allowed",
+    "failed",
+  ]);
+});
+
+test("web serialization rejection leaves execution audited but observation unfinished", async () => {
+  const { handler, observed, audited } = fixture({
+    handlers: { "note.read": async () => ok(1n) },
+  });
+
+  await expect(handler(rpc("note.read"), forgeContext)).rejects.toBeInstanceOf(
+    TypeError,
+  );
+  expect(observed.map(({ phase }) => phase)).toEqual(["started"]);
+  expect(audited.map(({ data }) => data.reason)).toEqual([
+    "authenticated",
+    "allowed",
+    "succeeded",
+  ]);
+});
+
 test("started fires before any admission check, even for gated-off requests", async () => {
   const { observed, call } = fixture({
     environment: { read: () => "PRODUCTION" },

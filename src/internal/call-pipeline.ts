@@ -1,7 +1,11 @@
 import { fromAsyncThrowable, fromThrowable } from "@forge-ahead/errors";
 import type { AuditReasonFor, openAuditPort } from "./audit";
 import type { JsonRpcResponse } from "./dispatch";
-import type { CallPath, CallTrace, openObservation } from "./observation";
+import {
+  type CallPath,
+  createCallTrace,
+  type openObservation,
+} from "./observation";
 import type { UserReader } from "./user-reader";
 import type { webDispatcher } from "./web";
 
@@ -29,7 +33,7 @@ export function createCallPipeline<
 }) {
   return (callPath: Path) => {
     const observed = options.observe?.(callPath);
-    const trace: CallTrace = observed?.trace ?? {};
+    const trace = observed?.trace ?? createCallTrace();
 
     async function openAudit(
       installation: Installation,

@@ -88,7 +88,7 @@ type Adapter<Context, Inputs extends CallInputs> = {
     inputs: Inputs,
   ) => Promise<GuardRejection | undefined> | undefined;
   discover: (
-    method: string,
+    method: typeof discoveryMethod,
     params: Request["params"],
     context: Context,
     inputs: Inputs,
@@ -242,7 +242,9 @@ export function admissionPipeline<
           ...(inputs.callPath !== undefined && { callPath: inputs.callPath }),
         }),
       );
-    if (inputs.trace) inputs.trace.handled = true;
+    // Execution includes constructing the handler context, even if it throws.
+    const state = inputs.trace?.state;
+    if (state?.kind === "command") state.execution = "entered";
     const handlerContext = adapter.handlerContext
       ? adapter.handlerContext(method, context, inputs)
       : context;
