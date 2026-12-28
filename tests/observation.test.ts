@@ -244,19 +244,54 @@ test("a selected asUser Command whose handler context fails has no gate", async 
   ]);
 });
 
-test("web serialization rejection leaves execution audited but observation unfinished", async () => {
-  const { handler, observed, audited } = fixture({
-    handlers: { "note.read": async () => ok(1n) },
+test("web serialization rejection finishes observation after the successful Command audit", async () => {
+  const serializationError = new Error("private serialization detail");
+  const result = {
+    privateValue: "private result",
+    toJSON() {
+      throw serializationError;
+    },
+  };
+  const events: (CommandObservation | AuditEvent)[] = [];
+  const { handler } = fixture({
+    handlers: { "note.read": async () => ok(result) },
+    observe: { observers: [(event) => events.push(event)] },
+    audit: {
+      source: "urn:test",
+      identity: (installation) => ({
+        installationId: installation.id,
+        environment: "test",
+      }),
+      publish: async (event) => {
+        events.push(event);
+      },
+      onFailure: () => {},
+      timeoutMs: 100,
+    },
   });
 
-  await expect(handler(rpc("note.read"), forgeContext)).rejects.toBeInstanceOf(
-    TypeError,
+  await expect(handler(rpc("note.read"), forgeContext)).rejects.toBe(
+    serializationError,
   );
-  expect(observed.map(({ phase }) => phase)).toEqual(["started"]);
-  expect(audited.map(({ data }) => data.reason)).toEqual([
-    "authenticated",
-    "allowed",
-    "succeeded",
+  const started = events[0];
+  if (!started || !("phase" in started) || started.phase !== "started")
+    throw new Error("expected observation to start before audit");
+  const { correlationId } = started;
+  expect(events).toEqual([
+    { phase: "started", callPath: "web", correlationId },
+    ...["authenticated", "allowed", "succeeded"].map((reason) =>
+      expect.objectContaining({
+        data: expect.objectContaining({ correlationId, reason }),
+      }),
+    ),
+    {
+      ...web,
+      correlationId,
+      outcome: "failed",
+      durationMs: expect.any(Number),
+      method: "note.read",
+      mode: "asApp",
+    },
   ]);
 });
 

@@ -250,9 +250,13 @@ Each request produces exactly two events, passed to every observer in order:
 - **`started`:** `{ phase, callPath, correlationId }`, sent when the handler
   is entered, before the environment gate. Gated-off requests are observed
   too.
-- **`finished`:** `{ phase, callPath, correlationId, outcome, httpStatus,
-  durationMs, code?, gate?, method?, mode? }`, sent just before the response
-  is returned.
+- **`finished`:** `{ phase, callPath, correlationId, outcome, httpStatus?,
+  durationMs, code?, gate?, method?, mode? }`, sent before the response is
+  returned or, if JSON-RPC response serialization throws, before the invocation
+  rejects. In the latter case no HTTP response can be returned. The event is
+  `failed` and omits `httpStatus`, `code`, and `gate`. It includes neither the
+  result nor exception details. The original serialization error still rejects
+  the invocation, and the Command's already-settled audit outcome is unchanged.
 
 `callPath` is `"web"`. `correlationId` is generated per request. When an audit
 session opens for that request, its events carry the same

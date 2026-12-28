@@ -255,8 +255,16 @@ export function createWebtrigger<
     );
     if (result.kind === "audit-unavailable") return reportedFailure(503);
     if (result.kind !== "dispatched") return failure(503);
+    let response: WebtriggerResponse;
+    try {
+      response = json(200, result.response);
+    } catch (error) {
+      // Execution is already audited, but there is no HTTP or RPC response.
+      pipeline.finish(undefined);
+      throw error;
+    }
     call.rpc = result.response;
-    return json(200, result.response);
+    return response;
   }
 
   return async (
