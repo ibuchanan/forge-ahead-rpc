@@ -1,5 +1,6 @@
 import type rpc = require("forge-ahead-rpc");
 import type client = require("forge-ahead-rpc/client");
+import type forge = require("forge-ahead-rpc/forge");
 import type webtrigger = require("forge-ahead-rpc/webtrigger");
 
 type CallResult = Awaited<
@@ -9,6 +10,12 @@ export type CommonJsClientFailure = Extract<
   CallResult,
   { error: unknown }
 >["error"];
+
+export type CommonJsCreateAction = typeof forge.createAction;
+export type CommonJsForgeActionOptions = forge.ForgeActionOptions<
+  object,
+  object
+>;
 
 export type CommonJsAuthenticationResult<Principal> =
   webtrigger.AuthenticationResult<Principal>;

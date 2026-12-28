@@ -36,6 +36,7 @@ import type {
   RpcError,
   RpcTransport,
 } from "forge-ahead-rpc/client";
+import type { createAction, ForgeActionOptions } from "forge-ahead-rpc/forge";
 import {
   generateContract,
   type generateContractFiles,
@@ -53,8 +54,10 @@ import type {
   CommonJsAuthorityDecision,
   CommonJsAuthorityInput,
   CommonJsClientFailure,
+  CommonJsCreateAction,
   CommonJsDispatcherOptions,
   CommonJsExecutionMode,
+  CommonJsForgeActionOptions,
   CommonJsJsonRpcResponse,
   CommonJsNotificationFailure,
   CommonJsPreHandlerFailure,
@@ -262,6 +265,14 @@ type PublicFailure =
 const failureKind = (failure: PublicFailure): string => failure.kind;
 void failureKind;
 
+const sameForgeAction: Same<typeof createAction, CommonJsCreateAction> = true;
+const sameForgeActionOptions: Same<
+  ForgeActionOptions<object, object>,
+  CommonJsForgeActionOptions
+> = true;
+void sameForgeAction;
+void sameForgeActionOptions;
+
 const require = createRequire(import.meta.url);
 
 test("consumer bundlers can discard unused package imports", () => {
@@ -306,7 +317,11 @@ test("Node 22-targeted package resolves ESM and CommonJS entries", async () => {
       "jiraBasicAuthenticator",
       "jiraSiteInstallation",
     ],
-    "forge-ahead-rpc/forge": ["defineResolvers", "jiraSiteInstallation"],
+    "forge-ahead-rpc/forge": [
+      "createAction",
+      "defineResolvers",
+      "jiraSiteInstallation",
+    ],
     "forge-ahead-rpc/generator": ["generateContract", "generateContractFiles"],
     "forge-ahead-rpc/client": [
       "createRpcClient",

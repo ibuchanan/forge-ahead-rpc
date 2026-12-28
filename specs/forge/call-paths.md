@@ -2,8 +2,8 @@
 
 <!-- cspell:words webtrigger workdown apiRoute actionProvider -->
 
-Status: resolver adapter implemented, 2026-12-28; action adapter pending
-(P2). Section 4 of Workdown's upstream request. Follows the
+Status: implemented, 2026-12-28 (P2). Section 4 of Workdown's upstream
+request. Follows the
 [principles for deferred capabilities](../README.md#principles-for-deferred-capabilities).
 Home: a new `forge-ahead-rpc/forge` entry point that takes Forge
 capabilities as options and so has no Forge peer dependency. An ADR records
@@ -355,8 +355,14 @@ cost as Workdown's hand-written `myself` check.
   context)` for one Command. The method is fixed at construction.
   Construction throws `config-invalid` if the Command doesn't declare
   `action`.
-- The adapter deletes the Forge-added `payload.context` member before
-  validation. The remaining members are the named params. Values from
+- Forge passes a module-specific payload and a separate backend invocation
+  context. The [function arguments reference][function-arguments] documents
+  `context.principal?.accountId`, `context.installContext`, and optional
+  `context.installation`. Unlike resolvers, actions read the account ID
+  from `principal`. The Jira helper resolves the site from `installContext`,
+  not the installation ID.
+- The adapter removes the [Forge-added `payload.context`][action-module]
+  member before validation. The remaining members are the named params. Values from
   `payload.context` never select the tenant, principal, or method.
 - Default presentation returns the result on success and throws an `Error`
   whose message is the JSON-RPC message and code on error, so Automation
@@ -368,6 +374,9 @@ cost as Workdown's hand-written `myself` check.
   return value. If it throws, the adapter uses the default presentation.
   Presenting an error as a normal return is the app's choice.
   The docs warn that Automation then treats the step as successful.
+
+[function-arguments]: https://developer.atlassian.com/platform/forge/function-reference/arguments/
+[action-module]: https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-action/
 
 ### Observation and audit
 

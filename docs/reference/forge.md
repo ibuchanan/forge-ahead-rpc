@@ -1,8 +1,8 @@
-# Forge resolver adapter
+# Forge adapters
 
-<!-- cspell:words mypermissions -->
+<!-- cspell:words mypermissions actionProvider workdown -->
 
-Import `defineResolvers` and `jiraSiteInstallation` from
+Import `defineResolvers`, `createAction`, and `jiraSiteInstallation` from
 `forge-ahead-rpc/forge` in the backend. The entry point works in ESM and
 CommonJS on Node.js 22 and has no Forge dependency or peer dependency.
 
@@ -86,3 +86,51 @@ See the [Forge resolver reference][resolver] and the
 [call paths spec](../../specs/forge/call-paths.md).
 
 [resolver]: https://developer.atlassian.com/platform/forge/runtime-reference/forge-resolver/
+
+## Bind a Forge action
+
+`createAction(method, options)` binds one Command whose reviewed `callPath`
+includes `action`. Export the returned function and reference it from the
+manifest's `action` module via a `function` entry. Reference the action from
+`automation:actionProvider` to make it available in Automation, or from the
+relevant [Rovo manifest module][action] to make it available in Rovo.
+
+```ts
+import { createAction, jiraSiteInstallation } from "forge-ahead-rpc/forge";
+import { reviewedOptions, bindJiraAsUser } from "./commands";
+
+export const previewNote = createAction("note.preview", {
+  ...reviewedOptions,
+  installation: jiraSiteInstallation,
+  asUser: bindJiraAsUser,
+  context: (installation, principal, callPath) => ({
+    installation,
+    principal,
+    callPath,
+  }),
+});
+```
+
+The action takes the same reviewed dispatch and admission options as the
+resolver. Its Forge function receives `(payload, context)`; only the second
+argument supplies `installContext` and `principal.accountId`. The same Jira
+reader verifies the caller. Missing identity is refused, even for an
+`asApp` Command. The adapter removes `payload.context` before validation;
+other payload members are named params. Observation uses `callPath: "action"`.
+
+By default, the action returns the Command result or throws an `Error` with
+the JSON-RPC message and code. An identity outage throws
+`Identity verification unavailable (-32002). Retry later.`
+An optional `present(response)` receives the full JSON-RPC response on
+success or failure and can reshape the return for Rovo. If the presenter
+throws or rejects, the default applies. **Returning an error as a normal
+value makes Automation treat the step as successful.**
+
+### Workdown migration
+
+Declare `callPath` per Command and restrict `workdown.export` to `["web"]`.
+Replace handwritten resolver and Scout action admission with
+`defineResolvers` and `createAction`. Use the context factory's `callPath`
+argument instead of inferring the path from the principal's shape.
+
+[action]: https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-action/
