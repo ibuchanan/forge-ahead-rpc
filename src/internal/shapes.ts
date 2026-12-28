@@ -1,16 +1,3 @@
-/** Copy a fixed set of own members whose values are defined, in key-list order. */
-export function copyDefined<T extends object, K extends keyof T>(
-  source: T,
-  keys: readonly K[],
-): Pick<T, K> {
-  const result: Partial<Pick<T, K>> = {};
-  for (const key of keys) {
-    const value = source[key];
-    if (value !== undefined) Object.assign(result, { [key]: value });
-  }
-  return result as Pick<T, K>;
-}
-
 const identifier = /^[A-Za-z_$][\w$]*$/;
 export const isIdentifier = (name: unknown): name is string =>
   typeof name === "string" && identifier.test(name);

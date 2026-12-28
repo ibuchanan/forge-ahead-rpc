@@ -76,7 +76,6 @@ export function createRpcPeerFake(): RpcPeerFake {
     error(endpoint: string | URL, error: ErrorMember) {
       script(endpoint, reply({ error }));
     },
-    /** Route this peer to a local handler with independently supplied context. */
     webtrigger<Context>(
       endpoint: string | URL,
       handle: (
@@ -91,7 +90,6 @@ export function createRpcPeerFake(): RpcPeerFake {
         ),
       );
     },
-    /** Script exact HTTP fields without interpreting the request envelope. */
     raw(
       endpoint: string | URL,
       { body = null, ...init }: ResponseInit & { body?: string | null },

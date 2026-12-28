@@ -23,9 +23,7 @@ type AuthorityCheck<Context, Decision> = (
 ) => Decision | Promise<Decision>;
 
 /** A synchronous or asynchronous app check registered in WebOptions.authorities. */
-export type Authority<Context> = (
-  input: AuthorityInput<Context>,
-) => AuthorityDecision | Promise<AuthorityDecision>;
+export type Authority<Context> = AuthorityCheck<Context, AuthorityDecision>;
 
 const builtInAuthorities = new Map<
   string,
@@ -46,12 +44,6 @@ export function parseAuthorityNames(value: unknown, where: string): string[] {
   )
     fail(where, "expected unique known or app authority names");
   return [...value];
-}
-
-export function requiredAuthorityNames(
-  policies: Iterable<{ authority?: readonly string[] }>,
-): ReadonlySet<string> {
-  return new Set([...policies].flatMap(({ authority }) => authority ?? []));
 }
 
 export function resolveAuthorities<Context>(

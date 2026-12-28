@@ -1,4 +1,3 @@
-import { requiredAuthorityNames } from "./authority";
 import {
   type CallPath,
   type Catalog,
@@ -137,7 +136,9 @@ export function reviewedCatalog(
     hasUnprotectedCommands: webPolicies.some(
       ({ authority }) => !authority?.length,
     ),
-    requiredAuthorities: requiredAuthorityNames(reviewed.values()),
+    requiredAuthorities: new Set(
+      [...reviewed.values()].flatMap(({ authority }) => authority ?? []),
+    ),
     execution: (method: string) => reviewed.get(method)?.execution,
     responseMustNotBeStored: (method: string) => {
       const policy = reviewed.get(method);

@@ -227,10 +227,8 @@ export function createWebtrigger<
     call: WebCall,
     pipeline: ReturnType<typeof startCall>,
   ): Promise<WebtriggerResponse> {
-    const { trace } = call;
-    const stop = stopper(trace);
-    const { reject } = stop;
-    const reportedFailure = stop.reported;
+    const stop = stopper(call.trace);
+    const { reject, reported } = stop;
     const ready = beforeAuthentication(request, forgeContext, stop, call);
     if ("rejected" in ready) return ready.rejected;
     const { authorization, body, installation } = ready;
@@ -244,7 +242,7 @@ export function createWebtrigger<
     if (authentication.kind !== "authenticated")
       return (await pipeline.auditRejection(installation, reason))
         ? reject(status, "identity")
-        : reportedFailure(status, "identity");
+        : reported(status, "identity");
 
     const result = await pipeline.dispatch(
       body,
@@ -253,7 +251,7 @@ export function createWebtrigger<
       authentication.reader,
       reason,
     );
-    if (result.kind === "audit-unavailable") return reportedFailure(503);
+    if (result.kind === "audit-unavailable") return reported(503);
     if (result.kind !== "dispatched") return failure(503);
     let response: WebtriggerResponse;
     try {

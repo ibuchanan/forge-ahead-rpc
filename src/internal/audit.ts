@@ -75,21 +75,6 @@ export function auditEmitter(audit?: DispatchAudit): DispatchAudit["emit"] {
   };
 }
 
-/** Reject an operator-supplied port that could not publish or report failures. */
-function assertAuditPort<Installation, Principal>(
-  port: AuditPort<Installation, Principal>,
-): void {
-  if (
-    !port.source ||
-    typeof port.identity !== "function" ||
-    typeof port.publish !== "function" ||
-    typeof port.onFailure !== "function" ||
-    !Number.isFinite(port.timeoutMs) ||
-    port.timeoutMs <= 0
-  )
-    throw configInvalid("invalid audit configuration");
-}
-
 type OpenAuditPort<Installation, Principal> = {
   createSession: (
     installation: Installation,
@@ -103,7 +88,16 @@ type OpenAuditPort<Installation, Principal> = {
 export function openAuditPort<Installation, Principal>(
   candidate: AuditPort<Installation, Principal>,
 ): OpenAuditPort<Installation, Principal> {
-  assertAuditPort(candidate);
+  // Reject an operator-supplied port that could not publish or report failures.
+  if (
+    !candidate.source ||
+    typeof candidate.identity !== "function" ||
+    typeof candidate.publish !== "function" ||
+    typeof candidate.onFailure !== "function" ||
+    !Number.isFinite(candidate.timeoutMs) ||
+    candidate.timeoutMs <= 0
+  )
+    throw configInvalid("invalid audit configuration");
   const port = { ...candidate };
   const reportFailure = (phase: AuditPhase) => {
     try {

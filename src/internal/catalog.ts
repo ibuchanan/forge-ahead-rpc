@@ -4,12 +4,7 @@ import type { OpenRpcDocument, OpenRpcMethod, OpenRpcSchema } from "./openrpc";
 import { annotationLimits } from "./schema-keywords";
 import { catalogSchemas } from "./schema-profile";
 import { componentPointer } from "./schema-walk";
-import {
-  copyDefined,
-  isIdentifier,
-  isJsonValue,
-  isPlainObject,
-} from "./shapes";
+import { isIdentifier, isJsonValue, isPlainObject } from "./shapes";
 
 const isMethodName = (name: unknown): name is string =>
   typeof name === "string" && name.split(".").every(isIdentifier);
@@ -40,16 +35,8 @@ function parseReviewMetadata(
   if (value === undefined) return;
   const where = `${String(method["name"])}.x-forge-ahead`;
   if (!isPlainObject(value)) fail(where, "invalid reviewed metadata");
-  if (
-    Object.keys(value).some(
-      (key) =>
-        key !== "callPath" &&
-        key !== "execution" &&
-        key !== "audit" &&
-        key !== "authority" &&
-        key !== "response",
-    )
-  )
+  const keys = ["callPath", "execution", "audit", "authority", "response"];
+  if (Object.keys(value).some((key) => !keys.includes(key)))
     fail(where, "invalid reviewed metadata");
 
   const { execution, audit, authority, response } = value;
@@ -413,7 +400,10 @@ function typedMethod(
   // Discovery preserves this member order when replacing schemas.
   return {
     name,
-    ...copyDefined(source, ["summary", "description"]),
+    ...(source.summary !== undefined && { summary: source.summary }),
+    ...(source.description !== undefined && {
+      description: source.description,
+    }),
     ...(errors === undefined
       ? {}
       : {
