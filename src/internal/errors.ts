@@ -121,7 +121,8 @@ function resolveCatalog(
   return { byName, namesByCode };
 }
 
-let builtinCatalog: ReturnType<typeof resolveCatalog> | undefined;
+// Built-ins share one cache entry; only `undefined` means "no app definitions".
+const noDefinitions = {};
 const resolvedCatalogs = new WeakMap<
   object,
   ReturnType<typeof resolveCatalog>
@@ -130,14 +131,12 @@ const resolvedCatalogs = new WeakMap<
 function getResolvedCatalog(
   definitions?: Record<string, CatalogProblemDefinition>,
 ) {
-  if (definitions === undefined) {
-    builtinCatalog ??= resolveCatalog();
-    return builtinCatalog;
+  const key = definitions === undefined ? noDefinitions : definitions;
+  let resolved = resolvedCatalogs.get(key);
+  if (!resolved) {
+    resolved = resolveCatalog(key);
+    resolvedCatalogs.set(key, resolved);
   }
-  const cached = resolvedCatalogs.get(definitions);
-  if (cached) return cached;
-  const resolved = resolveCatalog(definitions);
-  resolvedCatalogs.set(definitions, resolved);
   return resolved;
 }
 
