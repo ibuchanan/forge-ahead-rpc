@@ -12,7 +12,7 @@ type Outcome = {
   environment?: () => string;
   installation?: Options["installation"];
   authenticate?: () => Promise<unknown>;
-  context?: () => never;
+  context?: () => never | Promise<undefined>;
   identityFails?: boolean;
   publishFails?: boolean;
   reason?: string;
@@ -134,6 +134,13 @@ const outcomes: Outcome[] = [
   {
     name: "trusted handler context fails",
     context: throws,
+    status: 503,
+    reason: "authenticated",
+    accountId: "verified",
+  },
+  {
+    name: "asynchronous trusted context is unavailable",
+    context: async () => undefined,
     status: 503,
     reason: "authenticated",
     accountId: "verified",

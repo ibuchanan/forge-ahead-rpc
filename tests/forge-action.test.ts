@@ -218,9 +218,10 @@ test("runs Authorities with the wrapped caller reader and correlates action audi
   expect(observations[1]).not.toHaveProperty("httpStatus");
 });
 
-test("runs the fixed action against the trusted Jira site without passing payload context to the Command", async () => {
+test("runs the fixed action from the catalog without passing payload context to the Command", async () => {
   const f = fixture();
-  const action = createAction(method, f.options);
+  const { webPolicy: _snapshot, ...options } = f.options;
+  const action = createAction(method, options);
   const payload = Object.freeze({
     text: "hello",
     context: {

@@ -32,6 +32,22 @@ const catalog = (...methods: ReturnType<typeof command>[]) => ({
   methods,
 });
 
+test("standalone execution can declare remediation with just the description map", async () => {
+  const execute = createExecutor({
+    handlers: { [method]: async () => ok("saved") },
+    inputValidators: { [method]: () => false },
+    outputValidators: { [method]: () => true },
+    remediationDescriptions: { [method]: actions },
+    remediation: () => ({ action: "correct_input" }),
+  });
+  expect(await execute(method, {}, {})).toEqual(
+    err({
+      kind: "invalid-params",
+      data: { remediation: { action: "correct_input", message: description } },
+    }),
+  );
+});
+
 test.each([
   {
     scenario: "defaults a declared action to its description",

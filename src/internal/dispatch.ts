@@ -311,7 +311,7 @@ export function admissionPipeline<
       params: unknown,
       context: Context,
       inputs: Inputs,
-    ): Promise<Result<unknown, ErrorMember & { kind: string }>> {
+    ) {
       const outcome = await run(
         { method, params, context, entry: "invoke" },
         inputs,

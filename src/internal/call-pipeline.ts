@@ -20,7 +20,7 @@ export function createCallPipeline<
     installation: Installation,
     principal: Principal,
     callPath: Path,
-  ) => Context;
+  ) => Context | null | undefined | Promise<Context | null | undefined>;
   dispatch: ReturnType<typeof webDispatcher<Context>>["dispatch"];
   auditPort:
     | ReturnType<typeof openAuditPort<Installation, Principal>>
@@ -78,12 +78,13 @@ export function createCallPipeline<
         )();
         if (context.isErr() || context.value == null)
           return { kind: "unavailable" };
+        const handlerContext = context.value;
 
         const session =
           webSession ?? (await openAudit(installation, principal, reason));
         if (session.isErr()) return { kind: "audit-unavailable" };
         const response = await fromAsyncThrowable(async () =>
-          options.dispatch(request, context.value, session.value, {
+          options.dispatch(request, handlerContext, session.value, {
             callPath,
             ...(reader ? { reader } : {}),
             ...(observed ? { trace } : {}),

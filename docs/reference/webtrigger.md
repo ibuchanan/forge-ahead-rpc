@@ -31,6 +31,8 @@ Import `createWebtrigger` from `forge-ahead-rpc/webtrigger` (the opt-in
 `{ kind: "authenticated", principal }`, `{ kind: "unauthorized" }`,
 `{ kind: "forbidden" }`, or `{ kind: "unavailable" }`), and
 `context(installation, principal, callPath)` (the trusted base context).
+The context factory may be asynchronous. If it throws, rejects, or returns
+`null` or `undefined`, the request fails with HTTP 503 before dispatch.
 This adapter always passes `callPath: "web"` to both the context factory and
 reviewed dispatch. A Command must include `web` in its
 [`callPath` declaration](openrpc-profile.md) (or use the legacy `"web": true`

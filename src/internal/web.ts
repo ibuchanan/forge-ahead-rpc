@@ -1,4 +1,9 @@
-import { err, ok, type Result } from "@forge-ahead/errors";
+import {
+  type CatalogProblemDefinition,
+  err,
+  ok,
+  type Result,
+} from "@forge-ahead/errors";
 import {
   type AuthorizationOutcome,
   auditEmitter,
@@ -11,6 +16,7 @@ import {
   admissionPipeline,
   type CallInputs,
   type DispatcherOptions,
+  type ExecutionFailure,
   type JsonRpcResponse,
   type RpcHandler,
   routableCommands,
@@ -36,8 +42,8 @@ export type WebOptions<Context> = Omit<
    * Only an explicit `true` strengthens; a throw fails the call closed.
    */
   critical?: (method: string, context: Context) => boolean;
-  /** Generated reviewed maximum; must match the catalog before serving requests. */
-  webPolicy: ReviewedPolicyTable;
+  /** Optional generated policy snapshot; when supplied, it must match the catalog. */
+  webPolicy?: ReviewedPolicyTable;
   catalog: OpenRpcDocument;
   /** Trusted installation selection; absence exposes no application method. */
   selection?: (context: Context) => Record<string, ExecutionMode>;
@@ -59,7 +65,13 @@ export type WebOptions<Context> = Omit<
 type ReviewedCallOptions = { reader?: UserReader; callPath?: CallPath };
 type WebInputs = CallInputs & ReviewedCallOptions;
 
-type Dispatcher<Context, Inputs> = {
+type ErrorCatalog = Record<string, CatalogProblemDefinition>;
+
+/** A reviewed invocation failure, with a registered name and wire details. */
+export type WebInvokeFailure<ApplicationName extends string = never> =
+  ErrorMember & { kind: ExecutionFailure<ApplicationName>["kind"] };
+
+type Dispatcher<Context, Inputs, ApplicationName extends string> = {
   publicDocument: OpenRpcDocument;
   dispatch(
     request: unknown,
@@ -73,13 +85,28 @@ type Dispatcher<Context, Inputs> = {
     context: Context,
     audit?: DispatchAudit,
     inputs?: Inputs,
-  ): Promise<Result<unknown, ErrorMember & { kind: string }>>;
+  ): Promise<Result<unknown, WebInvokeFailure<ApplicationName>>>;
 };
 
 /** A reviewed dispatcher for calls with trusted context. */
-export type WebDispatcher<Context> = Dispatcher<Context, ReviewedCallOptions>;
+export type WebDispatcher<
+  Context,
+  ApplicationName extends string = string,
+> = Dispatcher<Context, ReviewedCallOptions, ApplicationName>;
 
 /** Create web discovery views and a reviewed in-memory dispatcher for trusted callers. */
+export function createWebDispatcher<
+  Context,
+  const Catalog extends ErrorCatalog = ErrorCatalog,
+>(
+  options: WebOptions<Context> & { errorCatalog: Catalog },
+): WebDispatcher<Context, Extract<keyof Catalog, string>>;
+export function createWebDispatcher<Context>(
+  options: WebOptions<Context> & { errorCatalog?: never },
+): WebDispatcher<Context, never>;
+export function createWebDispatcher<Context>(
+  options: WebOptions<Context>,
+): WebDispatcher<Context>;
 export function createWebDispatcher<Context>(
   options: WebOptions<Context>,
 ): WebDispatcher<Context> {
@@ -102,7 +129,7 @@ export function createWebDispatcher<Context>(
 export function webDispatcher<Context>(
   options: WebOptions<Context>,
   view: ReturnType<typeof reviewedCatalog>,
-): Dispatcher<Context, ReviewedCallOptions & { trace?: CallTrace }> {
+): Dispatcher<Context, ReviewedCallOptions & { trace?: CallTrace }, string> {
   if (options.critical !== undefined && typeof options.critical !== "function")
     throw configInvalid("invalid critical callback");
   const strengthen = options.critical;
@@ -156,12 +183,12 @@ export function webDispatcher<Context>(
   // Callers can edit returned documents without changing the reviewed catalog.
   const discoverySnapshot = (selected?: Record<string, ExecutionMode>) =>
     structuredClone(served.publish(selected));
+  const { remediationActions: _artifact, ...runtimeOptions } = dispatchOptions;
   const { dispatch, invoke } = admissionPipeline(
     {
-      ...dispatchOptions,
+      ...runtimeOptions,
       critical: (method, context) =>
         view.critical(method) || strengthen?.(method, context) === true,
-      remediationActions: view.remediationActions,
       remediationDescriptions: view.remediationDescriptions,
     },
     {

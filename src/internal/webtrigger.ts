@@ -106,7 +106,7 @@ export type WebtriggerOptions<Context, ForgeContext, Installation, Principal> =
       installation: Installation,
       principal: Principal,
       callPath: "web",
-    ) => Context;
+    ) => Context | null | undefined | Promise<Context | null | undefined>;
     /** App-provided acknowledged CloudEvents publisher; required for critical methods. */
     audit?: AuditPort<Installation, Principal>;
     /** Fire-and-forget call telemetry; never changes a response. */

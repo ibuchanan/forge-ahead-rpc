@@ -15,7 +15,7 @@ export type PreHandlerFailure = {
 );
 
 export type RemediationOptions = {
-  /** Declared remediation action names by Command. Omission declares none. */
+  /** Optional explicit action allowlist; otherwise use the description map's keys. */
   remediationActions?: Readonly<Record<string, readonly string[]>>;
   /** Declared descriptions by Command and action, for hints that omit a message. */
   remediationDescriptions?: Readonly<
@@ -68,7 +68,9 @@ export function createRemediation(
   const actionsFor = (method: string) =>
     allowsHints?.(method) === false
       ? []
-      : (ownValue(options.remediationActions, method) ?? []);
+      : options.remediationActions === undefined
+        ? Object.keys(ownValue(options.remediationDescriptions, method) ?? {})
+        : (ownValue(options.remediationActions, method) ?? []);
 
   function handlerData(method: string, data: unknown): unknown {
     if (!isPlainRecord(data)) return data;

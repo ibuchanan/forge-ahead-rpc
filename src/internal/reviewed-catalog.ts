@@ -41,7 +41,7 @@ function publishedSchemas(schemas: SchemaRecord) {
 type GeneratedReview = Pick<
   RemediationOptions,
   "remediationActions" | "remediationDescriptions"
-> & { webPolicy: ReviewedPolicyTable };
+> & { webPolicy?: ReviewedPolicyTable };
 
 function assertReviewedArtifact(
   artifact: string,
@@ -57,18 +57,23 @@ function assertReviewedArtifact(
 function checkReview(
   supplied: GeneratedReview,
   { reviewed, remediationDescriptions }: Catalog,
-  remediationActions: NonNullable<GeneratedReview["remediationActions"]>,
 ) {
-  assertReviewedArtifact(
-    "web policy",
-    supplied.webPolicy,
-    Object.fromEntries(reviewed),
-  );
+  if (supplied.webPolicy !== undefined)
+    assertReviewedArtifact(
+      "web policy",
+      supplied.webPolicy,
+      Object.fromEntries(reviewed),
+    );
   if (supplied.remediationActions !== undefined)
     assertReviewedArtifact(
       "remediation actions",
       supplied.remediationActions,
-      remediationActions,
+      Object.fromEntries(
+        Object.entries(remediationDescriptions).map(([name, messages]) => [
+          name,
+          Object.keys(messages),
+        ]),
+      ),
     );
   if (supplied.remediationDescriptions !== undefined)
     assertReviewedArtifact(
@@ -85,16 +90,13 @@ export function reviewedCatalog(
 ) {
   const parsed = parseCatalog(catalog);
   const { document, reviewed, remediationDescriptions } = parsed;
-  const remediationActions = Object.fromEntries(
-    Object.entries(remediationDescriptions).map(([name, messages]) => [
-      name,
-      Object.keys(messages),
-    ]),
-  );
-  if (generated !== undefined)
-    checkReview(generated, parsed, remediationActions);
+  if (generated !== undefined) checkReview(generated, parsed);
 
   const critical = (name: string) => reviewed.get(name)?.audit === "critical";
+  const methodsOn = (path: CallPath) =>
+    [...reviewed].flatMap(([name, policy]) =>
+      policy.callPath.includes(path) ? [name] : [],
+    );
   const webPolicies = [...reviewed.values()].filter((policy) =>
     policy.callPath.includes("web"),
   );
@@ -145,8 +147,8 @@ export function reviewedCatalog(
       );
     },
     critical,
+    methodsOn,
     hasCritical: webPolicies.some(({ audit }) => audit === "critical"),
-    remediationActions,
     remediationDescriptions,
     serve,
   };

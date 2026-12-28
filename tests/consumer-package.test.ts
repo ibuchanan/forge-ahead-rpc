@@ -8,9 +8,9 @@ import type {
   Authority,
   AuthorityDecision,
   AuthorityInput,
+  BuiltinErrorName,
   createDispatcher,
   createExecutor,
-  createWebDispatcher,
   DiscoveryMismatch,
   DispatchAudit,
   DispatcherOptions,
@@ -28,6 +28,7 @@ import type {
   WebOptions,
 } from "forge-ahead-rpc";
 import {
+  createWebDispatcher,
   RpcConfigurationError,
   type RpcContractDriftEntry,
 } from "forge-ahead-rpc";
@@ -165,7 +166,7 @@ const dispatcherTypesMatchFactories: [
     Awaited<ReturnType<ReturnType<typeof createDispatcher<object>>>>
   >,
   Same<WebDispatcher<object>, ReturnType<typeof createWebDispatcher<object>>>,
-  Same<ReviewedPolicyTable, WebOptions<object>["webPolicy"]>,
+  Same<ReviewedPolicyTable | undefined, WebOptions<object>["webPolicy"]>,
   Same<ReviewedPolicy, ReviewedPolicyTable[string]>,
   Same<ExecutionMode, "asApp" | "asUser">,
   Same<ExecutionMode, ReviewedPolicy["execution"]>,
@@ -264,6 +265,25 @@ type PublicFailure =
   | ReturnedError<ReturnType<typeof generateContractFiles>>;
 const failureKind = (failure: PublicFailure): string => failure.kind;
 void failureKind;
+
+// Invoke names are inferred from the app catalog while preserving the wire error.
+const typedWebInvoke = (options: WebOptions<object>) => {
+  const builtin = createWebDispatcher({ ...options, errorCatalog: {} });
+  const custom = createWebDispatcher({
+    ...options,
+    errorCatalog: { busy: { code: -32010, title: "Busy" } },
+  });
+  const builtinKind: Same<
+    ReturnedError<ReturnType<typeof builtin.invoke>>["kind"],
+    BuiltinErrorName
+  > = true;
+  const customKind: Same<
+    ReturnedError<ReturnType<typeof custom.invoke>>["kind"],
+    BuiltinErrorName | "busy"
+  > = true;
+  return [builtinKind, customKind];
+};
+void typedWebInvoke;
 
 const sameForgeAction: Same<typeof createAction, CommonJsCreateAction> = true;
 const sameForgeActionOptions: Same<

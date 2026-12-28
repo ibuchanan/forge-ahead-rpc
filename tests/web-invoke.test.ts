@@ -73,6 +73,18 @@ const buildWeb = (overrides: Record<string, unknown> = {}) =>
     ...overrides,
   });
 
+test("uses the reviewed catalog when no generated policy is supplied", async () => {
+  const fromCatalog = buildWeb({ webPolicy: undefined });
+  const outcome = await fromCatalog.invoke("note.read", {}, {}, undefined, {
+    reader: async () => ({ status: 200, body: null }),
+  });
+  expect(outcome).toEqual(ok("hello"));
+  expect(fromCatalog.publicDocument.methods.map(({ name }) => name)).toEqual([
+    "note.write",
+    "note.read",
+  ]);
+});
+
 const readerInputs = { reader: async () => ({ status: 200, body: null }) };
 const web = (overrides?: Record<string, unknown>) => {
   const dispatcher = buildWeb(overrides);

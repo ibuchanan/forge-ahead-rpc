@@ -29,7 +29,7 @@ type ForgeOptions<
     installation: Installation,
     principal: { accountId: string },
     callPath: Path,
-  ) => Context;
+  ) => Context | null | undefined | Promise<Context | null | undefined>;
   /** Bind a Jira client to the current Forge caller and invocation site. */
   asUser: () => {
     requestJira(path: string, init: RequestInit): Promise<Response>;
@@ -129,9 +129,7 @@ function openForgeCalls<Context, Installation, Path extends NonWebPath>(
       "error code -32002 is reserved for identity verification",
     );
   const dispatcher = webDispatcher(options, view);
-  const methods = Object.keys(options.webPolicy).filter((method) =>
-    options.webPolicy[method]?.callPath.includes(callPath),
-  );
+  const methods = view.methodsOn(callPath);
   if (
     callPath === "action" &&
     !methods.some((method) => method === actionMethod)

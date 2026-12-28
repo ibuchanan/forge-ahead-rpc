@@ -2,36 +2,32 @@
 
 <!-- cspell:words webtrigger -->
 
-Status: web dispatcher and Basic webtrigger slice implemented (ticket 20).
-The other [call paths](call-paths.md) remain deferred. Section 5 of Workdown's
-upstream request. API names for deferred paths are illustrative. Follows the [principles
-for deferred capabilities](../README.md#principles-for-deferred-capabilities).
-Proposed home: the `forge-ahead-rpc/forge` entry point proposed by [call
-paths](call-paths.md).
+Status: implemented for web, resolver, and action call paths. Section 5 of
+Workdown's upstream request. See the [call paths spec](call-paths.md) for
+admission and the [Forge reference](../../docs/reference/forge.md) for wiring.
 
-## Implemented web slice
+## Reader binding
 
-- Basic admission binds a verified reader. In-process callers supply one via
-  `invoke(method, params, context, audit, { reader })`. It remains per-call.
+- Basic webtrigger admission binds a verified reader. In-process callers supply
+  one via `invoke(method, params, context, audit, { reader })`.
+- Resolver and action adapters bind a per-call reader through the app's
+  `api.asUser()` capability. Jira's `/rest/api/3/myself` must verify the active
+  Atlassian account from Forge's trusted invocation context. The library never
+  impersonates from an account ID.
+- The Forge adapters accept an app-supplied `wrap(reader)` for budgets or
+  timeouts. The same wrapped reader verifies identity and serves subsequent
+  reads. The Jira binder accepts relative paths, rejects redirects, and never
+  builds a URL from caller input.
+
+## Reviewed execution
+
 - `asUser` requires a callable reader. An explicit `canActAsUser` is an
   additional gate, not a way to invoke a handler without a reader.
-- The dispatcher adds `context.user.request` only at the `asUser` handler.
-  The generated `WebHandlerMap` types it by reviewed execution mode;
-  the in-memory `HandlerMap` is unchanged.
+- Only `asUser` handlers receive `context.user.request`. The generated
+  `WebHandlerMap` types it by reviewed execution mode; the in-memory
+  `HandlerMap` is unchanged. Authorities can read through the bound reader
+  independently of the handler's execution mode.
 - Basic admission still requires a declared Authority. An app may declare
   `verified-caller` and check for a reader when no other permission is needed.
-- The web context factory receives `"web"` as its third argument, never the
+- The context factory receives the call path as its third argument, never the
   reader. Auditing and discovery do not receive the handler context.
-
-## Remaining proposal for other call paths
-
-- Each call path binds a user-scoped product reader to the verified principal
-  (`fetch` with the forwarded credential and `redirect: "error"` for web;
-  `api.asUser().requestJira` otherwise). The reader takes a business-owned
-  path and an `AbortSignal`, never a caller URL.
-- Handler context types depend on execution mode: only `asUser` handlers get
-  `context.user.request`.
-- `canActAsUser` defaults to "a reader is bound to the authenticated account".
-  The library never impersonates from an account ID.
-- An app-supplied `wrap(reader)` adds budgets, timeouts, and failure
-  classification.

@@ -88,6 +88,7 @@ export type { UserReader } from "./internal/user-reader";
 export type {
   UserHandlerContext,
   WebDispatcher,
+  WebInvokeFailure,
   WebOptions,
 } from "./internal/web";
 export { createWebDispatcher } from "./internal/web";

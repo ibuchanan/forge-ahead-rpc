@@ -148,11 +148,13 @@ unchanged. The same hint reaches every entry point: the executor failure,
 `invoke`'s failure, the `dispatch` JSON-RPC error, and the webtrigger body.
 Audit events never include hints.
 
-Pass the generated `remediationActions` map to `createExecutor` or
-`createDispatcher`; without it, no Command has declared actions. The web
-dispatcher and webtrigger use the catalog's `x-error-remediation` declarations
-instead. If supplied, `remediationActions` and `remediationDescriptions` must
-match the catalog. A description mismatch fails construction with
+Pass the generated `remediationDescriptions` map to `createExecutor` or
+`createDispatcher` to declare both action names and their default messages.
+An explicit `remediationActions` map still works and takes precedence as the
+allowlist. With neither map, no Command has declared actions. Reviewed entry
+points use the catalog's `x-error-remediation` declarations instead. If
+supplied to a reviewed entry point, either generated map must match the
+catalog. A description mismatch fails construction with
 `reviewed remediation descriptions drift; regenerate contract`. Omitting
 `remediationDescriptions` is valid.
 
@@ -173,9 +175,9 @@ credentials, principal, context, or exception detail, and it cannot admit a
 request or run a handler.
 
 Return `{ action, message }` or just `{ action }` to use the declared action
-description. Standalone executor and dispatcher callers supply the
-generated `remediationDescriptions` map alongside `remediationActions` when
-using this default; the web entry points read descriptions from the catalog.
+description. Standalone executor and dispatcher callers supply the generated
+`remediationDescriptions` map to use this default; reviewed entry points
+read descriptions from the catalog.
 For a typed app callback, narrow `method` and check `action` against the generated
 `RemediationAction<typeof method>`. Returning `undefined`, throwing, or
 producing invalid advice leaves the original failure unchanged. Valid advice
@@ -224,7 +226,7 @@ copies failure `data` or a peer's message into Problem Details.
 
 ## Web dispatcher
 
-`createWebDispatcher({ catalog, webPolicy, handlers, inputValidators, outputValidators, selection, authorize })` returns `{ publicDocument, dispatch, invoke }`. Supply the authoritative OpenRPC document, generated `webPolicy` from that document, and the same complete handler/validator maps as `createDispatcher`. Construction parses the catalog once, with the generator's checks and messages, and `rpc.discover` serves that parse. A `webPolicy` that differs from the catalog's reviewed policy in any value fails at construction; it cannot widen the reviewed maximum. A `critical` method fails with `-32603 Internal error`, without running its handler, unless the caller passes an audit that acknowledges the attempt. The reviewed `audit` policy sets the minimum. Trusted installation policy may strengthen it through `critical(method, trustedContext)`, which makes a selected, authorized Command critical only when it returns exactly `true`. It cannot weaken a reviewed `critical` method, which is decided without calling it. If it throws, the call fails with `-32603 Internal error` without running the handler, and only the `outcome` event (`failed`) follows authorization. A non-function `critical` throws `config-invalid` at construction. There is no opt-out; review a method as `standard` if it does not need an attempt audit. `publicDocument` is the maximum web-eligible OpenRPC view (not current availability); its method set is limited to fully routable methods. `selection(trustedContext)` supplies a trusted per-installation name-to-`asApp`/`asUser` map. If absent, nothing is selected. A Command is callable only when it declares the call's path, is routable and selected, and its selected mode matches the reviewed mode. Selection may change between calls. `authorize(method, mode, trustedContext)` is app-owned and defaults to deny; it does not select a different execution mode. For `asUser`, supply `canActAsUser(trustedContext)` to check that Forge can act as the Jira-verified account in trusted context (for example, by checking the app's user impersonation capability for that account). Only an explicit `true` permits execution; absent, false, or throwing checks return `-32001 Not permitted` without falling back to `asApp`. `asApp` does not require a user-context check. The app must bind both this check and the handler's user capability to the same verified account ID; neither may use an ID from params. Authentication as an admin does not override the reviewed mode or app-owned policy.
+`createWebDispatcher({ catalog, webPolicy, handlers, inputValidators, outputValidators, selection, authorize })` returns `{ publicDocument, dispatch, invoke }`. Supply the authoritative OpenRPC document and the same complete handler/validator maps as `createDispatcher`. The generated `webPolicy` is optional; pass it to check the artifact for drift at construction. Construction parses the catalog once, with the generator's checks and messages, and `rpc.discover` serves that parse. A `webPolicy` that differs from the catalog's reviewed policy in any value fails at construction; it cannot widen the reviewed maximum. A `critical` method fails with `-32603 Internal error`, without running its handler, unless the caller passes an audit that acknowledges the attempt. The reviewed `audit` policy sets the minimum. Trusted installation policy may strengthen it through `critical(method, trustedContext)`, which makes a selected, authorized Command critical only when it returns exactly `true`. It cannot weaken a reviewed `critical` method, which is decided without calling it. If it throws, the call fails with `-32603 Internal error` without running the handler, and only the `outcome` event (`failed`) follows authorization. A non-function `critical` throws `config-invalid` at construction. There is no opt-out; review a method as `standard` if it does not need an attempt audit. `publicDocument` is the maximum web-eligible OpenRPC view (not current availability); its method set is limited to fully routable methods. `selection(trustedContext)` supplies a trusted per-installation name-to-`asApp`/`asUser` map. If absent, nothing is selected. A Command is callable only when it declares the call's path, is routable and selected, and its selected mode matches the reviewed mode. Selection may change between calls. `authorize(method, mode, trustedContext)` is app-owned and defaults to deny; it does not select a different execution mode. For `asUser`, supply `canActAsUser(trustedContext)` to check that Forge can act as the Jira-verified account in trusted context (for example, by checking the app's user impersonation capability for that account). Only an explicit `true` permits execution; absent, false, or throwing checks return `-32001 Not permitted` without falling back to `asApp`. `asApp` does not require a user-context check. The app must bind both this check and the handler's user capability to the same verified account ID; neither may use an ID from params. Authentication as an admin does not override the reviewed mode or app-owned policy.
 
 `dispatch` expects authentication to have already completed. `rpc.discover` accepts empty named params and returns an OpenRPC view of the selected, routable Commands that declare `web`, even if `dispatch` is called with another path. Discovery is not an authorization grant. Unknown and unexposed methods both return `-32601 Method not found`; exposed methods denied by `authorize` return `-32001 Not permitted`. Both views omit non-web Commands, private extension metadata (including call paths), and unreferenced component schemas. Do not use this in-memory API as a webtrigger on its own: it provides no authentication, Forge user capability implementation, HTTP ingress, or audit publishing. These are separate integration prerequisites.
 
@@ -330,6 +332,10 @@ publishes their names.
 reviewed Command and returns a `Result` instead of a JSON-RPC envelope: success
 holds the validated result, and failure holds `{ kind, code, message, data? }`.
 Match on `kind`, a built-in error name or a registered application error name.
+`createWebDispatcher` infers the union from the keys of an inline
+`errorCatalog`, or just the built-in names when no catalog is supplied.
+Use `WebInvokeFailure<ApplicationName>` to name the failure type explicitly.
+A catalog already typed with arbitrary string keys keeps `kind: string`.
 Only `invoke` includes `kind`; the wire error from
 `dispatch(request, trustedContext, audit?, { reader, callPath }?)` remains
 `{ code, message, data? }`. `dispatch` also validates the envelope and answers
