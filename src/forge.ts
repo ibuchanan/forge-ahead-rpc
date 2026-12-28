@@ -199,14 +199,9 @@ function openForgeCalls<Context, Installation, Path extends NonWebPath>(
     );
     if (identity.kind !== "verified") return reject(identity.kind, "identity");
     if (!isPlainRecord(payload)) return reject("invalid-params", "input");
-    const params =
-      callPath === "action"
-        ? Object.fromEntries(
-            Object.keys(payload)
-              .filter((key) => key !== "context")
-              .map((key) => [key, payload[key]]),
-          )
-        : payload;
+    // Forge adds `context` to action payloads; it is never caller input.
+    const { context: _added, ...actionParams } = payload;
+    const params = callPath === "action" ? actionParams : payload;
     const dispatched = await call.dispatch(
       { ...envelope, method, params },
       installation,
