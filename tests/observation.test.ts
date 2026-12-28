@@ -180,6 +180,27 @@ test("each call emits one started and one finished event with one correlation ID
   expect(new Set(observed.map((event) => event.correlationId)).size).toBe(2);
 });
 
+test("a null handler context preserves the authentication audit and finishes the call", async () => {
+  const { observed, audited, call } = fixture({
+    context: (() => null) as unknown as Options["context"],
+  });
+  const { response, finished } = await call(rpc("note.read"));
+
+  expect(response.statusCode).toBe(503);
+  expect(JSON.parse(response.body)).toEqual({ error: "Request rejected" });
+  expect(finished).toEqual({ ...web, outcome: "failed", httpStatus: 503 });
+  expect(observed.map((event) => event.phase)).toEqual(["started", "finished"]);
+  expect(
+    audited.map(({ type, data }) => [type, data.reason, data.correlationId]),
+  ).toEqual([
+    [
+      "com.forge-ahead.rpc.authentication",
+      "authenticated",
+      observed[0]?.correlationId ?? "missing observation",
+    ],
+  ]);
+});
+
 test("started fires before any admission check, even for gated-off requests", async () => {
   const { observed, call } = fixture({
     environment: { read: () => "PRODUCTION" },
