@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here.
 
+## [0.5.0] - 2026-12-28
+
+### 🚀 Features
+
+- _(rpc)_ Let installations strengthen criticality
+- _(webtrigger)_ Observe web calls
+- _(webtrigger)_ [**breaking**] 20 Give asUser handlers the caller reader
+- _(webtrigger)_ 21 Support non-storable Command responses
+
+### 🚜 Refactor
+
+- _(webtrigger)_ Simplify validation checks
+
+### 📚 Documentation
+
+- _(webtrigger)_ Add Basic admission install checks
+
 ## [0.4.0] - 2026-12-27
 
 ### 🚀 Features
@@ -59,6 +76,7 @@ All notable changes to this project are documented here.
 ### ⚙️ Miscellaneous Tasks
 
 - _(tooling)_ 19 Run lint tasks in parallel with Bun
+- _(release)_ V0.4.0
 
 ## [0.3.0] - 2026-12-27
 
