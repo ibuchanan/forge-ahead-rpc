@@ -33,7 +33,7 @@ const catalog = (metadata: unknown) => ({
     },
   ],
 });
-const declaration = { web: true, ...policy, authority: names };
+const declaration = { callPath: ["web"], ...policy, authority: names };
 
 function generate(metadata: unknown) {
   const out = mkdtempSync(join(tmpdir(), "rpc-authorities-"));
@@ -53,7 +53,9 @@ test("generation carries authorities into reviewed web policy in declared order"
   expect(generate(declaration)).toContain(
     `"authority": [\n      "notes:member",\n      "enabled"\n    ]`,
   );
-  expect(generate({ web: true, ...policy })).not.toContain('"authority"');
+  expect(generate({ callPath: ["web"], ...policy })).not.toContain(
+    '"authority"',
+  );
 });
 
 test("generation accepts the shipped Jira authority", () => {
@@ -103,7 +105,7 @@ const jiraSetup = (
 ) => {
   const entry = { execution, audit: policy.audit, authority };
   return setup({
-    catalog: catalog({ web: true, ...entry }),
+    catalog: catalog({ callPath: ["web"], ...entry }),
     webPolicy: { [method]: { callPath: ["web"], ...entry } },
     selection: () => ({ [method]: execution }),
     authorities: {},
@@ -325,7 +327,7 @@ test("webtrigger admits ordinary Commands even when the caller is not a Jira adm
       methods: [
         ...admin.catalog.methods,
         ...catalog({
-          web: true,
+          callPath: ["web"],
           execution: "asApp",
           audit: "standard",
         }).methods.map((command) => ({ ...command, name: ordinary })),
@@ -570,7 +572,7 @@ test.each([
   ["non-string", { ...declaration, authority: [42] }],
   ["malformed", { ...declaration, authority: ["notes:member:extra"] }],
   ["unknown reserved", { ...declaration, authority: ["jira:unknown"] }],
-  ["internal", { ...declaration, web: false }],
+  ["internal", { ...policy, authority: names }],
 ])("generation rejects %s declarations", (_label, metadata) => {
   expect(() => generate(metadata)).toThrow(
     expect.objectContaining({ kind: "catalog-invalid" }),

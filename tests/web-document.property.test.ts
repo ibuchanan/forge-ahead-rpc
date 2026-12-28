@@ -72,7 +72,7 @@ const method = (name: string) =>
         ? {}
         : {
             "x-forge-ahead": {
-              web: true,
+              callPath: ["web"],
               execution: review,
               audit: "standard",
             },

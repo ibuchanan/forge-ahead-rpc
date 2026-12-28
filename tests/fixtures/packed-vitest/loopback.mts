@@ -11,7 +11,11 @@ const destination = createWebtrigger({
       {
         name: "installation.read",
         paramStructure: "by-name",
-        "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+        "x-forge-ahead": {
+          callPath: ["web"],
+          execution: "asApp",
+          audit: "standard",
+        },
         params: [],
         result: { name: "installation", schema: { type: "string" } },
       },

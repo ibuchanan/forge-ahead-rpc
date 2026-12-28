@@ -12,7 +12,7 @@
         }
       },
       "x-forge-ahead": {
-        "web": true,
+        "callPath": ["web"],
         "execution": "asUser",
         "audit": "standard"
       },

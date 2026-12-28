@@ -23,7 +23,7 @@ const catalog: OpenRpcDocument = {
   ].map(([name, execution]) => ({
     name: name as string,
     paramStructure: "by-name" as const,
-    "x-forge-ahead": { web: true, execution, audit: "standard" },
+    "x-forge-ahead": { callPath: ["web"], execution, audit: "standard" },
     params: [
       {
         name: "text",

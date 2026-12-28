@@ -20,7 +20,11 @@ const catalog = {
       paramStructure: "by-name",
       params: [],
       result: { name: "greeting", schema: { type: "string" } },
-      "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+      "x-forge-ahead": {
+        callPath: ["web"],
+        execution: "asApp",
+        audit: "standard",
+      },
     },
   ],
 };

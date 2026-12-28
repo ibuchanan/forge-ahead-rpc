@@ -23,7 +23,7 @@ const command = (name: string, audit: "standard" | "critical") => ({
   paramStructure: "by-name",
   params: [],
   result: { name: "result", schema: { type: "string" } },
-  "x-forge-ahead": { web: true, execution: "asApp", audit },
+  "x-forge-ahead": { callPath: ["web"], execution: "asApp", audit },
   "x-error-remediation": { description: "Next steps", actions },
 });
 const catalog = (...methods: ReturnType<typeof command>[]) => ({

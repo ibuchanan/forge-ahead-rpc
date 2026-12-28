@@ -43,7 +43,6 @@ function parseReviewMetadata(
   if (
     Object.keys(value).some(
       (key) =>
-        key !== "web" &&
         key !== "callPath" &&
         key !== "execution" &&
         key !== "audit" &&
@@ -53,9 +52,8 @@ function parseReviewMetadata(
   )
     fail(where, "invalid reviewed metadata");
 
-  const { web, execution, audit, authority, response } = value;
+  const { execution, audit, authority, response } = value;
   if (
-    (web !== undefined && typeof web !== "boolean") ||
     (execution !== undefined &&
       execution !== "asApp" &&
       execution !== "asUser") ||
@@ -87,10 +85,7 @@ function parseCallPaths(
   value: Record<string, unknown>,
   where: string,
 ): readonly CallPath[] {
-  if (!Object.hasOwn(value, "callPath"))
-    return value["web"] === true ? ["web"] : [];
-  if (Object.hasOwn(value, "web"))
-    fail(where, "cannot declare both web and callPath");
+  if (!Object.hasOwn(value, "callPath")) return [];
   const declared = value["callPath"];
   if (!Array.isArray(declared) || !declared.length)
     fail(where, "expected a nonempty array of call paths");

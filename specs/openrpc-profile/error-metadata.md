@@ -60,7 +60,7 @@ Forge extension shown here is the existing policy; the retry extension is new.
       ],
       "x-retryable-errors": [-32004, -32006],
       "x-forge-ahead": {
-        "web": true,
+        "callPath": ["web"],
         "execution": "asUser",
         "audit": "standard"
       }

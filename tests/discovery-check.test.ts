@@ -16,7 +16,7 @@ type Method = OpenRpcDocument["methods"][number];
 type Context = { installation: string };
 
 const reviewed = (execution: "asApp" | "asUser") => ({
-  "x-forge-ahead": { web: true, execution, audit: "standard" },
+  "x-forge-ahead": { callPath: ["web"], execution, audit: "standard" },
 });
 
 const issueRead = {

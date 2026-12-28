@@ -2,8 +2,9 @@
 
 <!-- cspell:words webtrigger workdown apiRoute actionProvider -->
 
-Status: implemented, 2026-12-28 (P2). Section 4 of Workdown's upstream
-request. Follows the
+Status: implemented, 2026-12-28 (P2). Amended 2026-12-28: the `web` alias
+described below was removed; `web` is now an unknown key and fails
+generation. Section 4 of Workdown's upstream request. Follows the
 [principles for deferred capabilities](../README.md#principles-for-deferred-capabilities).
 Home: a new `forge-ahead-rpc/forge` entry point that takes Forge
 capabilities as options and so has no Forge peer dependency. An ADR records
@@ -207,10 +208,8 @@ The values are `web`, `resolver`, and `action`:
 
 - `x-forge-ahead` gains an optional `callPath` key: a nonempty array of
   unique values from `web`, `resolver`, and `action`.
-- `"web": true` is an alias for `"callPath": ["web"]`. `"web": false` and an
-  omitted `web` mean no call path. Declaring both `web` and `callPath` fails
-  generation. The docs prefer `callPath`. Removing the alias is a separate
-  decision.
+- ~~`"web": true` is an alias for `"callPath": ["web"]`.~~ Removed: an
+  omitted `callPath` means no call path, and `web` is an unknown key.
 - A Command with no call path is not reviewed: it appears in no generated
   policy and no adapter can reach it. There is no default path.
 - Any reviewed Command, whatever its paths, needs `execution` and `audit`,
@@ -218,7 +217,7 @@ The values are `web`, `resolver`, and `action`:
   methods" rules become "only reviewed methods."
 - Generation fails, using the existing error vocabulary, for:
   - an empty array, a duplicate, a non-string, or an unknown value;
-  - both `web` and `callPath`;
+  - a `web` key;
   - `response.store: false` together with `action`;
   - `action` together with a param named `context`.
 - Generated policy carries `callPath` on every entry in canonical order

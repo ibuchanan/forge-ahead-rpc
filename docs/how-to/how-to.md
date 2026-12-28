@@ -32,7 +32,7 @@ Set `x-forge-ahead` on the OpenRPC Command and regenerate the contract:
 
 ```json
 {
-  "web": true,
+  "callPath": ["web"],
   "execution": "asUser",
   "audit": "standard",
   "authority": ["verified-caller"]

@@ -140,12 +140,12 @@ test("the parsed catalog exposes reviewed policy on each web Command and in the 
       {
         ...command,
         name: "internal",
-        "x-forge-ahead": { web: false, ...policy },
+        "x-forge-ahead": policy,
       },
       {
         ...command,
         name: "__proto__",
-        "x-forge-ahead": { web: true, ...policy },
+        "x-forge-ahead": { callPath: ["web"], ...policy },
       },
     ],
   });

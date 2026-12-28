@@ -114,7 +114,11 @@ test("every published schema keyword survives public discovery", () => {
           paramStructure: "by-name",
           params: [],
           result: { name: "value", schema },
-          "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+          "x-forge-ahead": {
+            callPath: ["web"],
+            execution: "asApp",
+            audit: "standard",
+          },
         },
       ],
     };
@@ -157,7 +161,7 @@ test("drift check compares without changing artifacts", () => {
           {
             ...doc.methods[0],
             "x-forge-ahead": {
-              web: true,
+              callPath: ["web"],
               execution: "asApp",
               audit: "critical",
             },

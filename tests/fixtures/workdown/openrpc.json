@@ -114,7 +114,7 @@
         }
       ],
       "x-forge-ahead": {
-        "web": true,
+        "callPath": ["web"],
         "execution": "asApp",
         "audit": "standard"
       }
@@ -167,7 +167,7 @@
         }
       ],
       "x-forge-ahead": {
-        "web": true,
+        "callPath": ["web"],
         "execution": "asUser",
         "audit": "standard"
       }
@@ -259,7 +259,7 @@
         }
       ],
       "x-forge-ahead": {
-        "web": true,
+        "callPath": ["web"],
         "execution": "asUser",
         "audit": "critical"
       }

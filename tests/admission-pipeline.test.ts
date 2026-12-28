@@ -91,7 +91,7 @@ test.each(["denied", "allowed"] as const)(
             params: [],
             result: { name: "result", schema: { type: "string" } },
             "x-forge-ahead": {
-              web: true,
+              callPath: ["web"],
               execution: "asApp",
               audit: "critical",
             },

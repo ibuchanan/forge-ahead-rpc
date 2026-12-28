@@ -15,7 +15,11 @@ const catalog = {
     {
       name: "write.one",
       paramStructure: "by-name",
-      "x-forge-ahead": { web: true, execution: "asApp", audit: "critical" },
+      "x-forge-ahead": {
+        callPath: ["web"],
+        execution: "asApp",
+        audit: "critical",
+      },
       params: [],
       result: { name: "result", schema: { type: "string" } },
     },

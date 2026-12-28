@@ -36,7 +36,7 @@ const snapshot = (dir: string) =>
     ]),
   );
 
-test("generate writes canonical call paths and preserves the web alias", () => {
+test("generate writes canonical call paths", () => {
   withOutput((out) => {
     const fixture = join(dirname(out), "call-paths.json");
     const reviewed = { execution: "asApp", audit: "standard" };
@@ -52,12 +52,10 @@ test("generate writes canonical call paths and preserves the web alias", () => {
               callPath: ["action", "web", "resolver"],
             },
           },
-          { name: "alias", "x-forge-ahead": { ...reviewed, web: true } },
           {
             name: "explicit",
             "x-forge-ahead": { ...reviewed, callPath: ["web"] },
           },
-          { name: "disabled", "x-forge-ahead": { web: false } },
           { name: "internal" },
         ].map((method) => ({
           paramStructure: "by-name",
@@ -76,7 +74,6 @@ test("generate writes canonical call paths and preserves the web alias", () => {
     )?.[1];
     assert(literal, "Expected generated web policy literal");
     expect(JSON.parse(literal)).toEqual({
-      alias: { ...reviewed, callPath: ["web"] },
       explicit: { ...reviewed, callPath: ["web"] },
       multiple: { ...reviewed, callPath: ["web", "resolver", "action"] },
     });
@@ -88,8 +85,7 @@ test.each([
   { callPath: ["web", "web"] },
   { callPath: ["web", 1] },
   { callPath: ["web", "unknown"] },
-  { callPath: ["resolver"], web: false },
-  { callPath: ["resolver"], web: true },
+  { web: true },
   { callPath: ["resolver"], execution: undefined },
   { callPath: ["resolver"], audit: undefined },
 ])("generation rejects invalid reviewed metadata %j", (metadata) => {

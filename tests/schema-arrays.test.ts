@@ -247,7 +247,11 @@ test("discovery serves array schemas and the components reached through items", 
   };
   document.methods[0] = {
     ...document.methods[0],
-    "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+    "x-forge-ahead": {
+      callPath: ["web"],
+      execution: "asApp",
+      audit: "standard",
+    },
   } as (typeof document.methods)[0];
   const web = createWebDispatcher({
     catalog: document,

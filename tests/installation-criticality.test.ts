@@ -17,7 +17,7 @@ const catalog: OpenRpcDocument = {
     name,
     paramStructure: "by-name",
     "x-forge-ahead": {
-      web: true,
+      callPath: ["web"],
       execution: "asApp",
       audit: name === "write.critical" ? "critical" : "standard",
     },

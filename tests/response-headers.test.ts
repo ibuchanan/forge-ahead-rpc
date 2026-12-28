@@ -102,7 +102,7 @@ test("generation rejects unsupported response policy declarations", () => {
     { response: {} },
     { response: { store: false, headers: {} } },
     { response: null },
-    { web: false },
+    { callPath: undefined },
   ]) {
     expect(() =>
       generateContract(
@@ -110,7 +110,10 @@ test("generation rejects unsupported response policy declarations", () => {
           ...catalog,
           methods: catalog.methods.map((method) => ({
             ...method,
-            "x-forge-ahead": { ...method["x-forge-ahead"], ...metadata },
+            // A JSON round trip drops `callPath: undefined`, leaving no path.
+            "x-forge-ahead": JSON.parse(
+              JSON.stringify({ ...method["x-forge-ahead"], ...metadata }),
+            ),
           })),
         },
         "example.json",

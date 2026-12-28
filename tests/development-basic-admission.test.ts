@@ -95,7 +95,7 @@ test("Basic admission requires an authority on every reviewed web Command", () =
         ...catalog.methods.map((command) => ({
           ...command,
           name: "write.two",
-          "x-forge-ahead": { ...unguarded, web: true },
+          "x-forge-ahead": { ...unguarded, callPath: ["web"] },
         })),
       ],
     },

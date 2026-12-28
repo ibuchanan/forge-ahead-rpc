@@ -177,7 +177,11 @@ test("discovery serves oneOf and the components reached through its members", as
   const document = catalog({ type: "boolean" }, refUnion, components);
   document.methods[0] = {
     ...document.methods[0],
-    "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+    "x-forge-ahead": {
+      callPath: ["web"],
+      execution: "asApp",
+      audit: "standard",
+    },
   } as (typeof document.methods)[0];
   const web = createWebDispatcher({
     catalog: document,

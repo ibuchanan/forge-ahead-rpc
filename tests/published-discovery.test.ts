@@ -43,7 +43,11 @@ const catalog = {
           result: { name: "labels", value: [] },
         },
       ],
-      "x-forge-ahead": { web: true, execution: "asUser", audit: "standard" },
+      "x-forge-ahead": {
+        callPath: ["web"],
+        execution: "asUser",
+        audit: "standard",
+      },
     },
     {
       name: "issue.count",
@@ -53,7 +57,11 @@ const catalog = {
         name: "count",
         schema: { type: "integer", minimum: 0, maximum: 100 },
       },
-      "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+      "x-forge-ahead": {
+        callPath: ["web"],
+        execution: "asApp",
+        audit: "standard",
+      },
     },
     {
       name: "internal.only",
@@ -193,7 +201,9 @@ test("published discovery rejects a reviewed method selected at the wrong mode",
 test("malformed reviewed metadata fails closed instead of publishing", () => {
   const malformed = {
     ...catalog,
-    methods: [{ ...catalog.methods[1], "x-forge-ahead": { web: true } }],
+    methods: [
+      { ...catalog.methods[1], "x-forge-ahead": { callPath: ["web"] } },
+    ],
   } as OpenRpcDocument;
   expect(() => publishedDocument(malformed)).toThrow(/issue\.count/);
 });

@@ -35,8 +35,7 @@ The context factory may be asynchronous. If it throws, rejects, or returns
 `null` or `undefined`, the request fails with HTTP 503 before dispatch.
 This adapter always passes `callPath: "web"` to both the context factory and
 reviewed dispatch. A Command must include `web` in its
-[`callPath` declaration](openrpc-profile.md) (or use the legacy `"web": true`
-alias) to be reachable over HTTP. Commands without that path return
+[`callPath` declaration](openrpc-profile.md) to be reachable over HTTP. Commands without that path return
 `-32601 Method not found` before selection, authorization, or Authorities run.
 `rpc.discover` lists only selected, routable Commands that declare `web` and
 never publishes call paths. Supply `selection` explicitly; no selection or

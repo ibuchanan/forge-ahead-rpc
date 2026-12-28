@@ -19,7 +19,11 @@ const catalog = (params: Param[]) =>
         paramStructure: "by-name",
         params,
         result: { name: "result", schema: { type: "boolean" } },
-        "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+        "x-forge-ahead": {
+          callPath: ["web"],
+          execution: "asApp",
+          audit: "standard",
+        },
       },
     ],
   }) as OpenRpcDocument;

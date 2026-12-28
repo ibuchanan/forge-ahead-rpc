@@ -9,10 +9,9 @@ The generator and runtime catalog construction enforce OpenRPC `1.3.2` and JSON 
 - Optional reviewed method extension `x-forge-ahead`: declare `callPath` as a
   nonempty array of unique strings from `web`, `resolver`, and `action`. Use
   `web` for HTTP webtriggers, `resolver` for Forge resolvers, and `action` for
-  Forge actions. The legacy `"web": true` is equivalent to `"callPath": ["web"]`;
-  `"web": false` or omitting both keys declares no path. Declaring both keys
-  fails generation, as do an empty array, duplicates, non-strings, unknown
-  paths, and unknown extension keys.
+  Forge actions. Omitting `callPath` declares no path. An empty array,
+  duplicates, non-strings, unknown paths, and unknown extension keys
+  (including the removed `web` alias) fail generation.
 - A Command with no declared path is not reviewed and has no generated policy
   entry. Every reviewed Command requires `execution` (`asApp` or `asUser`) and
   `audit` (`standard` or `critical`), regardless of path. The metadata sets a
@@ -20,8 +19,7 @@ The generator and runtime catalog construction enforce OpenRPC `1.3.2` and JSON 
   [reviewed dispatcher](core.md#web-dispatcher) for selection, authorization,
   and critical audit behavior.
 - Every generated `webPolicy` entry includes `callPath` in canonical order
-  (`web`, `resolver`, `action`), regardless of declaration order or use of the
-  legacy alias. A runtime policy that differs, including an old policy without
+  (`web`, `resolver`, `action`), regardless of declaration order. A runtime policy that differs, including an old policy without
   `callPath`, fails construction with `contract-drift`; regenerate the contract.
   Discovery includes only Commands that declare `web` and never publishes
   `x-forge-ahead` or its call paths.

@@ -21,14 +21,22 @@ const document = {
       paramStructure: "by-name",
       params: [{ name: "text", required: true, schema: { $ref: ref } }],
       result: { name: "value", schema: { $ref: ref } },
-      "x-forge-ahead": { web: true, execution: "asUser", audit: "critical" },
+      "x-forge-ahead": {
+        callPath: ["web"],
+        execution: "asUser",
+        audit: "critical",
+      },
     },
     {
       name: "public.two",
       paramStructure: "by-name",
       params: [],
       result: { name: "value", schema: { type: "boolean" } },
-      "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+      "x-forge-ahead": {
+        callPath: ["web"],
+        execution: "asApp",
+        audit: "standard",
+      },
     },
     {
       name: "private.one",
@@ -86,7 +94,7 @@ test("reviewed metadata changes the checked-in generated policy", () => {
     methods: [
       {
         ...document.methods[0],
-        "x-forge-ahead": { web: false, execution: "asUser", audit: "critical" },
+        "x-forge-ahead": { execution: "asUser", audit: "critical" },
       },
       ...document.methods.slice(1),
     ],
@@ -101,13 +109,13 @@ test("reviewed metadata changes the checked-in generated policy", () => {
 test("generation rejects invalid reviewed web metadata", () => {
   expect(() => generateContract(document, "fixture.json")).not.toThrow();
   for (const metadata of [
-    { web: true },
-    { web: true, execution: undefined, audit: "standard" },
-    { web: true, execution: "asApp", audit: undefined },
+    { callPath: ["web"] },
+    { callPath: ["web"], execution: undefined, audit: "standard" },
+    { callPath: ["web"], execution: "asApp", audit: undefined },
     { web: "true", execution: "asApp", audit: "standard" },
-    { web: true, execution: "asAdmin", audit: "standard" },
-    { web: true, execution: "asUser", audit: "low" },
-    { web: true, execution: "asUser", audit: "critical", extra: true },
+    { callPath: ["web"], execution: "asAdmin", audit: "standard" },
+    { callPath: ["web"], execution: "asUser", audit: "low" },
+    { callPath: ["web"], execution: "asUser", audit: "critical", extra: true },
   ]) {
     expect(() =>
       generateContract(
@@ -161,7 +169,7 @@ test("runtime document cannot widen the generated maximum", () => {
         ? {
             ...method,
             "x-forge-ahead": {
-              web: true,
+              callPath: ["web"],
               execution: "asApp",
               audit: "standard",
             },
@@ -181,7 +189,7 @@ test("a web policy that differs from the generated one in any field is drift", (
   } as const;
   const extended = {
     ...options.webPolicy,
-    "public.two": { ...options.webPolicy["public.two"], web: false },
+    "public.two": { ...options.webPolicy["public.two"], extra: false },
   };
   for (const webPolicy of [widened, extended])
     expect(() => createWebDispatcher({ ...options, webPolicy })).toThrow(
@@ -274,7 +282,7 @@ test("generation and the runtime reject a malformed catalog with the same messag
       "public.one.errors: invalid inline error metadata",
     ],
     [
-      [{ ...first, "x-forge-ahead": { web: true } }],
+      [{ ...first, "x-forge-ahead": { callPath: ["web"] } }],
       "public.one.x-forge-ahead: invalid reviewed metadata",
     ],
     [[{ ...first, params: undefined }], "methods[0].params: expected array"],
@@ -325,7 +333,11 @@ test("component schemas named __proto__ remain ordinary published properties", (
         paramStructure: "by-name",
         params: [{ name: "text", required: true, schema: { $ref: ref } }],
         result: { name: "value", schema: { $ref: ref } },
-        "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+        "x-forge-ahead": {
+          callPath: ["web"],
+          execution: "asApp",
+          audit: "standard",
+        },
       },
     ],
   };
@@ -359,15 +371,15 @@ test("non-web review metadata validates supplied policy fields without exposing 
     methods: [
       {
         ...method,
-        "x-forge-ahead": { web: false, execution: "asApp", audit: "critical" },
+        "x-forge-ahead": { execution: "asApp", audit: "critical" },
       },
     ],
   } as typeof document;
   expect([...parseCatalog(catalog).reviewed]).toEqual([]);
 
   for (const metadata of [
-    { web: false, execution: "asAdmin", audit: "standard" },
-    { web: false, execution: "asApp", audit: "low" },
+    { execution: "asAdmin", audit: "standard" },
+    { execution: "asApp", audit: "low" },
   ]) {
     const invalid = {
       ...catalog,
@@ -386,10 +398,10 @@ test("generation and runtime reject malformed reviewed policy with the same mess
     [],
     { extra: true },
     { web: 1 },
-    { web: true },
-    { web: true, execution: "asAdmin", audit: "standard" },
-    { web: true, execution: "asApp", audit: "low" },
-    { web: true, execution: "asUser", audit: "critical", extra: false },
+    { callPath: ["web"] },
+    { callPath: ["web"], execution: "asAdmin", audit: "standard" },
+    { callPath: ["web"], execution: "asApp", audit: "low" },
+    { callPath: ["web"], execution: "asUser", audit: "critical", extra: false },
   ]) {
     const catalog = {
       ...document,

@@ -29,7 +29,11 @@ const base = {
       paramStructure: "by-name",
       params: [],
       result: { name: "value", schema: { type: "string" } },
-      "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+      "x-forge-ahead": {
+        callPath: ["web"],
+        execution: "asApp",
+        audit: "standard",
+      },
     },
   ],
   components: { schemas: { Publication: payload } },

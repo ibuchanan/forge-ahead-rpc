@@ -11,14 +11,22 @@ const document = {
       paramStructure: "by-name",
       params: [{ name: "text", required: true, schema: { type: "string" } }],
       result: { name: "saved", schema: { type: "string" } },
-      "x-forge-ahead": { web: true, execution: "asApp", audit: "critical" },
+      "x-forge-ahead": {
+        callPath: ["web"],
+        execution: "asApp",
+        audit: "critical",
+      },
     },
     {
       name: "note.read",
       paramStructure: "by-name",
       params: [],
       result: { name: "text", schema: { type: "string" } },
-      "x-forge-ahead": { web: true, execution: "asUser", audit: "standard" },
+      "x-forge-ahead": {
+        callPath: ["web"],
+        execution: "asUser",
+        audit: "standard",
+      },
     },
     {
       name: "note.purge",

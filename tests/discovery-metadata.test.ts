@@ -24,7 +24,11 @@ const catalog: OpenRpcDocument = {
       params: [],
       result: { name: "document", schema: { type: "string" } },
       errors,
-      "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+      "x-forge-ahead": {
+        callPath: ["web"],
+        execution: "asApp",
+        audit: "standard",
+      },
     },
   ],
 };

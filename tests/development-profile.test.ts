@@ -16,14 +16,22 @@ const catalog = {
       paramStructure: "by-name",
       params: [],
       result: { name: "value", schema: { type: "string" } },
-      "x-forge-ahead": { web: true, execution: "asUser", audit: "standard" },
+      "x-forge-ahead": {
+        callPath: ["web"],
+        execution: "asUser",
+        audit: "standard",
+      },
     },
     {
       name: "second",
       paramStructure: "by-name",
       params: [],
       result: { name: "value", schema: { type: "string" } },
-      "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+      "x-forge-ahead": {
+        callPath: ["web"],
+        execution: "asApp",
+        audit: "standard",
+      },
     },
     {
       name: "internal",
@@ -159,7 +167,7 @@ test("development webtrigger authenticates every call and preserves declared exe
     catalog: {
       ...catalog,
       methods: catalog.methods.map((method) =>
-        method["x-forge-ahead"]?.web
+        method["x-forge-ahead"]?.callPath.includes("web")
           ? {
               ...method,
               "x-forge-ahead": { ...method["x-forge-ahead"], authority },

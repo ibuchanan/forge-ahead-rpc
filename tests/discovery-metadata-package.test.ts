@@ -52,7 +52,7 @@ for (const profile of ["dist", "dist-development"]) {
           const method = {
             name: "export.document", paramStructure: "by-name", params: [], result: { name: "document", schema: { type: "string" } },
             errors, "x-retryable-errors": [-32004], "x-error-remediation": remediation,
-            "x-forge-ahead": { web: true, execution: "asApp", audit: "standard" },
+            "x-forge-ahead": { callPath: ["web"], execution: "asApp", audit: "standard" },
           };
           const catalog = { openrpc: "1.3.2", info: { title: "Metadata", version: "1" }, methods: [method] };
           const hint = { action: "correct_input", message: "Fix the input" };
