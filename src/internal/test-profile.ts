@@ -13,10 +13,9 @@ export function createTestProfileSelection<Context>(
   return typeof __RPC_DEV_PROFILE__ !== "undefined" && __RPC_DEV_PROFILE__
     ? () =>
         Object.fromEntries(
-          Object.entries(webPolicy).map(([name, policy]) => [
-            name,
-            policy.execution,
-          ]),
+          Object.entries(webPolicy)
+            .filter(([, policy]) => policy.callPath.includes("web"))
+            .map(([name, policy]) => [name, policy.execution]),
         )
     : productionSelection;
 }

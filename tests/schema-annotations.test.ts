@@ -194,7 +194,13 @@ test("publicDocument and selected rpc.discover keep annotations, including on re
   expect(published.methods[0]?.result.schema).toEqual(result);
   const web = createWebDispatcher({
     catalog: document,
-    webPolicy: { "sample.run": { execution: "asApp", audit: "standard" } },
+    webPolicy: {
+      "sample.run": {
+        callPath: ["web"],
+        execution: "asApp",
+        audit: "standard",
+      },
+    },
     handlers: { "sample.run": async () => ok(null) },
     inputValidators: { "sample.run": () => true },
     outputValidators: { "sample.run": () => true },

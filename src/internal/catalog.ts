@@ -16,8 +16,14 @@ const isMethodName = (name: unknown): name is string =>
 
 export type ExecutionMode = "asApp" | "asUser";
 export type AuditLevel = "standard" | "critical";
-/** Reviewed web exposure for one method. */
+const callPaths = ["web", "resolver", "action"] as const;
+
+/** The kind of Forge invocation through which a caller reaches a Command. */
+export type CallPath = (typeof callPaths)[number];
+
+/** Reviewed call paths and policy for one Command. */
 export type ReviewedPolicy = {
+  callPath: readonly CallPath[];
   execution: ExecutionMode;
   audit: AuditLevel;
   authority?: readonly string[];
@@ -38,6 +44,7 @@ function parseReviewMetadata(
     Object.keys(value).some(
       (key) =>
         key !== "web" &&
+        key !== "callPath" &&
         key !== "execution" &&
         key !== "audit" &&
         key !== "authority" &&
@@ -57,17 +64,16 @@ function parseReviewMetadata(
     fail(where, "invalid reviewed metadata");
   const declaresAuthority = Object.hasOwn(value, "authority");
   const declaresResponse = Object.hasOwn(value, "response");
-  if (declaresAuthority && web !== true)
-    fail(
-      `${where}.authority`,
-      "only web-reviewed methods may declare authorities",
-    );
+  const callPath = parseCallPaths(value, `${where}.callPath`);
+  if (declaresAuthority && !callPath.length)
+    fail(`${where}.authority`, "only reviewed methods may declare authorities");
   if (declaresResponse)
-    validateResponsePolicy(response, web, `${where}.response`);
-  if (web !== true) return;
+    validateResponsePolicy(response, callPath.length > 0, `${where}.response`);
+  if (!callPath.length) return;
   if (execution === undefined || audit === undefined)
     fail(where, "invalid reviewed metadata");
   return {
+    callPath,
     execution,
     audit,
     ...(declaresAuthority && {
@@ -77,13 +83,30 @@ function parseReviewMetadata(
   };
 }
 
+function parseCallPaths(
+  value: Record<string, unknown>,
+  where: string,
+): readonly CallPath[] {
+  if (!Object.hasOwn(value, "callPath"))
+    return value["web"] === true ? ["web"] : [];
+  if (Object.hasOwn(value, "web"))
+    fail(where, "cannot declare both web and callPath");
+  const declared = value["callPath"];
+  if (!Array.isArray(declared) || !declared.length)
+    fail(where, "expected a nonempty array of call paths");
+  const canonicalPaths = callPaths.filter((path) => declared.includes(path));
+  if (canonicalPaths.length !== declared.length)
+    fail(where, "expected unique supported call paths");
+  return canonicalPaths;
+}
+
 function validateResponsePolicy(
   response: unknown,
-  web: boolean | undefined,
+  reviewed: boolean,
   where: string,
 ): void {
-  if (web !== true)
-    fail(where, "only web-reviewed methods may declare response policy");
+  if (!reviewed)
+    fail(where, "only reviewed methods may declare response policy");
   if (
     !isPlainObject(response) ||
     !Object.hasOwn(response, "store") ||

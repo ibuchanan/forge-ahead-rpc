@@ -1,4 +1,5 @@
 import type { AuthorizationOutcome } from "./audit";
+import type { CallPath } from "./catalog";
 import type { ErrorFailure } from "./errors";
 import { isPlainRecord, ownValue } from "./shapes";
 
@@ -6,6 +7,8 @@ import { isPlainRecord, ownValue } from "./shapes";
 export type PreHandlerFailure = {
   method: string;
   entry: "execute" | "dispatch" | "invoke";
+  /** The effective path for reviewed dispatch; absent for the standalone core. */
+  callPath?: CallPath;
 } & (
   | { kind: "invalid-params"; reason?: never }
   | { kind: "forbidden"; reason: Exclude<AuthorizationOutcome, "allowed"> }

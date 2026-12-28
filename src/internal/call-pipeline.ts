@@ -10,11 +10,16 @@ type PostAdmissionResult =
   | { kind: "dispatched"; response: JsonRpcResponse };
 
 /** Start one call's observation and run admitted requests with trusted inputs. */
-export function createCallPipeline<Context, Installation, Principal>(options: {
+export function createCallPipeline<
+  Context,
+  Installation,
+  Principal,
+  Path extends CallPath,
+>(options: {
   context: (
     installation: Installation,
     principal: Principal,
-    callPath: CallPath,
+    callPath: Path,
   ) => Context;
   dispatch: ReturnType<typeof webDispatcher<Context>>["dispatch"];
   auditPort:
@@ -22,7 +27,7 @@ export function createCallPipeline<Context, Installation, Principal>(options: {
     | undefined;
   observe: ReturnType<typeof openObservation>;
 }) {
-  return (callPath: CallPath) => {
+  return (callPath: Path) => {
     const observed = options.observe?.(callPath);
     const trace: CallTrace = observed?.trace ?? {};
 
@@ -73,6 +78,7 @@ export function createCallPipeline<Context, Installation, Principal>(options: {
 
         const response = await fromAsyncThrowable(async () =>
           options.dispatch(request, context.value, session.value, {
+            callPath,
             ...(reader ? { reader } : {}),
             ...(observed ? { trace } : {}),
           }),

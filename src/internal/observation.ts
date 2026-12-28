@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { ExecutionMode } from "./catalog";
+import type { CallPath, ExecutionMode } from "./catalog";
 import { configInvalid } from "./configuration-error";
 import type { JsonRpcResponse } from "./dispatch";
 import { type BuiltinErrorName, isBuiltinErrorName } from "./errors";
 
-/** The Forge binding a call arrived through. */
-export type CallPath = "web";
+export type { CallPath } from "./catalog";
 
 /** Where the library stopped a call before its handler ran. */
 export type ObservationGate =

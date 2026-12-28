@@ -40,8 +40,16 @@ const buildWeb = (overrides: Record<string, unknown> = {}) =>
   createWebDispatcher({
     catalog: document,
     webPolicy: {
-      "note.write": { execution: "asApp", audit: "critical" },
-      "note.read": { execution: "asUser", audit: "standard" },
+      "note.write": {
+        callPath: ["web"],
+        execution: "asApp",
+        audit: "critical",
+      },
+      "note.read": {
+        callPath: ["web"],
+        execution: "asUser",
+        audit: "standard",
+      },
     },
     handlers: {
       "note.write": async ({ text }: { text: string }) => ok(`saved ${text}`),
@@ -627,8 +635,18 @@ test("web entry points default rejected input hints to the declared description"
     await failure(dispatcher.invoke(request.method, request.params, {})),
   ).toEqual({ kind: "invalid-params", ...error });
   expect(calls).toEqual([
-    { method: "note.read", kind: "invalid-params", entry: "dispatch" },
-    { method: "note.read", kind: "invalid-params", entry: "invoke" },
+    {
+      method: "note.read",
+      kind: "invalid-params",
+      entry: "dispatch",
+      callPath: "web",
+    },
+    {
+      method: "note.read",
+      kind: "invalid-params",
+      entry: "invoke",
+      callPath: "web",
+    },
   ]);
 });
 
@@ -688,7 +706,13 @@ test("authorization failures carry the audited reason without validating input",
       },
     });
     expect(calls).toEqual([
-      { method: "note.read", kind: "forbidden", reason, entry: "invoke" },
+      {
+        method: "note.read",
+        kind: "forbidden",
+        reason,
+        entry: "invoke",
+        callPath: "web",
+      },
     ]);
     expect(events).toEqual([["authorization", reason, "note.read"]]);
   }

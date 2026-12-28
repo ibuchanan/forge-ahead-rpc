@@ -158,11 +158,13 @@ match the catalog. A description mismatch fails construction with
 
 All four entry points accept a synchronous `remediation(failure)` callback.
 It runs only when a Command with declared actions fails input validation or
-web authorization before its handler runs. The callback receives only
-`{ method, kind, entry }` and, when `kind` is `forbidden`, `reason` (`denied` or
-`unavailable`, as recorded in the authorization audit). `entry` is `execute`,
-`invoke`, or `dispatch` (including the webtrigger). Authorization refusal
-still takes precedence over input validation, so a denied call gets the
+reviewed authorization before its handler runs. The `PreHandlerFailure`
+contains `{ method, kind, entry }` and, when `kind` is `forbidden`, `reason`
+(`denied` or `unavailable`, as recorded in the authorization audit). `entry`
+is `execute`, `invoke`, or `dispatch` (including the webtrigger). Reviewed
+`invoke` and `dispatch` also supply the effective `callPath` (default `web`);
+standalone `createExecutor` and `createDispatcher` leave it absent.
+Authorization refusal still takes precedence over input validation, so a denied call gets the
 `forbidden` advice even when its params are invalid. Discovery (including its
 own params and `authorizeDiscovery` failures), authentication, transport
 errors, malformed envelopes, unknown or unselected methods, internal errors,
@@ -222,9 +224,9 @@ copies failure `data` or a peer's message into Problem Details.
 
 ## Web dispatcher
 
-`createWebDispatcher({ catalog, webPolicy, handlers, inputValidators, outputValidators, selection, authorize })` returns `{ publicDocument, dispatch, invoke }`. Supply the authoritative OpenRPC document, generated `webPolicy` from that document, and the same complete handler/validator maps as `createDispatcher`. Construction parses the catalog once, with the generator's checks and messages, and `rpc.discover` serves that parse. A `webPolicy` that differs from the catalog's reviewed policy in any value fails at construction; it cannot widen the reviewed maximum. A `critical` method fails with `-32603 Internal error`, without running its handler, unless the caller passes an audit that acknowledges the attempt. The reviewed `audit` policy sets the minimum. Trusted installation policy may strengthen it through `critical(method, trustedContext)`, which makes a selected, authorized Command critical only when it returns exactly `true`. It cannot weaken a reviewed `critical` method, which is decided without calling it. If it throws, the call fails with `-32603 Internal error` without running the handler, and only the `outcome` event (`failed`) follows authorization. A non-function `critical` throws `config-invalid` at construction. There is no opt-out; review a method as `standard` if it does not need an attempt audit. `publicDocument` is the maximum web-eligible OpenRPC view (not current availability); its method set is limited to fully routable methods. `selection(trustedContext)` supplies a trusted per-installation name-to-`asApp`/`asUser` map. If absent, nothing is selected. A name is exposed only when it is web-eligible, routable, selected, and its selected mode matches the reviewed mode. Selection may change between calls. `authorize(method, mode, trustedContext)` is app-owned and defaults to deny; it does not select a different execution mode. For `asUser`, supply `canActAsUser(trustedContext)` to check that Forge can act as the Jira-verified account in trusted context (for example, by checking the app's user impersonation capability for that account). Only an explicit `true` permits execution; absent, false, or throwing checks return `-32001 Not permitted` without falling back to `asApp`. `asApp` does not require a user-context check. The app must bind both this check and the handler's user capability to the same verified account ID; neither may use an ID from params. Authentication as an admin does not override the reviewed mode or app-owned policy.
+`createWebDispatcher({ catalog, webPolicy, handlers, inputValidators, outputValidators, selection, authorize })` returns `{ publicDocument, dispatch, invoke }`. Supply the authoritative OpenRPC document, generated `webPolicy` from that document, and the same complete handler/validator maps as `createDispatcher`. Construction parses the catalog once, with the generator's checks and messages, and `rpc.discover` serves that parse. A `webPolicy` that differs from the catalog's reviewed policy in any value fails at construction; it cannot widen the reviewed maximum. A `critical` method fails with `-32603 Internal error`, without running its handler, unless the caller passes an audit that acknowledges the attempt. The reviewed `audit` policy sets the minimum. Trusted installation policy may strengthen it through `critical(method, trustedContext)`, which makes a selected, authorized Command critical only when it returns exactly `true`. It cannot weaken a reviewed `critical` method, which is decided without calling it. If it throws, the call fails with `-32603 Internal error` without running the handler, and only the `outcome` event (`failed`) follows authorization. A non-function `critical` throws `config-invalid` at construction. There is no opt-out; review a method as `standard` if it does not need an attempt audit. `publicDocument` is the maximum web-eligible OpenRPC view (not current availability); its method set is limited to fully routable methods. `selection(trustedContext)` supplies a trusted per-installation name-to-`asApp`/`asUser` map. If absent, nothing is selected. A Command is callable only when it declares the call's path, is routable and selected, and its selected mode matches the reviewed mode. Selection may change between calls. `authorize(method, mode, trustedContext)` is app-owned and defaults to deny; it does not select a different execution mode. For `asUser`, supply `canActAsUser(trustedContext)` to check that Forge can act as the Jira-verified account in trusted context (for example, by checking the app's user impersonation capability for that account). Only an explicit `true` permits execution; absent, false, or throwing checks return `-32001 Not permitted` without falling back to `asApp`. `asApp` does not require a user-context check. The app must bind both this check and the handler's user capability to the same verified account ID; neither may use an ID from params. Authentication as an admin does not override the reviewed mode or app-owned policy.
 
-`dispatch` expects authentication to have already completed. `rpc.discover` accepts empty named params and returns an OpenRPC view of the current selected methods; discovery is not an authorization grant. Unknown and unexposed methods both return `-32601 Method not found`; exposed methods denied by `authorize` return `-32001 Not permitted`. Both views omit internal methods, private extension metadata, and unreferenced component schemas. Do not use this in-memory API as a webtrigger on its own: it provides no authentication, Forge user capability implementation, HTTP ingress, or audit publishing. These are separate integration prerequisites.
+`dispatch` expects authentication to have already completed. `rpc.discover` accepts empty named params and returns an OpenRPC view of the selected, routable Commands that declare `web`, even if `dispatch` is called with another path. Discovery is not an authorization grant. Unknown and unexposed methods both return `-32601 Method not found`; exposed methods denied by `authorize` return `-32001 Not permitted`. Both views omit non-web Commands, private extension metadata (including call paths), and unreferenced component schemas. Do not use this in-memory API as a webtrigger on its own: it provides no authentication, Forge user capability implementation, HTTP ingress, or audit publishing. These are separate integration prerequisites.
 
 ### Authorization
 
@@ -322,23 +324,36 @@ publishes their names.
   no `authorize` is supplied. Authorization runs before the params check, so a
   denied caller never sees `-32602 Invalid params`.
 
-### Invoking web Commands without framing
+### Invoking Commands without framing
 
-`invoke(method, params, trustedContext, audit?, { reader }?)` runs one web Command for a
-Forge resolver, Rovo action, or Automation action. It returns a
-`Result` instead of a JSON-RPC envelope: success holds the validated result,
-and failure holds `{ kind, code, message, data? }`. Match on `kind`, a built-in
-error name or a registered application error name. Only `invoke` includes
-`kind`; the `dispatch` wire error remains `{ code, message, data? }`. Both
-apply the same selection, `authorize`, `canActAsUser` check for `asUser`,
-validation, and audit events. `dispatch` also validates the envelope and
-answers `rpc.discover`. Supply a callable reader bound to the verified caller
-for `asUser`; the dispatcher hands it to the handler as `context.user.request`.
-A missing or non-function reader fails with `forbidden`; `canActAsUser` can
-restrict admission further but cannot replace the reader.
+`invoke(method, params, trustedContext, audit?, { reader, callPath }?)` runs one
+reviewed Command and returns a `Result` instead of a JSON-RPC envelope: success
+holds the validated result, and failure holds `{ kind, code, message, data? }`.
+Match on `kind`, a built-in error name or a registered application error name.
+Only `invoke` includes `kind`; the wire error from
+`dispatch(request, trustedContext, audit?, { reader, callPath }?)` remains
+`{ code, message, data? }`. `dispatch` also validates the envelope and answers
+`rpc.discover`.
 
-- **Unselected, internal, or unknown methods:** fail with `-32601 Method not
-  found` and audit authorization as `unknown`.
+Both accept `callPath: CallPath` (`"web" | "resolver" | "action"`) in the
+optional per-call options after `audit`. The type is exported from the package
+root and `forge-ahead-rpc/webtrigger`. Omit `callPath` to use `"web"`.
+For example, `invoke(method, params, trustedContext, undefined, { callPath: "resolver" })`
+can reach a resolver-only Command if the remaining checks allow it; omitting
+`callPath` cannot. A trusted adapter or integration supplies the path, not
+request data. The HTTP webtrigger always supplies `"web"`.
+
+Both apply the same selection, `authorize`, `canActAsUser` check for `asUser`,
+Authorities, validation, and audit events on every path. Supply a callable
+reader bound to the verified caller for `asUser`; the dispatcher hands it to
+the handler as `context.user.request`. A missing or non-function reader fails
+with `forbidden`; `canActAsUser` can restrict admission further but cannot
+replace the reader.
+
+- **Undeclared path, unselected, internal, or unknown methods:** fail with
+  `-32601 Method not found` and audit authorization as `unknown`. An undeclared
+  path is refused before selection, `authorize`, or Authorities run; where
+  observed, the gate is `binding`.
 - **Denied methods:** fail with `-32001 Not permitted` before params are
   validated.
 - **Critical methods** (reviewed or strengthened by `critical`): always fail
@@ -364,9 +379,9 @@ closed on that; authorization and outcome events are best-effort.
 
 ## Published discovery view
 
-Methods move through four exposure states: **declared** in the catalog, **reviewed** with valid web review metadata, **served** when reviewed and routable (handler plus input and output validators), and **selected** when the installation's trusted selection names a served method at its reviewed execution mode. Authorization is checked for each selected call.
+Methods move through four exposure states: **declared** in the catalog, **reviewed** with valid policy and at least one declared call path, **served** when reviewed and routable (handler plus input and output validators), and **selected** when the installation's trusted selection names a served method at its reviewed execution mode. Authorization is checked for each selected call. Discovery projects only the `web` path.
 
-`publishedDocument(catalog, selection?)` returns the OpenRPC document projection without dispatching a request. It publishes the **reviewed maximum** (every reviewed web method), or—when given a selection—the selected subset. A selected reviewed method whose mode differs from its reviewed mode is a configuration error and throws rather than silently disappearing. `createWebDispatcher().publicDocument` publishes the **served maximum** (reviewed methods that are routable); `rpc.discover` publishes the dynamically selected subset of that served maximum. The distinction lets `checkDiscovery` report a reviewed but unroutable method as removed from the deployed endpoint.
+`publishedDocument(catalog, selection?)` returns the OpenRPC document projection without dispatching a request. It publishes the **reviewed maximum** (every reviewed web method), or—when given a selection—the selected subset. A selected reviewed method whose mode differs from its reviewed mode is a configuration error and throws rather than silently disappearing. `createWebDispatcher().publicDocument` publishes the **served maximum** (routable methods that declare `web`); `rpc.discover` publishes the dynamically selected subset of that served maximum. The distinction lets `checkDiscovery` report a reviewed but unroutable method as removed from the deployed endpoint.
 
 - **Reviewed maximum:** omit `selection` to publish every reviewed web method in the catalog.
 - **Per-installation view:** pass the same name-to-`asApp`/`asUser` map that `selection(trustedContext)` returns. Only reviewed methods selected at their reviewed mode are published, exactly as `rpc.discover` does.

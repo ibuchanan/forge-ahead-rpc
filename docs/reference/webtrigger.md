@@ -31,8 +31,14 @@ Import `createWebtrigger` from `forge-ahead-rpc/webtrigger` (the opt-in
 `{ kind: "authenticated", principal }`, `{ kind: "unauthorized" }`,
 `{ kind: "forbidden" }`, or `{ kind: "unavailable" }`), and
 `context(installation, principal, callPath)` (the trusted base context).
-This adapter passes `callPath` as `"web"`. Supply
-`selection` explicitly; no selection or missing configuration fails closed.
+This adapter always passes `callPath: "web"` to both the context factory and
+reviewed dispatch. A Command must include `web` in its
+[`callPath` declaration](openrpc-profile.md) (or use the legacy `"web": true`
+alias) to be reachable over HTTP. Commands without that path return
+`-32601 Method not found` before selection, authorization, or Authorities run.
+`rpc.discover` lists only selected, routable Commands that declare `web` and
+never publishes call paths. Supply `selection` explicitly; no selection or
+missing configuration fails closed.
 An app-supplied authenticator is the primary route. The app owns the
 security review and trusted installation binding. The adapter does not
 provide Forge user impersonation or issue, store, or rotate credentials.
@@ -269,7 +275,7 @@ and for failures outside admission.
 | Authentication unavailable, or audit session failed after a rejection | 401, 403, or 503   | `identity`     | `failed`              |
 | Audit session failed after authentication, or context unavailable     | 503                | none           | `failed`              |
 | JSON-RPC parse error, invalid request, or invalid params              | 200                | `input`        | `refused`             |
-| Unknown or unselected method                                          | 200                | `binding`      | `refused`             |
+| Method unknown, unselected, or not declared for `web`                 | 200                | `binding`      | `refused`             |
 | Installation selection failed                                         | 200                | `binding`      | `failed`              |
 | `authorize`, `canActAsUser`, or an Authority denied or unavailable    | 200                | `authority`    | `refused`             |
 | Handler, output validation, or critical attempt audit                 | 200                | none           | by error name (below) |

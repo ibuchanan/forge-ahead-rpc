@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### 🚀 Features
+
+- _(rpc)_ [**breaking**] Reviewed Commands declare call paths. Regenerate the
+  contract: every generated `webPolicy` entry now includes `callPath`, and stale
+  policy fails construction with `contract-drift`. Existing OpenRPC documents
+  using `"web": true` can keep it as an alias for `"callPath": ["web"]`.
+
 ## [0.5.0] - 2026-12-28
 
 ### 🚀 Features

@@ -9,6 +9,11 @@ Forge apps. One application-owned OpenRPC document is the reviewed contract.
 A contract method that an application handler implements.
 _Avoid_: endpoint, action, operation
 
+**Call path**:
+The kind of Forge invocation through which a caller reaches a Command: `web`,
+`resolver`, or `action`.
+_Avoid_: binding, transport, surface, entry point, channel
+
 **Authority**:
 A named, contract-declared check over trusted context that a Command requires
 before its handler runs.

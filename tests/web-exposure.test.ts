@@ -45,8 +45,16 @@ const document = {
 const options = {
   catalog: document,
   webPolicy: {
-    "public.one": { execution: "asUser" as const, audit: "critical" as const },
-    "public.two": { execution: "asApp" as const, audit: "standard" as const },
+    "public.one": {
+      callPath: ["web"] as const,
+      execution: "asUser" as const,
+      audit: "critical" as const,
+    },
+    "public.two": {
+      callPath: ["web"] as const,
+      execution: "asApp" as const,
+      audit: "standard" as const,
+    },
   },
   handlers: {
     "public.one": async () => ok("done"),

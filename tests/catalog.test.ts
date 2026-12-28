@@ -95,12 +95,13 @@ test("the parsed catalog exposes reviewed policy on each web Command and in the 
     ],
   });
 
+  const reviewedPolicy = { callPath: ["web"], ...policy } as const;
   expect(methods.map(({ policy }) => policy)).toEqual([
     undefined,
     undefined,
-    policy,
+    reviewedPolicy,
   ]);
-  expect([...reviewed]).toEqual([["__proto__", policy]]);
+  expect([...reviewed]).toEqual([["__proto__", reviewedPolicy]]);
 });
 
 test("the parsed catalog exposes Remediation in declaration order, even for __proto__", () => {

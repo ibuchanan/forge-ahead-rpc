@@ -28,9 +28,17 @@ const greetings: string[] = [];
 const options = {
   catalog,
   webPolicy: {
-    "greeting.hello": { execution: "asApp", audit: "standard" },
-    "greeting.clear": { execution: "asApp", audit: "standard" },
-  },
+    "greeting.hello": {
+      callPath: ["web"],
+      execution: "asApp",
+      audit: "standard",
+    },
+    "greeting.clear": {
+      callPath: ["web"],
+      execution: "asApp",
+      audit: "standard",
+    },
+  } as const,
   handlers: {
     "greeting.hello": async (
       { name }: { name: string },

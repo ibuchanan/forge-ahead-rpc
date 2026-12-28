@@ -72,7 +72,7 @@ const call = (name = method) => ({
 const setup = (overrides: Partial<WebOptions<typeof context>> = {}) =>
   ({
     catalog: catalog(declaration),
-    webPolicy: { [method]: { ...policy, authority: names } },
+    webPolicy: { [method]: { callPath: ["web"], ...policy, authority: names } },
     handlers: { [method]: async () => ok("notes") },
     inputValidators: { [method]: () => true },
     outputValidators: { [method]: () => true },
@@ -104,7 +104,7 @@ const jiraSetup = (
   const entry = { execution, audit: policy.audit, authority };
   return setup({
     catalog: catalog({ web: true, ...entry }),
-    webPolicy: { [method]: entry },
+    webPolicy: { [method]: { callPath: ["web"], ...entry } },
     selection: () => ({ [method]: execution }),
     authorities: {},
   });
@@ -333,7 +333,7 @@ test("webtrigger admits ordinary Commands even when the caller is not a Jira adm
     },
     webPolicy: {
       ...admin.webPolicy,
-      [ordinary]: { execution: "asApp", audit: "standard" },
+      [ordinary]: { callPath: ["web"], execution: "asApp", audit: "standard" },
     },
     selection: () => ({ [method]: "asApp", [ordinary]: "asApp" }),
     handlers: { ...admin.handlers, [ordinary]: async () => ok("ordinary") },
@@ -585,7 +585,9 @@ test.each([
   "construction rejects a %s authority in generated policy",
   (_label, entry) => {
     expect(() =>
-      createWebDispatcher(setup({ webPolicy: { [method]: entry } })),
+      createWebDispatcher(
+        setup({ webPolicy: { [method]: { callPath: ["web"], ...entry } } }),
+      ),
     ).toThrow(
       expect.objectContaining({
         kind: "contract-drift",
@@ -690,8 +692,14 @@ test.each(outcomes)(
       });
       expect(steps).toEqual([`${method}:${reason}`, `${method}:${reason}`]);
       expect(failures).toEqual([
-        { method, entry: "dispatch", kind: "forbidden", reason },
-        { method, entry: "invoke", kind: "forbidden", reason },
+        {
+          method,
+          entry: "dispatch",
+          callPath: "web",
+          kind: "forbidden",
+          reason,
+        },
+        { method, entry: "invoke", callPath: "web", kind: "forbidden", reason },
       ]);
     }
   },

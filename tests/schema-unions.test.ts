@@ -181,7 +181,13 @@ test("discovery serves oneOf and the components reached through its members", as
   } as (typeof document.methods)[0];
   const web = createWebDispatcher({
     catalog: document,
-    webPolicy: { "sample.run": { execution: "asApp", audit: "standard" } },
+    webPolicy: {
+      "sample.run": {
+        callPath: ["web"],
+        execution: "asApp",
+        audit: "standard",
+      },
+    },
     handlers: { "sample.run": async () => ok(true) },
     inputValidators: { "sample.run": () => true },
     outputValidators: { "sample.run": () => true },

@@ -29,6 +29,7 @@ const webPolicy = Object.fromEntries(
   methods.map((name) => [
     name,
     {
+      callPath: ["web"] as const,
       execution: "asApp" as const,
       audit:
         name === "write.critical"

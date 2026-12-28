@@ -34,7 +34,11 @@ function fixture() {
         ],
       },
       webPolicy: {
-        write: { execution: "asApp" as const, audit: "standard" as const },
+        write: {
+          callPath: ["web"] as const,
+          execution: "asApp" as const,
+          audit: "standard" as const,
+        },
       },
       handlers: {
         write: async (

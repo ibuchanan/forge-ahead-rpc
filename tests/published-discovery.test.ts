@@ -70,8 +70,16 @@ const catalog = {
 const options = {
   catalog,
   webPolicy: {
-    "issue.read": { execution: "asUser" as const, audit: "standard" as const },
-    "issue.count": { execution: "asApp" as const, audit: "standard" as const },
+    "issue.read": {
+      callPath: ["web"] as const,
+      execution: "asUser" as const,
+      audit: "standard" as const,
+    },
+    "issue.count": {
+      callPath: ["web"] as const,
+      execution: "asApp" as const,
+      audit: "standard" as const,
+    },
   },
   handlers: {
     "issue.read": async () => ok([]),

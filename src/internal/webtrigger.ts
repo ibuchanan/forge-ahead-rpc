@@ -155,7 +155,7 @@ export function createWebtrigger<
   const environmentGate = createEnvironmentGate(options.environment);
 
   const startCall = createCallPipeline({
-    context: (installation, principal, callPath) =>
+    context: (installation, principal, callPath: "web") =>
       options.context(installation, principal, callPath),
     dispatch: web.dispatch,
     auditPort,

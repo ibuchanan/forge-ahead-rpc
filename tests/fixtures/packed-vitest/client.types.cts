@@ -7,6 +7,30 @@ import type * as testing from "forge-ahead-rpc/testing";
 import type * as web from "forge-ahead-rpc/webtrigger";
 
 // This fixture is checked both as .cts and as .mts against the packed package.
+type Equal<A, B> = [A, B] extends [B, A] ? true : false;
+type Assert<T extends true> = T;
+export type ReviewedCallPathChecks = [
+  Assert<Equal<core.CallPath, "web" | "resolver" | "action">>,
+  Assert<Equal<web.CallPath, core.CallPath>>,
+  Assert<Equal<web.ReviewedPolicy["callPath"], readonly core.CallPath[]>>,
+  Assert<
+    Equal<
+      NonNullable<
+        Parameters<core.WebDispatcher<unknown>["invoke"]>[4]
+      >["callPath"],
+      core.CallPath | undefined
+    >
+  >,
+  Assert<
+    Equal<
+      NonNullable<
+        Parameters<core.WebDispatcher<unknown>["dispatch"]>[3]
+      >["callPath"],
+      core.CallPath | undefined
+    >
+  >,
+  Assert<Equal<core.PreHandlerFailure["callPath"], core.CallPath | undefined>>,
+];
 export type NamedPublicTypes = [
   core.AuditEventFor<"outcome">,
   core.AuditLevel,
@@ -115,8 +139,8 @@ import {
   type JiraBasicAuthenticatorOptions,
   type JiraSiteInstallation,
   jiraBasicAuthenticator,
-  type WebtriggerAuthenticator,
   jiraSiteInstallation,
+  type WebtriggerAuthenticator,
   type WebtriggerOptions,
 } from "forge-ahead-rpc/webtrigger";
 

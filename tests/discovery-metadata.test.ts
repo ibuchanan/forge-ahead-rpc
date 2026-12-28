@@ -32,6 +32,7 @@ const options = {
   catalog,
   webPolicy: {
     "export.document": {
+      callPath: ["web"] as const,
       execution: "asApp" as const,
       audit: "standard" as const,
     },
@@ -472,7 +473,11 @@ test("metadata follows maximum exposure and rejects wrong-mode selections", asyn
       "x-forge-ahead": name === "hidden" ? undefined : method["x-forge-ahead"],
     })),
   };
-  const policy = { execution: "asApp" as const, audit: "standard" as const };
+  const policy = {
+    callPath: ["web"],
+    execution: "asApp",
+    audit: "standard",
+  } as const;
   const web = createWebDispatcher({
     catalog: document,
     webPolicy: Object.fromEntries(

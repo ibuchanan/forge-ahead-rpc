@@ -10,6 +10,7 @@ import {
   auditEmitter,
   type DispatchAudit,
 } from "./audit";
+import type { CallPath } from "./catalog";
 import {
   type BuiltinErrorName,
   type ErrorFailure,
@@ -69,7 +70,11 @@ type GuardRejection =
   | { kind: "forbidden"; reason: Exclude<AuthorizationOutcome, "allowed"> };
 
 /** Per-call inputs: the core needs only `emit`; an adapter may add its own and gets them back untouched. */
-export type CallInputs = { emit: DispatchAudit["emit"]; trace?: CallTrace };
+export type CallInputs = {
+  emit: DispatchAudit["emit"];
+  trace?: CallTrace;
+  callPath?: CallPath;
+};
 
 type Adapter<Context, Inputs extends CallInputs> = {
   handlerContext?: (
@@ -213,7 +218,12 @@ export function admissionPipeline<
     if (!rejection) return undefined;
     return err(
       rejection.kind === "forbidden"
-        ? remediation.preHandlerFailure({ ...rejection, method, entry })
+        ? remediation.preHandlerFailure({
+            ...rejection,
+            method,
+            entry,
+            ...(inputs.callPath !== undefined && { callPath: inputs.callPath }),
+          })
         : rejection,
     );
   }
@@ -229,6 +239,7 @@ export function admissionPipeline<
           kind: "invalid-params",
           method,
           entry,
+          ...(inputs.callPath !== undefined && { callPath: inputs.callPath }),
         }),
       );
     if (inputs.trace) inputs.trace.handled = true;

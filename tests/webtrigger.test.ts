@@ -191,7 +191,12 @@ test("webtrigger remedies rejected inputs only after transport and authenticatio
     },
   });
   expect(failures).toEqual([
-    { method: "write.one", kind: "invalid-params", entry: "dispatch" },
+    {
+      method: "write.one",
+      kind: "invalid-params",
+      entry: "dispatch",
+      callPath: "web",
+    },
   ]);
   expect(calls).toEqual([]);
 });

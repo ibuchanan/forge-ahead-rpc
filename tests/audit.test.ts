@@ -20,7 +20,11 @@ const calls: string[] = [];
 const options = {
   catalog,
   webPolicy: {
-    "write.one": { execution: "asApp" as const, audit: "critical" as const },
+    "write.one": {
+      callPath: ["web"] as const,
+      execution: "asApp" as const,
+      audit: "critical" as const,
+    },
   },
   handlers: {
     "write.one": async () => {

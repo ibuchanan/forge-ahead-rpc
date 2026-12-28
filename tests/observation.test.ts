@@ -35,9 +35,21 @@ const catalog: OpenRpcDocument = {
   })),
 };
 const webPolicy = {
-  "note.read": { execution: "asApp" as const, audit: "standard" as const },
-  "note.write": { execution: "asUser" as const, audit: "standard" as const },
-  "note.denied": { execution: "asApp" as const, audit: "standard" as const },
+  "note.read": {
+    callPath: ["web"] as const,
+    execution: "asApp" as const,
+    audit: "standard" as const,
+  },
+  "note.write": {
+    callPath: ["web"] as const,
+    execution: "asUser" as const,
+    audit: "standard" as const,
+  },
+  "note.denied": {
+    callPath: ["web"] as const,
+    execution: "asApp" as const,
+    audit: "standard" as const,
+  },
 };
 const accept = (value: unknown) =>
   typeof value === "object" &&

@@ -98,7 +98,9 @@ test.each(["denied", "allowed"] as const)(
           },
         ],
       },
-      webPolicy: { write: { execution: "asApp", audit: "critical" } },
+      webPolicy: {
+        write: { callPath: ["web"], execution: "asApp", audit: "critical" },
+      },
       selection: () => ({ write: "asApp" }),
       authorize: async () => reason === "allowed",
     });

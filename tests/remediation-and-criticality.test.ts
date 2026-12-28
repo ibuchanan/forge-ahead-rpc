@@ -85,7 +85,11 @@ test.each([
 });
 
 test("webtrigger uses the reviewed criticality snapshot after policy validation", () => {
-  const policy = { execution: "asApp" as const, audit: "critical" as const };
+  const policy = {
+    callPath: ["web"],
+    execution: "asApp",
+    audit: "critical",
+  } as const;
   let reads = 0;
   expect(() =>
     createWebtrigger({
@@ -122,7 +126,13 @@ test.each([
   async ({ audit, routable, needsPublisher, attempts }) => {
     const options = {
       catalog: catalog(command(method, audit)),
-      webPolicy: { [method]: { execution: "asApp" as const, audit } },
+      webPolicy: {
+        [method]: {
+          callPath: ["web"] as const,
+          execution: "asApp" as const,
+          audit,
+        },
+      },
       handlers: routable ? { [method]: async () => ok("saved") } : {},
       inputValidators: { [method]: () => true },
       outputValidators: { [method]: () => true },
@@ -151,7 +161,7 @@ test.each([
       catalog: catalog(command(method, audit), command(other, otherAudit)),
       webPolicy: {
         ...options.webPolicy,
-        [other]: { execution: "asApp", audit: otherAudit },
+        [other]: { callPath: ["web"], execution: "asApp", audit: otherAudit },
       },
       handlers: { ...options.handlers, [other]: async () => ok("found") },
       inputValidators: { ...options.inputValidators, [other]: () => true },
@@ -214,7 +224,9 @@ test("neither dispatcher asks for or emits a remediation hint on discovery error
   });
   const web = createWebDispatcher({
     catalog: catalog(command(method, "standard")),
-    webPolicy: { [method]: { execution: "asApp", audit: "standard" } },
+    webPolicy: {
+      [method]: { callPath: ["web"], execution: "asApp", audit: "standard" },
+    },
     handlers,
     inputValidators,
     outputValidators,

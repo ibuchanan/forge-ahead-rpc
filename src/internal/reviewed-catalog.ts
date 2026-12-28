@@ -1,5 +1,6 @@
 import { requiredAuthorityNames } from "./authority";
 import {
+  type CallPath,
   type Catalog,
   type ExecutionMode,
   parseCatalog,
@@ -94,13 +95,24 @@ export function reviewedCatalog(
     checkReview(generated, parsed, remediationActions);
 
   const critical = (name: string) => reviewed.get(name)?.audit === "critical";
-  const hasCritical = [...reviewed.keys()].some(critical);
+  const webPolicies = [...reviewed.values()].filter((policy) =>
+    policy.callPath.includes("web"),
+  );
   const serve = (routable: (name: string) => boolean) => {
     const served = new Map([...reviewed].filter(([name]) => routable(name)));
-    const select = (selection: Record<string, ExecutionMode>) => {
+    const allows = (method: string, callPath: CallPath) =>
+      served.get(method)?.callPath.includes(callPath) === true;
+    const select = (
+      selection: Record<string, ExecutionMode>,
+      callPath: CallPath,
+    ) => {
       const selected = new Map<string, ReviewedPolicy>();
       for (const [name, policy] of served) {
-        if (!Object.hasOwn(selection, name)) continue;
+        if (
+          !policy.callPath.includes(callPath) ||
+          !Object.hasOwn(selection, name)
+        )
+          continue;
         if (selection[name] !== policy.execution)
           throw selectionInvalid(`selection mode mismatch for ${name}`);
         selected.set(name, policy);
@@ -108,24 +120,32 @@ export function reviewedCatalog(
       return selected;
     };
     return {
+      allows,
       select,
       publish: (selection?: Record<string, ExecutionMode>) =>
         webDocument(
           document,
-          selection === undefined ? served : select(selection),
+          selection === undefined
+            ? { has: (name) => allows(name, "web") }
+            : select(selection, "web"),
         ),
     };
   };
   return {
-    hasUnprotectedCommands: [...reviewed.values()].some(
+    hasUnprotectedCommands: webPolicies.some(
       ({ authority }) => !authority?.length,
     ),
     requiredAuthorities: requiredAuthorityNames(reviewed.values()),
     execution: (method: string) => reviewed.get(method)?.execution,
-    responseMustNotBeStored: (method: string) =>
-      reviewed.get(method)?.response?.store === false,
+    responseMustNotBeStored: (method: string) => {
+      const policy = reviewed.get(method);
+      return (
+        policy?.callPath.includes("web") === true &&
+        policy.response?.store === false
+      );
+    },
     critical,
-    hasCritical,
+    hasCritical: webPolicies.some(({ audit }) => audit === "critical"),
     remediationActions,
     remediationDescriptions,
     serve,

@@ -37,7 +37,13 @@ const described = catalog([
 const dispatcher = (document: OpenRpcDocument) =>
   createWebDispatcher({
     catalog: document,
-    webPolicy: { "sample.run": { execution: "asApp", audit: "standard" } },
+    webPolicy: {
+      "sample.run": {
+        callPath: ["web"],
+        execution: "asApp",
+        audit: "standard",
+      },
+    },
     handlers: { "sample.run": async () => ok(true) },
     inputValidators: { "sample.run": () => true },
     outputValidators: { "sample.run": () => true },

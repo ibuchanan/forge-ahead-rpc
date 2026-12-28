@@ -17,7 +17,13 @@ const destination = createWebtrigger({
       },
     ],
   },
-  webPolicy: { "installation.read": { execution: "asApp", audit: "standard" } },
+  webPolicy: {
+    "installation.read": {
+      callPath: ["web"],
+      execution: "asApp",
+      audit: "standard",
+    },
+  },
   handlers: {
     "installation.read": async (_, context: { installation: string }) =>
       ok(context.installation),

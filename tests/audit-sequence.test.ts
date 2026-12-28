@@ -31,9 +31,18 @@ const catalog: OpenRpcDocument = {
   })),
 };
 const webPolicy = {
-  "write.critical": { execution: "asApp" as const, audit: "critical" as const },
-  "write.standard": { execution: "asApp" as const, audit: "standard" as const },
+  "write.critical": {
+    callPath: ["web"] as const,
+    execution: "asApp" as const,
+    audit: "critical" as const,
+  },
+  "write.standard": {
+    callPath: ["web"] as const,
+    execution: "asApp" as const,
+    audit: "standard" as const,
+  },
   "write.asuser": {
+    callPath: ["web"] as const,
     execution: "asUser" as const,
     audit: "standard" as const,
     authority,

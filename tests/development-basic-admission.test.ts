@@ -47,7 +47,7 @@ function basicFixture(
         ...catalog,
         methods: catalog.methods.map((command) => ({
           ...command,
-          "x-forge-ahead": { ...policy, web: true },
+          "x-forge-ahead": policy,
         })),
       },
       webPolicy: { "write.one": policy },
@@ -99,7 +99,10 @@ test("Basic admission requires an authority on every reviewed web Command", () =
         })),
       ],
     },
-    webPolicy: { ...options.webPolicy, "write.two": unguarded },
+    webPolicy: {
+      ...options.webPolicy,
+      "write.two": { callPath: ["web"] as const, ...unguarded },
+    },
   };
   expect(() => createWebtrigger(mixed)).toThrow(
     expect.objectContaining({ kind: "config-invalid" }),
@@ -664,7 +667,7 @@ test("asUser reads Jira as the verified caller without exposing credentials", as
       ...options.catalog,
       methods: options.catalog.methods.map((method) => ({
         ...method,
-        "x-forge-ahead": { ...policy, web: true },
+        "x-forge-ahead": policy,
       })),
     },
     webPolicy: { "write.one": policy },

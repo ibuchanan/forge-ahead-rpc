@@ -27,7 +27,13 @@ const catalog = {
 
 const handle = createWebtrigger({
   catalog,
-  webPolicy: { "greeting.hello": { execution: "asApp", audit: "standard" } },
+  webPolicy: {
+    "greeting.hello": {
+      callPath: ["web"],
+      execution: "asApp",
+      audit: "standard",
+    },
+  },
   handlers: {
     "greeting.hello": async (input: { name: string }, context: Context) =>
       input.name === "nobody"

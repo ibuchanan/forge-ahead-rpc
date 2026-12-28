@@ -30,7 +30,11 @@ export const fixture = () => {
   const options = {
     catalog,
     webPolicy: {
-      "write.one": { execution: "asApp" as const, audit: "standard" as const },
+      "write.one": {
+        callPath: ["web"] as const,
+        execution: "asApp" as const,
+        audit: "standard" as const,
+      },
     },
     handlers: {
       "write.one": async (

@@ -5,7 +5,7 @@ import {
   type DispatchAudit,
 } from "./audit";
 import { type Authority, resolveAuthorities } from "./authority";
-import type { ExecutionMode, ReviewedPolicyTable } from "./catalog";
+import type { CallPath, ExecutionMode, ReviewedPolicyTable } from "./catalog";
 import { configInvalid } from "./configuration-error";
 import {
   admissionPipeline,
@@ -55,8 +55,9 @@ export type WebOptions<Context> = Omit<
   authorizeDiscovery?: boolean;
 };
 
-/** Web per-call inputs: bind the reader separately from the base context. */
-type WebInputs = CallInputs & { reader?: UserReader };
+/** Select a reviewed call path and bind the reader separately from trusted context. */
+type ReviewedCallOptions = { reader?: UserReader; callPath?: CallPath };
+type WebInputs = CallInputs & ReviewedCallOptions;
 
 type Dispatcher<Context, Inputs> = {
   publicDocument: OpenRpcDocument;
@@ -75,20 +76,19 @@ type Dispatcher<Context, Inputs> = {
   ): Promise<Result<unknown, ErrorMember & { kind: string }>>;
 };
 
-/** A reviewed web dispatcher for calls with trusted context. */
-export type WebDispatcher<Context> = Dispatcher<
-  Context,
-  { reader?: UserReader }
->;
+/** A reviewed dispatcher for calls with trusted context. */
+export type WebDispatcher<Context> = Dispatcher<Context, ReviewedCallOptions>;
 
-/** Create views and a web-scoped in-memory dispatcher; caller authenticates before invoking dispatch. */
+/** Create web discovery views and a reviewed in-memory dispatcher for trusted callers. */
 export function createWebDispatcher<Context>(
   options: WebOptions<Context>,
 ): WebDispatcher<Context> {
   const web = webDispatcher(options, reviewedCatalog(options.catalog, options));
-  // Only the reader crosses the public boundary; observation stays adapter-internal.
-  const only = (inputs?: { reader?: UserReader }) =>
-    inputs?.reader ? { reader: inputs.reader } : undefined;
+  // Observation stays adapter-internal.
+  const only = (inputs?: ReviewedCallOptions): ReviewedCallOptions => ({
+    ...(inputs?.reader && { reader: inputs.reader }),
+    ...(inputs?.callPath !== undefined && { callPath: inputs.callPath }),
+  });
   return {
     publicDocument: web.publicDocument,
     dispatch: (request, context, audit, inputs) =>
@@ -102,7 +102,7 @@ export function createWebDispatcher<Context>(
 export function webDispatcher<Context>(
   options: WebOptions<Context>,
   view: ReturnType<typeof reviewedCatalog>,
-): Dispatcher<Context, { reader?: UserReader; trace?: CallTrace }> {
+): Dispatcher<Context, ReviewedCallOptions & { trace?: CallTrace }> {
   if (options.critical !== undefined && typeof options.critical !== "function")
     throw configInvalid("invalid critical callback");
   const strengthen = options.critical;
@@ -171,9 +171,12 @@ export function webDispatcher<Context>(
           : context;
       },
       async guard(method, context, inputs: WebInputs) {
-        const policy = await selectForCall(method, inputs, () =>
-          served.select(selection(context)).get(method),
-        );
+        const path = inputs.callPath ?? "web";
+        const policy = served.allows(method, path)
+          ? await selectForCall(method, inputs, () =>
+              served.select(selection(context), path).get(method),
+            )
+          : undefined;
         if (!policy) {
           await inputs.emit("authorization", "unknown");
           return { kind: "method-not-found" };
@@ -217,8 +220,16 @@ export function webDispatcher<Context>(
   return {
     publicDocument: discoverySnapshot(),
     dispatch: (request, context, audit, inputs) =>
-      dispatch(request, context, { ...inputs, emit: auditEmitter(audit) }),
+      dispatch(request, context, {
+        ...inputs,
+        callPath: inputs?.callPath ?? "web",
+        emit: auditEmitter(audit),
+      }),
     invoke: (method, params, context, audit, inputs) =>
-      invoke(method, params, context, { ...inputs, emit: auditEmitter(audit) }),
+      invoke(method, params, context, {
+        ...inputs,
+        callPath: inputs?.callPath ?? "web",
+        emit: auditEmitter(audit),
+      }),
   };
 }

@@ -57,7 +57,7 @@ for (const profile of ["dist", "dist-development"]) {
           const catalog = { openrpc: "1.3.2", info: { title: "Metadata", version: "1" }, methods: [method] };
           const hint = { action: "correct_input", message: "Fix the input" };
           const options = {
-            catalog, webPolicy: { "export.document": { execution: "asApp", audit: "standard" } },
+            catalog, webPolicy: { "export.document": { callPath: ["web"], execution: "asApp", audit: "standard" } },
             handlers: { "export.document": async () => err({ name: "command-failed", data: { remediation: hint } }) },
             authorize: () => true,
             inputValidators: { "export.document": () => true }, outputValidators: { "export.document": () => true },

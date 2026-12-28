@@ -80,7 +80,7 @@ function deployed(deployedCatalog: OpenRpcDocument) {
     webPolicy: Object.fromEntries(
       Object.entries(policy).map(([name, { execution }]) => [
         name,
-        { execution, audit: "standard" as const },
+        { callPath: ["web"] as const, execution, audit: "standard" as const },
       ]),
     ),
     handlers: each(async () => ok(null)),

@@ -30,8 +30,16 @@ const web = (overrides: Record<string, unknown> = {}) =>
   createWebDispatcher({
     catalog: document,
     webPolicy: {
-      "note.write": { execution: "asApp", audit: "standard" },
-      "note.read": { execution: "asUser", audit: "standard" },
+      "note.write": {
+        callPath: ["web"],
+        execution: "asApp",
+        audit: "standard",
+      },
+      "note.read": {
+        callPath: ["web"],
+        execution: "asUser",
+        audit: "standard",
+      },
     },
     handlers: {
       "note.write": async ({ text }: { text: string }) => ok(`saved ${text}`),

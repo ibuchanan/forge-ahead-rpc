@@ -34,9 +34,9 @@ const catalog = {
   ],
 };
 const webPolicy = {
-  first: { execution: "asUser" as const, audit: "standard" as const },
-  second: { execution: "asApp" as const, audit: "standard" as const },
-};
+  first: { callPath: ["web"], execution: "asUser", audit: "standard" },
+  second: { callPath: ["web"], execution: "asApp", audit: "standard" },
+} as const;
 type Context = {
   principal: { accountId: string };
   installation: { jiraSiteUrl: string; allMethods: boolean };

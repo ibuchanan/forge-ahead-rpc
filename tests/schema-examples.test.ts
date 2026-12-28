@@ -218,7 +218,13 @@ test("publicDocument and selected rpc.discover omit examples but keep title and 
   });
   const web = createWebDispatcher({
     catalog: document,
-    webPolicy: { "sample.run": { execution: "asApp", audit: "standard" } },
+    webPolicy: {
+      "sample.run": {
+        callPath: ["web"],
+        execution: "asApp",
+        audit: "standard",
+      },
+    },
     handlers: { "sample.run": async () => ok(null) },
     inputValidators: { "sample.run": () => true },
     outputValidators: { "sample.run": () => true },

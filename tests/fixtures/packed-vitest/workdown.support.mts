@@ -34,7 +34,13 @@ export const handle = createWebtrigger({
       },
     ],
   },
-  webPolicy: { "document.get": { execution: "asApp", audit: "standard" } },
+  webPolicy: {
+    "document.get": {
+      callPath: ["web"],
+      execution: "asApp",
+      audit: "standard",
+    },
+  },
   handlers: {
     "document.get": async (
       input: typeof params,

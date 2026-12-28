@@ -36,6 +36,79 @@ const snapshot = (dir: string) =>
     ]),
   );
 
+test("generate writes canonical call paths and preserves the web alias", () => {
+  withOutput((out) => {
+    const fixture = join(dirname(out), "call-paths.json");
+    const reviewed = { execution: "asApp", audit: "standard" };
+    writeFileSync(
+      fixture,
+      JSON.stringify({
+        ...catalog,
+        methods: [
+          {
+            name: "multiple",
+            "x-forge-ahead": {
+              ...reviewed,
+              callPath: ["action", "web", "resolver"],
+            },
+          },
+          { name: "alias", "x-forge-ahead": { ...reviewed, web: true } },
+          {
+            name: "explicit",
+            "x-forge-ahead": { ...reviewed, callPath: ["web"] },
+          },
+          { name: "disabled", "x-forge-ahead": { web: false } },
+          { name: "internal" },
+        ].map((method) => ({
+          paramStructure: "by-name",
+          params: [],
+          result: { name: "value", schema: { type: "string" } },
+          ...method,
+        })),
+      }),
+    );
+    expect(
+      generateContractFiles({ mode: "generate", spec: fixture, out }).isOk(),
+    ).toBe(true);
+    const policy = readFileSync(join(out, "web-policy.ts"), "utf8");
+    const literal = /^export const webPolicy = ([\s\S]+) as const;$/m.exec(
+      policy,
+    )?.[1];
+    assert(literal, "Expected generated web policy literal");
+    expect(JSON.parse(literal)).toEqual({
+      alias: { ...reviewed, callPath: ["web"] },
+      explicit: { ...reviewed, callPath: ["web"] },
+      multiple: { ...reviewed, callPath: ["web", "resolver", "action"] },
+    });
+  });
+});
+
+test.each([
+  { callPath: [] },
+  { callPath: ["web", "web"] },
+  { callPath: ["web", 1] },
+  { callPath: ["web", "unknown"] },
+  { callPath: ["resolver"], web: false },
+  { callPath: ["resolver"], web: true },
+  { callPath: ["resolver"], execution: undefined },
+  { callPath: ["resolver"], audit: undefined },
+])("generation rejects invalid reviewed metadata %j", (metadata) => {
+  withOutput((out) => {
+    const fixture = join(dirname(out), "call-paths.json");
+    const review = { execution: "asApp", audit: "standard", ...metadata };
+    writeFileSync(
+      fixture,
+      JSON.stringify({
+        ...catalog,
+        methods: [{ ...catalog.methods[0], "x-forge-ahead": review }],
+      }),
+    );
+    expect(() =>
+      generateContractFiles({ mode: "generate", spec: fixture, out }),
+    ).toThrow(expect.objectContaining({ kind: "catalog-invalid" }));
+  });
+});
+
 test("generate writes the committed artifacts and check then passes", () => {
   withOutput((out) => {
     expect(generateContractFiles({ mode: "generate", spec, out }).isOk()).toBe(
@@ -223,6 +296,9 @@ test("the reviewed web policy is a pretty-printed JSON literal held as const", (
     `// Generated from openrpc.json; do not edit.
 export const webPolicy = {
   "greeting.hello": {
+    "callPath": [
+      "web"
+    ],
     "execution": "asUser",
     "audit": "standard"
   }
