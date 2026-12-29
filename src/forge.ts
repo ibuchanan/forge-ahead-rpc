@@ -3,6 +3,7 @@ import { openCallPath } from "./internal/call-pipeline";
 import { configInvalid } from "./internal/configuration-error";
 import type { JsonRpcResponse } from "./internal/dispatch";
 import { type ErrorMember, resolveErrors } from "./internal/errors";
+import { readJiraMyself } from "./internal/jira/myself";
 import type {
   ObservationGate,
   ObservationOptions,
@@ -83,14 +84,14 @@ async function verifyIdentity(
     const client = asUser();
     const read = productReader((path, init) => client.requestJira(path, init));
     const reader = wrap ? wrap(read) : read;
-    const { status, body } = await reader("/rest/api/3/myself");
-    if (status === 401 || status === 403) return { kind: "forbidden" } as const;
-    if (status !== 200) return { kind: "identity-unavailable" } as const;
+    const myself = await readJiraMyself(reader);
+    if (myself.kind === "unavailable")
+      return { kind: "identity-unavailable" } as const;
+    // Only the expected, eligible account is verified; any other answer refuses.
     if (
-      !isPlainRecord(body) ||
-      ownValue(body, "accountId") !== accountId ||
-      ownValue(body, "accountType") !== "atlassian" ||
-      ownValue(body, "active") !== true
+      myself.kind !== "account" ||
+      myself.accountId !== accountId ||
+      !myself.eligible
     )
       return { kind: "forbidden" } as const;
     return { kind: "verified", reader } as const;

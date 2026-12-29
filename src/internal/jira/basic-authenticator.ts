@@ -2,8 +2,8 @@ import type {
   AdmissionRequirement,
   AuthenticationResult,
 } from "../authentication-result";
-import { isPlainObject } from "../shapes";
 import { productReader, type UserReader } from "../user-reader";
+import { readJiraMyself } from "./myself";
 
 export type JiraBasicFetch = (
   input: string,
@@ -57,16 +57,13 @@ export function jiraBasicAuthenticator({
           headers: { Authorization: authorization, ...init.headers },
         }),
       );
-      const { status, body: account } = await reader("/rest/api/3/myself");
-      if (status === 401 || status === 403) return unauthorized;
-      if (status !== 200) return unavailable;
-      if (!isPlainObject(account)) return unavailable;
-      const { accountId, accountType, active } = account;
-      if (typeof accountId !== "string" || !accountId) return unavailable;
-      if (accountType !== "atlassian" || active !== true) return unauthorized;
+      const myself = await readJiraMyself(reader);
+      if (myself.kind === "rejected") return unauthorized;
+      if (myself.kind !== "account") return unavailable;
+      if (!myself.eligible) return unauthorized;
       return {
         kind: "authenticated" as const,
-        principal: { accountId },
+        principal: { accountId: myself.accountId },
         reader,
       };
     } catch {
