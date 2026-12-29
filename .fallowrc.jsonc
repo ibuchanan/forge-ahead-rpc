@@ -1,6 +1,22 @@
 {
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
   "ignorePatterns": ["scripts/**"],
+  // Keep the v3 gates that v4 lowered from error to warn.
+  "rules": {
+    "duplicate-export": "error",
+    "dynamic-segment-name-conflict": "error",
+    "high-cognitive-complexity": "error",
+    "high-crap-score": "error",
+    "high-cyclomatic-complexity": "error",
+    "long-file": "error",
+    "misconfigured-dependency-override": "error",
+    "route-collision": "error",
+    "unresolved-catalog-reference": "error",
+    "unresolved-import": "error",
+    "unused-class-member": "error",
+    "unused-enum-member": "error",
+    "unused-file": "error"
+  },
   // Shell syntax misidentified as executable names in package.json scripts.
   "ignoreBinaries": ["if", "then", "elif", "fi", "(lefthook", "true)"],
   "boundaries": {
