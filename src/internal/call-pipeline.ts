@@ -9,7 +9,7 @@ import {
   openObservation,
 } from "./observation";
 import type { UserReader } from "./user-reader";
-import type { WebOptions, webDispatcher } from "./web";
+import type { AdapterDispatcher, WebOptions } from "./web";
 
 type PostAdmissionResult =
   { kind: "unavailable" } | { kind: "dispatched"; response: JsonRpcResponse };
@@ -35,7 +35,7 @@ export function createCallPipeline<
     observe?: ObservationOptions | undefined;
   },
   reviewed: {
-    dispatch: ReturnType<typeof webDispatcher<Context>>["dispatch"];
+    dispatch: AdapterDispatcher<Context>["dispatch"];
     /** The Commands this entry point serves. */
     methods: readonly string[];
     critical: (method: string) => boolean;

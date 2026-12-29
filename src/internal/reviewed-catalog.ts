@@ -82,6 +82,9 @@ function checkReview(
     );
 }
 
+/** The reviewed contract view that dispatch and transports read. */
+export type ReviewedCatalog = ReturnType<typeof reviewedCatalog>;
+
 /** Snapshot the reviewed contract, independently of dispatch and transport. */
 export function reviewedCatalog(
   catalog: OpenRpcDocument,

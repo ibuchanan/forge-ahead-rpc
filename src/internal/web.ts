@@ -24,7 +24,7 @@ import {
 import type { ErrorMember } from "./errors";
 import type { CallTrace } from "./observation";
 import type { OpenRpcDocument } from "./openrpc";
-import { reviewedCatalog } from "./reviewed-catalog";
+import { type ReviewedCatalog, reviewedCatalog } from "./reviewed-catalog";
 import type { UserReader } from "./user-reader";
 
 export type UserHandlerContext<Context> = Context & {
@@ -63,7 +63,9 @@ export type WebOptions<Context> = Omit<
 
 /** Select a reviewed call path and bind the reader separately from trusted context. */
 type ReviewedCallOptions = { reader?: UserReader; callPath?: CallPath };
-type WebInputs = CallInputs & ReviewedCallOptions;
+/** Inputs inside reviewed dispatch, where the call path is always resolved. */
+type WebInputs = CallInputs &
+  ReviewedCallOptions & { callPath: CallPath; trace?: CallTrace };
 
 type ErrorCatalog = Record<string, CatalogProblemDefinition>;
 
@@ -93,6 +95,13 @@ export type WebDispatcher<
   Context,
   ApplicationName extends string = string,
 > = Dispatcher<Context, ReviewedCallOptions, ApplicationName>;
+
+/** The adapter-facing dispatcher, which also accepts a per-call observation trace. */
+export type AdapterDispatcher<Context> = Dispatcher<
+  Context,
+  ReviewedCallOptions & { trace?: CallTrace },
+  string
+>;
 
 /** Create web discovery views and a reviewed in-memory dispatcher for trusted callers. */
 export function createWebDispatcher<
@@ -125,11 +134,11 @@ export function createWebDispatcher<Context>(
   };
 }
 
-/** The adapter-facing dispatcher, which also accepts a per-call observation trace. */
+/** Build the reviewed dispatcher that the transports admit calls into. */
 export function webDispatcher<Context>(
   options: WebOptions<Context>,
-  view: ReturnType<typeof reviewedCatalog>,
-): Dispatcher<Context, ReviewedCallOptions & { trace?: CallTrace }, string> {
+  view: ReviewedCatalog,
+): AdapterDispatcher<Context> {
   if (options.critical !== undefined && typeof options.critical !== "function")
     throw configInvalid("invalid critical callback");
   const strengthen = options.critical;
@@ -198,10 +207,10 @@ export function webDispatcher<Context>(
           : context;
       },
       async guard(method, context, inputs: WebInputs) {
-        const path = inputs.callPath ?? "web";
-        const policy = served.allows(method, path)
+        const { callPath } = inputs;
+        const policy = served.allows(method, callPath)
           ? await selectForCall(method, inputs, () =>
-              served.select(selection(context), path).get(method),
+              served.select(selection(context), callPath).get(method),
             )
           : undefined;
         if (!policy) {
@@ -247,19 +256,20 @@ export function webDispatcher<Context>(
     },
     commands,
   );
+  // Calls that name no call path arrive through the web dispatcher.
+  const callInputs = (
+    audit: DispatchAudit | undefined,
+    inputs: (ReviewedCallOptions & { trace?: CallTrace }) | undefined,
+  ): WebInputs => ({
+    ...inputs,
+    callPath: inputs?.callPath ?? "web",
+    emit: auditEmitter(audit),
+  });
   return {
     publicDocument: discoverySnapshot(),
     dispatch: (request, context, audit, inputs) =>
-      dispatch(request, context, {
-        ...inputs,
-        callPath: inputs?.callPath ?? "web",
-        emit: auditEmitter(audit),
-      }),
+      dispatch(request, context, callInputs(audit, inputs)),
     invoke: (method, params, context, audit, inputs) =>
-      invoke(method, params, context, {
-        ...inputs,
-        callPath: inputs?.callPath ?? "web",
-        emit: auditEmitter(audit),
-      }),
+      invoke(method, params, context, callInputs(audit, inputs)),
   };
 }

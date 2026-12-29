@@ -124,6 +124,10 @@ const json = (statusCode: number, value: unknown): WebtriggerResponse => ({
 const failure = (statusCode: number) =>
   json(statusCode, { error: "Request rejected" });
 
+type Stop = (statusCode: number, gate?: ObservationGate) => WebtriggerResponse;
+/** Fixed rejections; `reported` also tells the audit port about the failure. */
+type Stopper = { reject: Stop; reported: Stop };
+
 /** Authenticate each request before allowing JSON-RPC dispatch or discovery. */
 export function createWebtrigger<
   Context,
@@ -153,7 +157,9 @@ export function createWebtrigger<
   const environmentGate = createEnvironmentGate(options.environment);
 
   /** Stop a call with the fixed rejection, recording its gate for observation. */
-  const stopper = (pipeline: CallPipelineCall<Installation, Principal>) => {
+  const stopper = (
+    pipeline: CallPipelineCall<Installation, Principal>,
+  ): Stopper => {
     const reject = (statusCode: number, gate?: ObservationGate) => {
       if (gate) pipeline.trace.gate = gate;
       return failure(statusCode);
@@ -170,7 +176,7 @@ export function createWebtrigger<
   function beforeAuthentication(
     request: WebtriggerRequest,
     forgeContext: ForgeContext | undefined,
-    { reject, reported }: ReturnType<typeof stopper>,
+    { reject, reported }: Stopper,
     call: WebCall<Installation, Principal>,
   ):
     | { rejected: WebtriggerResponse }

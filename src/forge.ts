@@ -67,7 +67,12 @@ type Resolver = {
 };
 
 const errors = resolveErrors();
-const identityUnavailableCode = -32002;
+/** The Forge-reserved failure when the caller's identity cannot be verified. */
+const identityUnavailable = {
+  code: -32002,
+  message: "Identity verification unavailable",
+  advice: "Retry later.",
+} as const;
 const envelope = { jsonrpc: "2.0", id: 1 } as const;
 
 async function verifyIdentity(
@@ -112,10 +117,13 @@ type Rejection =
 const rejectionError = (kind: Rejection): ErrorMember =>
   kind === "identity-unavailable"
     ? {
-        code: identityUnavailableCode,
-        message: "Identity verification unavailable",
+        code: identityUnavailable.code,
+        message: identityUnavailable.message,
         data: {
-          remediation: { action: "retry_later", message: "Retry later." },
+          remediation: {
+            action: "retry_later",
+            message: identityUnavailable.advice,
+          },
         },
       }
     : errors.member(kind);
@@ -134,11 +142,11 @@ function openForgeCalls<Context, Installation, Path extends NonWebPath>(
     throw configInvalid(`invalid Forge ${callPath} capabilities`);
   const view = reviewedCatalog(options.catalog, options);
   if (
-    resolveErrors(options.errorCatalog).nameByCode(identityUnavailableCode) !==
+    resolveErrors(options.errorCatalog).nameByCode(identityUnavailable.code) !==
     undefined
   )
     throw configInvalid(
-      "error code -32002 is reserved for identity verification",
+      `error code ${identityUnavailable.code} is reserved for identity verification`,
     );
   const dispatcher = webDispatcher(options, view);
   const reviewedPath = view.on(callPath);
@@ -262,7 +270,10 @@ export function createAction<Context, Installation>(
       }
     }
     if (code === undefined) return result;
-    const advice = code === identityUnavailableCode ? ". Retry later." : "";
+    const advice =
+      code === identityUnavailable.code
+        ? `. ${identityUnavailable.advice}`
+        : "";
     throw new Error(`${message} (${code})${advice}`);
   };
 }
