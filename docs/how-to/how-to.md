@@ -55,7 +55,7 @@ import {
 
 export const run = createWebtrigger({
   catalog,
-  webPolicy,
+  reviewedPolicy,
   inputValidators,
   outputValidators,
   installation: jiraSiteInstallation,
@@ -78,7 +78,7 @@ export const run = createWebtrigger({
 
 Import `catalog` from your OpenRPC file and the policy and validators from the
 regenerated artifacts. Keep the path in application code, not in caller input.
-For additional Commands, use the generated `WebHandlerMap` to type each
+For additional Commands, use the generated `ReviewedHandlerMap` to type each
 handler by execution mode. The same reader can be used by Authorities, but
 is never put in the principal.
 

@@ -21,7 +21,7 @@ const forgeContext = {
 const method = "note.preview";
 
 function fixture() {
-  const webPolicy = {
+  const reviewedPolicy = {
     [method]: { execution: "asApp", audit: "standard", callPath: ["action"] },
     "note.read": { execution: "asApp", audit: "standard", callPath: ["web"] },
   } as const;
@@ -39,11 +39,11 @@ function fixture() {
   const requestJira = mock(async (_path: string) => Response.json(account));
   const context = mock(() => ({}));
   const options = {
-    webPolicy,
+    reviewedPolicy,
     catalog: {
       openrpc: "1.3.2",
       info: { title: "Notes", version: "1" },
-      methods: Object.entries(webPolicy).map(([name, review]) => ({
+      methods: Object.entries(reviewedPolicy).map(([name, review]) => ({
         name,
         paramStructure: "by-name" as const,
         params: [{ name: "text", required: true, schema: { type: "string" } }],
@@ -158,7 +158,10 @@ test("refuses missing trusted installation or principal without reading Jira", a
 
 test("runs Authorities with the wrapped caller reader and correlates action audit and observation", async () => {
   const f = fixture();
-  const review = { ...f.options.webPolicy[method], authority: ["enabled"] };
+  const review = {
+    ...f.options.reviewedPolicy[method],
+    authority: ["enabled"],
+  };
   const reads: string[] = [];
   const events: AuditEvent[] = [];
   const observations: CommandObservation[] = [];
@@ -171,7 +174,7 @@ test("runs Authorities with the wrapped caller reader and correlates action audi
         entry.name === method ? { ...entry, "x-forge-ahead": review } : entry,
       ),
     },
-    webPolicy: { ...f.options.webPolicy, [method]: review },
+    reviewedPolicy: { ...f.options.reviewedPolicy, [method]: review },
     authorities: {
       enabled: async ({ reader }) => (await reader?.(path))?.status === 200,
     },
@@ -220,7 +223,7 @@ test("runs Authorities with the wrapped caller reader and correlates action audi
 
 test("runs the fixed action from the catalog without passing payload context to the Command", async () => {
   const f = fixture();
-  const { webPolicy: _snapshot, ...options } = f.options;
+  const { reviewedPolicy: _snapshot, ...options } = f.options;
   const action = createAction(method, options);
   const payload = Object.freeze({
     text: "hello",

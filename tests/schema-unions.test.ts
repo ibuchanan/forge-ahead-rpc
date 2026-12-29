@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createRequire } from "node:module";
 import { ok } from "@forge-ahead/errors";
 import { generateContract } from "../src/generator";
-import { createWebDispatcher } from "../src/index";
+import { createReviewedDispatcher } from "../src/index";
 import type { OpenRpcSchema } from "./contract-types";
 
 type Validators = Record<string, (value: unknown) => boolean>;
@@ -183,9 +183,9 @@ test("discovery serves oneOf and the components reached through its members", as
       audit: "standard",
     },
   } as (typeof document.methods)[0];
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     catalog: document,
-    webPolicy: {
+    reviewedPolicy: {
       "sample.run": {
         callPath: ["web"],
         execution: "asApp",

@@ -160,10 +160,10 @@ test("built Node entry points emit usable notification declarations and check mo
     writeFileSync(
       consumer,
       `
-import { createNotifier, type NotificationEnvelope, type NotificationFailure, type WebOptions } from "forge-ahead-rpc";
+import { createNotifier, type NotificationEnvelope, type NotificationFailure, type ReviewedOptions } from "forge-ahead-rpc";
 import type { Notifications } from "./contract";
 import { notificationValidators } from "./validators.js";
-const catalog: WebOptions<unknown>["catalog"] = ${JSON.stringify(catalog)};
+const catalog: ReviewedOptions<unknown>["catalog"] = ${JSON.stringify(catalog)};
 // @ts-expect-error a notifier requires an OpenRPC catalog
 createNotifier({ catalog: {}, validators: notificationValidators, send: () => 0 });
 const notify = createNotifier({ catalog, validators: notificationValidators, send: (envelope) => envelope.params.title.length });

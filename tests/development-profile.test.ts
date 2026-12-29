@@ -3,8 +3,8 @@ import { existsSync } from "node:fs";
 import { ok } from "@forge-ahead/errors";
 import {
   createDispatcher,
+  createReviewedDispatcher,
   createTestProfileSelection,
-  createWebDispatcher,
 } from "../src/index";
 
 const catalog = {
@@ -41,7 +41,7 @@ const catalog = {
     },
   ],
 };
-const webPolicy = {
+const reviewedPolicy = {
   first: { callPath: ["web"], execution: "asUser", audit: "standard" },
   second: { callPath: ["web"], execution: "asApp", audit: "standard" },
 } as const;
@@ -61,7 +61,7 @@ const validators = Object.fromEntries(
 );
 const shared = {
   catalog,
-  webPolicy,
+  reviewedPolicy,
   handlers,
   inputValidators: validators,
   outputValidators: validators,
@@ -92,9 +92,9 @@ test("all specified commands run in memory with an explicitly trusted test princ
 
 test("development selects reviewed web methods, while production keeps its trusted subset", async () => {
   const production = () => ({ second: "asApp" as const });
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     ...shared,
-    selection: createTestProfileSelection(webPolicy, production),
+    selection: createTestProfileSelection(reviewedPolicy, production),
     authorize: () => true,
     canActAsUser: () => true,
   });
@@ -113,7 +113,7 @@ test("development selects reviewed web methods, while production keeps its trust
   });
   expect(
     (
-      (await createWebDispatcher({ ...shared }).dispatch(
+      (await createReviewedDispatcher({ ...shared }).dispatch(
         call("rpc.discover"),
         trusted,
       )) as { result: { methods: unknown[] } }
@@ -133,10 +133,10 @@ test("compiled production and development builds cannot be switched by runtime i
     developmentPath
   );
   const ordinary = () => ({ second: "asApp" as const });
-  expect(production(webPolicy, ordinary)(trusted)).toEqual({
+  expect(production(reviewedPolicy, ordinary)(trusted)).toEqual({
     second: "asApp",
   });
-  expect(development(webPolicy, ordinary)(trusted)).toEqual({
+  expect(development(reviewedPolicy, ordinary)(trusted)).toEqual({
     first: "asUser",
     second: "asApp",
   });
@@ -159,8 +159,8 @@ test("development webtrigger authenticates every call and preserves declared exe
   )) as typeof import("../src/index");
   const authority = ["jira:administer"];
   const protectedPolicy = {
-    first: { ...webPolicy.first, authority },
-    second: { ...webPolicy.second, authority },
+    first: { ...reviewedPolicy.first, authority },
+    second: { ...reviewedPolicy.second, authority },
   };
   const handle = developmentWebtrigger({
     ...shared,
@@ -175,7 +175,7 @@ test("development webtrigger authenticates every call and preserves declared exe
           : method,
       ),
     },
-    webPolicy: protectedPolicy,
+    reviewedPolicy: protectedPolicy,
     installation: jiraSiteInstallation,
     environment: { read: () => "DEVELOPMENT" },
     authenticate: jiraBasicAuthenticator({
@@ -250,8 +250,8 @@ test("development selection does not bypass a reviewed authority", async () => {
     developmentPath
   )) as typeof import("../src/index");
   const protectedPolicy = {
-    ...webPolicy,
-    second: { ...webPolicy.second, authority: ["enabled"] },
+    ...reviewedPolicy,
+    second: { ...reviewedPolicy.second, authority: ["enabled"] },
   };
   const protectedCatalog = {
     ...catalog,
@@ -267,10 +267,10 @@ test("development selection does not bypass a reviewed authority", async () => {
         : method,
     ),
   };
-  const web = development.createWebDispatcher({
+  const web = development.createReviewedDispatcher({
     ...shared,
     catalog: protectedCatalog,
-    webPolicy: protectedPolicy,
+    reviewedPolicy: protectedPolicy,
     selection: development.createTestProfileSelection(
       protectedPolicy,
       () => ({}),

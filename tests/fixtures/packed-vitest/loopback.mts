@@ -21,7 +21,7 @@ const destination = createWebtrigger({
       },
     ],
   },
-  webPolicy: {
+  reviewedPolicy: {
     "installation.read": {
       callPath: ["web"],
       execution: "asApp",

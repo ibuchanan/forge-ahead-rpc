@@ -1,5 +1,5 @@
 // Generated from openrpc.json; do not edit.
-export const webPolicy = {
+export const reviewedPolicy = {
   "greeting.hello": {
     "callPath": [
       "web"

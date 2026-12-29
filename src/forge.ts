@@ -1,5 +1,5 @@
 import type { AuditPort } from "./internal/audit";
-import { createCallPipeline } from "./internal/call-pipeline";
+import { openCallPath } from "./internal/call-pipeline";
 import { configInvalid } from "./internal/configuration-error";
 import type { JsonRpcResponse } from "./internal/dispatch";
 import { type ErrorMember, resolveErrors } from "./internal/errors";
@@ -7,10 +7,9 @@ import type {
   ObservationGate,
   ObservationOptions,
 } from "./internal/observation";
-import { reviewedCatalog } from "./internal/reviewed-catalog";
+import type { ReviewedOptions } from "./internal/reviewed-dispatch";
 import { isPlainRecord, ownValue } from "./internal/shapes";
 import { productReader, type UserReader } from "./internal/user-reader";
-import { type WebOptions, webDispatcher } from "./internal/web";
 
 export {
   type JiraSiteInstallation,
@@ -22,7 +21,7 @@ type ForgeOptions<
   Context,
   Installation,
   Path extends NonWebPath,
-> = WebOptions<Context> & {
+> = ReviewedOptions<Context> & {
   installation: (context: unknown) => Installation | undefined;
   context: (
     installation: Installation,
@@ -103,8 +102,8 @@ async function verifyIdentity(
 /** What one Forge entry point changes about the shared call flow. */
 type ForgeBinding<Path extends NonWebPath> = {
   callPath: Path;
-  /** Narrow the Commands reviewed for this path to the ones served here. */
-  serves: (reviewed: readonly string[]) => readonly string[];
+  /** The single Command this entry point serves, if it serves only one. */
+  only?: string;
   /** The Forge context value that carries the caller's `accountId`. */
   accountOf: (context: unknown) => unknown;
   /** The JSON-RPC params for a plain-record payload. */
@@ -132,7 +131,7 @@ function openForgeCalls<Context, Installation, Path extends NonWebPath>(
   binding: ForgeBinding<Path>,
   options: ForgeOptions<Context, Installation, Path>,
 ) {
-  const { callPath } = binding;
+  const { callPath, only } = binding;
   if (
     typeof options?.installation !== "function" ||
     typeof options.context !== "function" ||
@@ -140,7 +139,7 @@ function openForgeCalls<Context, Installation, Path extends NonWebPath>(
     (options.wrap !== undefined && typeof options.wrap !== "function")
   )
     throw configInvalid(`invalid Forge ${callPath} capabilities`);
-  const view = reviewedCatalog(options.catalog, options);
+  const { methods, start } = openCallPath(callPath, options, only);
   if (
     resolveErrors(options.errorCatalog).nameByCode(identityUnavailable.code) !==
     undefined
@@ -148,14 +147,6 @@ function openForgeCalls<Context, Installation, Path extends NonWebPath>(
     throw configInvalid(
       `error code ${identityUnavailable.code} is reserved for identity verification`,
     );
-  const dispatcher = webDispatcher(options, view);
-  const reviewedPath = view.on(callPath);
-  const methods = binding.serves(reviewedPath.methods);
-  const start = createCallPipeline(callPath, options, {
-    dispatch: dispatcher.dispatch,
-    methods,
-    critical: reviewedPath.critical,
-  });
 
   async function invoke(
     method: string,
@@ -168,8 +159,7 @@ function openForgeCalls<Context, Installation, Path extends NonWebPath>(
       return response;
     };
     const reject = (kind: Rejection, gate?: ObservationGate) => {
-      call.trace.failure = kind;
-      if (gate) call.trace.gate = gate;
+      call.stopped({ gate, failure: kind });
       return finish({ ...envelope, error: rejectionError(kind) });
     };
     let installation: Installation | undefined;
@@ -215,7 +205,6 @@ export function defineResolvers<Context, Installation>(
   const { methods, invoke } = openForgeCalls(
     {
       callPath: "resolver",
-      serves: (reviewed) => reviewed,
       accountOf: (context) => context,
       paramsOf: (payload) => payload,
     },
@@ -242,13 +231,7 @@ export function createAction<Context, Installation>(
   const { invoke } = openForgeCalls(
     {
       callPath: "action",
-      serves: (reviewed) => {
-        if (!reviewed.includes(method))
-          throw configInvalid(
-            "Command is not reviewed for the action call path",
-          );
-        return [method];
-      },
+      only: method,
       // Forge puts the caller under `context.principal` for actions.
       accountOf: (context) =>
         isPlainRecord(context) ? ownValue(context, "principal") : context,

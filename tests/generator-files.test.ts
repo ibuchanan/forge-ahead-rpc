@@ -68,11 +68,11 @@ test("generate writes canonical call paths", () => {
     expect(
       generateContractFiles({ mode: "generate", spec: fixture, out }).isOk(),
     ).toBe(true);
-    const policy = readFileSync(join(out, "web-policy.ts"), "utf8");
-    const literal = /^export const webPolicy = ([\s\S]+) as const;$/m.exec(
+    const policy = readFileSync(join(out, "reviewed-policy.ts"), "utf8");
+    const literal = /^export const reviewedPolicy = ([\s\S]+) as const;$/m.exec(
       policy,
     )?.[1];
-    assert(literal, "Expected generated web policy literal");
+    assert(literal, "Expected generated reviewed policy literal");
     expect(JSON.parse(literal)).toEqual({
       explicit: { ...reviewed, callPath: ["web"] },
       multiple: { ...reviewed, callPath: ["web", "resolver", "action"] },
@@ -249,7 +249,7 @@ test("generation returns artifacts keyed by the file names their imports use", (
     "contract.ts",
     "validators.js",
     "validators.d.ts",
-    "web-policy.ts",
+    "reviewed-policy.ts",
     "remediation.ts",
   ]);
   expect(
@@ -287,18 +287,18 @@ test("generated tables give a web-exposed Command named __proto__ its own entrie
     input: `
 import assert from "node:assert/strict";
 import { ok } from "@forge-ahead/errors";
-import { createWebDispatcher } from "forge-ahead-rpc";
+import { createReviewedDispatcher } from "forge-ahead-rpc";
 ${files["validators.js"]}
-${typescript.transformSync(files["web-policy.ts"])}
+${typescript.transformSync(files["reviewed-policy.ts"])}
 ${typescript.transformSync(files["remediation.ts"])}
 const method = "__proto__";
-const generated = { webPolicy, inputValidators, outputValidators, remediationActions, remediationDescriptions };
+const generated = { reviewedPolicy, inputValidators, outputValidators, remediationActions, remediationDescriptions };
 assert.deepEqual(
   Object.entries(generated).filter(([, table]) => !Object.hasOwn(table, method)).map(([name]) => name),
   [],
   "generated tables missing the Command's own key",
 );
-const web = createWebDispatcher({
+const web = createReviewedDispatcher({
   ...generated,
   catalog: ${JSON.stringify(document)},
   handlers: { [method]: async ({ name }) => ok({ message: "Hello, " + name }) },
@@ -318,11 +318,11 @@ console.log(JSON.stringify(await web.dispatch({ jsonrpc: "2.0", id: 1, method, p
   });
 });
 
-test("the reviewed web policy is a pretty-printed JSON literal held as const", () => {
+test("the reviewed policy is a pretty-printed JSON literal held as const", () => {
   const files = generateContract(catalog, "openrpc.json");
-  expect(files["web-policy.ts"]).toBe(
+  expect(files["reviewed-policy.ts"]).toBe(
     `// Generated from openrpc.json; do not edit.
-export const webPolicy = {
+export const reviewedPolicy = {
   "greeting.hello": {
     "callPath": [
       "web"

@@ -16,20 +16,20 @@ The generator and runtime catalog construction enforce OpenRPC `1.3.2` and JSON 
   entry. Every reviewed Command requires `execution` (`asApp` or `asUser`) and
   `audit` (`standard` or `critical`), regardless of path. The metadata sets a
   maximum, not installation exposure or permission. See the
-  [reviewed dispatcher](core.md#web-dispatcher) for selection, authorization,
+  [reviewed dispatcher](core.md#reviewed-dispatcher) for selection, authorization,
   and critical audit behavior.
-- Every generated `webPolicy` entry includes `callPath` in canonical order
+- Every generated `reviewedPolicy` entry includes `callPath` in canonical order
   (`web`, `resolver`, `action`), regardless of declaration order. A runtime policy that differs, including an old policy without
   `callPath`, fails construction with `contract-drift`; regenerate the contract.
   Discovery includes only Commands that declare `web` and never publishes
   `x-forge-ahead` or its call paths.
-- `x-forge-ahead.response` is optional and only valid on reviewed Commands. Its sole accepted value is `{ "store": false }`, meaning callers must not retain the response. It is included in generated web policy but not discovery. It does not govern audit or application storage. See [non-storable HTTP responses](webtrigger.md#non-storable-responses) for transport behavior and action binding restrictions.
+- `x-forge-ahead.response` is optional and only valid on reviewed Commands. Its sole accepted value is `{ "store": false }`, meaning callers must not retain the response. It is included in generated reviewed policy but not discovery. It does not govern audit or application storage. See [non-storable HTTP responses](webtrigger.md#non-storable-responses) for transport behavior and action binding restrictions.
 - `x-forge-ahead.authority` is optional and only valid on reviewed Commands.
   It is a nonempty array of unique authority names. Each part starts with
   a lowercase letter and continues with lowercase letters, digits, or
   hyphens; names may have one colon-separated prefix, as in `notes:write`.
   The `jira:` prefix is reserved; `jira:administer` is its only accepted
-  name. Generation preserves declaration order in `webPolicy`, and
+  name. Generation preserves declaration order in `reviewedPolicy`, and
   discovery omits the extension. See [Authorization](core.md#authorization).
 - `components.schemas`: optional local named schemas. `$ref` alone may refer to `#/components/schemas/Name`. Missing, external, circular, or combined references fail generation. Unused components are also checked.
 - Schema keywords: `type`, `properties`, `required`, `additionalProperties`, `const`, `enum`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `items`, `minItems`, `maxItems`, `oneOf`, `$ref`, and the annotations `title`, `description`, and `examples` (see [Annotations](#annotations)). Types: `object`, `array`, `string`, `integer`, `number`, `boolean`, `null`, or an array of one supported non-null type plus `null`. `const` accepts a matching string, boolean, or null literal; `enum` accepts nonempty matching string or boolean literals. Nullable literals are unsupported; use nullable primitive types. String limits are nonnegative integer lengths. `pattern` applies to strings only, must compile as a JavaScript regular expression with the Unicode (`u`) flag (as Ajv compiles it), and requires `maxLength`; it is unanchored unless the pattern uses `^`/`$`. Numeric bounds `minimum` and `maximum` apply to `integer` and `number` only, are inclusive finite numbers, and `minimum` must not exceed `maximum`; both types emit TypeScript `number`, and numeric `const`/`enum` literals are unsupported. Arrays require one `items` schema (tuple arrays are unsupported) and `maxItems`; `minItems` is optional. Item limits are nonnegative integers, and `minItems` must not exceed `maxItems`. `items` may be any supported schema, including a `$ref` or another array, and arrays emit TypeScript `Array<T>`. Out-of-bounds or non-matching params fail as `invalid-params`; handler results that violate them fail as `internal-error`. Objects require `additionalProperties: false`, optional `properties`, and optional `required` listing declared properties. All other keywords fail generation. Object property names are quoted in generated TypeScript.
@@ -76,7 +76,7 @@ the executable error catalog. Discovery keeps the declared order and values. `da
 finite numbers, strings, arrays, and plain objects are supported recursively.
 Undefined values, sparse arrays, cycles, functions, symbols, big integers, and
 non-JSON objects are rejected. Error `$ref` objects are not supported; neither
-are component error references. Generation and web dispatcher construction use
+are component error references. Generation and reviewed dispatcher construction use
 the same validation rules, with method/field diagnostics.
 
 The optional method extension `x-retryable-errors` is an array of unique integer
@@ -89,7 +89,7 @@ empty; omitted fields remain absent.
 A Command may declare `x-error-remediation` whether or not it is web-exposed.
 The declaration contains exactly a nonempty string `description` and a nonempty
 `actions` object mapping action names to nonempty descriptions. Names must match
-`^[a-z][a-z0-9_]*$`, for example `correct_input`. Generation and web dispatcher
+`^[a-z][a-z0-9_]*$`, for example `correct_input`. Generation and reviewed dispatcher
 construction reject malformed declarations with method/field diagnostics.
 
 All three fields are preserved in `publicDocument` and context-selected
@@ -126,7 +126,7 @@ schema location and the keyword, for example
 annotations on the referenced component instead.
 
 Annotations don't affect validation. The generated contract, validators, and
-web policy are byte-identical to those of the same catalog with every
+reviewed policy are byte-identical to those of the same catalog with every
 annotation removed. Annotations are published: `publicDocument` and
 context-selected `rpc.discover` keep them on inline schemas and on every
 transitively referenced component, and `checkDiscovery` compares them like any
@@ -159,7 +159,7 @@ examples keeps discovery smaller.
 
 A method param may carry a `description` next to its `name`, `required`, and
 `schema`. It is a string of at most 2000 characters, counted as Unicode code
-points, the same limit as a schema `description`. Generation and web dispatcher
+points, the same limit as a schema `description`. Generation and reviewed dispatcher
 construction apply the same check, with method/param diagnostics, for example
 `issue.read.params.key: description exceeds 2000 characters`.
 
@@ -174,10 +174,10 @@ the method's `params`.
 A method may carry a `summary` of at most 200 characters (the schema `title`
 limit) and a `description` of at most 2000 characters (the schema `description`
 limit). Both are optional strings, counted as Unicode code points. Generation
-and web dispatcher construction reject invalid values with a diagnostic that
+and reviewed dispatcher construction reject invalid values with a diagnostic that
 names the method and field, for example `issue.read: summary exceeds 200 characters`.
 
-These fields don't change the generated contract, validators, or web policy.
+These fields don't change the generated contract, validators, or reviewed policy.
 `publicDocument` and context-selected `rpc.discover` keep them unchanged on
 exposed methods and omit them where absent.
 

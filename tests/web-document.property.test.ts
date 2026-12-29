@@ -148,9 +148,9 @@ test("served and selected projections preserve catalog order", () => {
     fc.property(
       scenario,
       ({ document, routable, requested, reviewed, selection }) => {
-        const served = reviewedCatalog(document).serve((name) =>
-          routable.has(name),
-        );
+        const served = reviewedCatalog(document)
+          .on("web")
+          .serve((name) => routable.has(name));
         const expected = reviewed
           .map(([name]) => name)
           .filter((name) => routable.has(name));
@@ -177,6 +177,7 @@ test("a public view exposes no private metadata and only known schema keywords",
   fc.assert(
     fc.property(scenario, ({ document, routable, selection }) => {
       const view = reviewedCatalog(document)
+        .on("web")
         .serve((name) => routable.has(name))
         .publish(selection);
       expect(JSON.stringify(view)).not.toContain(secret);
@@ -197,6 +198,7 @@ test("a public view is closed under references and carries no unreferenced compo
   fc.assert(
     fc.property(scenario, ({ document, routable, selection }) => {
       const view = reviewedCatalog(document)
+        .on("web")
         .serve((name) => routable.has(name))
         .publish(selection);
       const components = view.components?.schemas ?? {};
@@ -218,9 +220,9 @@ test("publication neither mutates the catalog nor shares mutable output with lat
   fc.assert(
     fc.property(scenario, ({ document, routable, selection }) => {
       const before = structuredClone(document);
-      const served = reviewedCatalog(document).serve((name) =>
-        routable.has(name),
-      );
+      const served = reviewedCatalog(document)
+        .on("web")
+        .serve((name) => routable.has(name));
       const view = served.publish(selection);
       const expected = structuredClone(view);
       view.methods.length = 0;

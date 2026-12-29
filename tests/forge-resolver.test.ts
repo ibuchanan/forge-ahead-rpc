@@ -1,7 +1,7 @@
 import { expect, mock, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
 import { defineResolvers } from "../src/forge";
-import { createWebDispatcher, type PreHandlerFailure } from "../src/index";
+import { createReviewedDispatcher, type PreHandlerFailure } from "../src/index";
 import {
   type AuditEvent,
   type CommandObservation,
@@ -134,7 +134,7 @@ test("runs reviewed Jira and app Authorities with the wrapped reader", async () 
   );
   defineResolvers(f.resolver, {
     ...f.options,
-    webPolicy: { ...webPolicy, [method]: review },
+    reviewedPolicy: { ...reviewedPolicy, [method]: review },
     catalog: {
       ...f.options.catalog,
       methods: f.options.catalog.methods.map((entry) =>
@@ -184,7 +184,7 @@ test("rejects invalid capabilities, stale policy, and a reserved identity error 
     [f.resolver, { ...f.options, installation: false }, "config-invalid"],
     [f.resolver, { ...f.options, context: null }, "config-invalid"],
     [f.resolver, { ...f.options, wrap: false }, "config-invalid"],
-    [f.resolver, { ...f.options, webPolicy: {} }, "contract-drift"],
+    [f.resolver, { ...f.options, reviewedPolicy: {} }, "contract-drift"],
     [
       f.resolver,
       { ...f.options, errorCatalog: { busy: { code: -32002, title: "Busy" } } },
@@ -210,7 +210,7 @@ test("returns the same reviewed Remediation error as HTTP dispatch", async () =>
   }));
   const options = {
     ...f.options,
-    webPolicy: { ...webPolicy, [method]: review },
+    reviewedPolicy: { ...reviewedPolicy, [method]: review },
     catalog: {
       ...f.options.catalog,
       methods: f.options.catalog.methods.map((entry) =>
@@ -234,7 +234,7 @@ test("returns the same reviewed Remediation error as HTTP dispatch", async () =>
     remediation,
   };
   defineResolvers(f.resolver, options);
-  const web = createWebDispatcher(options);
+  const web = createReviewedDispatcher(options);
   const reply = await web.dispatch(
     { jsonrpc: "2.0", id: 1, method, params: {} },
     {},
@@ -341,7 +341,7 @@ test("refuses an unavailable installation or missing Forge account without readi
 });
 
 const app = { execution: "asApp", audit: "standard" } as const;
-const webPolicy = {
+const reviewedPolicy = {
   "note.read": { ...app, callPath: ["web"] },
   "note.write": { ...app, callPath: ["resolver"] },
   "note.preview": { ...app, callPath: ["action"] },
@@ -362,13 +362,13 @@ function fixture() {
   const handler = mock(async (_params: never, _context: object) =>
     ok("written"),
   );
-  const entries = Object.keys(webPolicy).map((name) => [name, () => true]);
+  const entries = Object.keys(reviewedPolicy).map((name) => [name, () => true]);
   const options = {
-    webPolicy,
+    reviewedPolicy,
     catalog: {
       openrpc: "1.3.2",
       info: { title: "Notes", version: "1" },
-      methods: Object.entries(webPolicy).map(([name, review]) => ({
+      methods: Object.entries(reviewedPolicy).map(([name, review]) => ({
         name,
         paramStructure: "by-name" as const,
         params: [],
@@ -423,7 +423,7 @@ test("refuses non-relative reader paths without calling Jira", async () => {
   };
   defineResolvers(f.resolver, {
     ...f.options,
-    webPolicy: { ...webPolicy, [method]: review },
+    reviewedPolicy: { ...reviewedPolicy, [method]: review },
     catalog: {
       ...f.options.catalog,
       methods: f.options.catalog.methods.map((entry) =>

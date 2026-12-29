@@ -16,6 +16,19 @@ const callPaths = ["web", "resolver", "action"] as const;
 /** The kind of Forge invocation through which a caller reaches a Command. */
 export type CallPath = (typeof callPaths)[number];
 
+/** Whether a reviewed policy admits calls through one call path. */
+export const reaches = (policy: ReviewedPolicy, path: CallPath) =>
+  policy.callPath.includes(path);
+
+/** Build one value per call path. */
+export const byCallPath = <T>(
+  build: (path: CallPath) => T,
+): Readonly<Record<CallPath, T>> => ({
+  web: build("web"),
+  resolver: build("resolver"),
+  action: build("action"),
+});
+
 /** Reviewed call paths and policy for one Command. */
 export type ReviewedPolicy = {
   callPath: readonly CallPath[];
@@ -25,7 +38,7 @@ export type ReviewedPolicy = {
   /** Whether callers may retain the response; unrelated to audit or app storage. */
   response?: { readonly store: false };
 };
-/** Generated web policy indexed by method name. */
+/** Generated reviewed policy indexed by method name. */
 export type ReviewedPolicyTable = Record<string, ReviewedPolicy>;
 
 function parseReviewMetadata(

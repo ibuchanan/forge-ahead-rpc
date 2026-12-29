@@ -32,4 +32,4 @@ export type CommonJsPreHandlerFailure = rpc.PreHandlerFailure;
 export type CommonJsResolveRpcProblem = typeof rpc.resolveRpcProblem;
 export type CommonJsReviewedPolicy = rpc.ReviewedPolicy;
 export type CommonJsReviewedPolicyTable = rpc.ReviewedPolicyTable;
-export type CommonJsWebDispatcher<Context> = rpc.WebDispatcher<Context>;
+export type CommonJsWebDispatcher<Context> = rpc.ReviewedDispatcher<Context>;

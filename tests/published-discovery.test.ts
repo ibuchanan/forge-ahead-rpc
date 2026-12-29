@@ -3,7 +3,7 @@ import { ok } from "@forge-ahead/errors";
 import { createRpcClient } from "../src/client-entry";
 import {
   checkDiscovery,
-  createWebDispatcher,
+  createReviewedDispatcher,
   type OpenRpcDocument,
   publishedDocument,
 } from "../src/index";
@@ -77,7 +77,7 @@ const catalog = {
 
 const options = {
   catalog,
-  webPolicy: {
+  reviewedPolicy: {
     "issue.read": {
       callPath: ["web"] as const,
       execution: "asUser" as const,
@@ -157,7 +157,7 @@ test("the reviewed maximum is the published catalog minus unpublished fields", a
     "params",
     "result",
   ]);
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     ...options,
     selection: () => ({ "issue.read": "asUser", "issue.count": "asApp" }),
   });
@@ -177,7 +177,10 @@ test("an installation selection publishes what rpc.discover serves for it", asyn
   const view = publishedDocument(catalog, selection);
   expect(view.methods.map((method) => method.name)).toEqual(["issue.count"]);
   expect(view).not.toHaveProperty("components");
-  const web = createWebDispatcher({ ...options, selection: () => selection });
+  const web = createReviewedDispatcher({
+    ...options,
+    selection: () => selection,
+  });
   expect(await web.dispatch(discover, {})).toEqual({
     jsonrpc: "2.0",
     id: 1,

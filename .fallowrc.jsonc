@@ -57,7 +57,7 @@
     // CLI scripts, typecheck-only fixtures, and the generated policy sample.
     "examples/tracer/contract-types.ts",
     "examples/tracer/generate.ts",
-    "examples/tracer/generated/web-policy.ts",
+    "examples/tracer/generated/reviewed-policy.ts",
     "tests/contract-types.ts",
     "tests/fixtures/workdown/contract-types.ts",
     // The pack check copies these fixtures into an isolated consumer.

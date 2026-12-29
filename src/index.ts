@@ -83,12 +83,13 @@ export type {
   RemediationOptions,
 } from "./internal/remediation";
 export { publishedDocument } from "./internal/reviewed-catalog";
+export type {
+  DiscoveryOptions,
+  ReviewedDispatcher,
+  ReviewedInvokeFailure,
+  ReviewedOptions,
+  UserHandlerContext,
+} from "./internal/reviewed-dispatch";
+export { createReviewedDispatcher } from "./internal/reviewed-dispatch";
 export { createTestProfileSelection } from "./internal/test-profile";
 export type { UserReader } from "./internal/user-reader";
-export type {
-  UserHandlerContext,
-  WebDispatcher,
-  WebInvokeFailure,
-  WebOptions,
-} from "./internal/web";
-export { createWebDispatcher } from "./internal/web";

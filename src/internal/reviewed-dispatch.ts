@@ -10,7 +10,12 @@ import {
   type DispatchAudit,
 } from "./audit";
 import { type Authority, resolveAuthorities } from "./authority";
-import type { CallPath, ExecutionMode, ReviewedPolicyTable } from "./catalog";
+import {
+  byCallPath,
+  type CallPath,
+  type ExecutionMode,
+  type ReviewedPolicyTable,
+} from "./catalog";
 import { configInvalid } from "./configuration-error";
 import {
   admissionPipeline,
@@ -31,11 +36,12 @@ export type UserHandlerContext<Context> = Context & {
   readonly user: { readonly request: UserReader };
 };
 
-export type WebOptions<Context> = Omit<
+/** Options shared by every reviewed call path. */
+export type ReviewedOptions<Context> = Omit<
   DispatcherOptions<Context>,
   "critical" | "handlers"
 > & {
-  /** Use the generated WebHandlerMap to match each handler to its reviewed mode. */
+  /** Use the generated ReviewedHandlerMap to match each handler to its reviewed mode. */
   handlers: Record<string, RpcHandler<UserHandlerContext<Context>>>;
   /**
    * Trusted installation policy that makes more Commands critical, never fewer.
@@ -43,7 +49,7 @@ export type WebOptions<Context> = Omit<
    */
   critical?: (method: string, context: Context) => boolean;
   /** Optional generated policy snapshot; when supplied, it must match the catalog. */
-  webPolicy?: ReviewedPolicyTable;
+  reviewedPolicy?: ReviewedPolicyTable;
   catalog: OpenRpcDocument;
   /** Trusted installation selection; absence exposes no application method. */
   selection?: (context: Context) => Record<string, ExecutionMode>;
@@ -57,6 +63,10 @@ export type WebOptions<Context> = Omit<
   canActAsUser?: (context: Context) => boolean | Promise<boolean>;
   /** App-owned checks named by reviewed Commands. */
   authorities?: Readonly<Record<string, Authority<Context>>>;
+};
+
+/** Options for `rpc.discover`, which only the web call path publishes. */
+export type DiscoveryOptions = {
   /** Authorize and audit `rpc.discover` as `authorize("rpc.discover", "asApp", context)`; defaults to open discovery. */
   authorizeDiscovery?: boolean;
 };
@@ -64,17 +74,16 @@ export type WebOptions<Context> = Omit<
 /** Select a reviewed call path and bind the reader separately from trusted context. */
 type ReviewedCallOptions = { reader?: UserReader; callPath?: CallPath };
 /** Inputs inside reviewed dispatch, where the call path is always resolved. */
-type WebInputs = CallInputs &
+type ReviewedInputs = CallInputs &
   ReviewedCallOptions & { callPath: CallPath; trace?: CallTrace };
 
 type ErrorCatalog = Record<string, CatalogProblemDefinition>;
 
 /** A reviewed invocation failure, with a registered name and wire details. */
-export type WebInvokeFailure<ApplicationName extends string = never> =
+export type ReviewedInvokeFailure<ApplicationName extends string = never> =
   ErrorMember & { kind: ExecutionFailure<ApplicationName>["kind"] };
 
-type Dispatcher<Context, Inputs, ApplicationName extends string> = {
-  publicDocument: OpenRpcDocument;
+type Calls<Context, Inputs, ApplicationName extends string> = {
   dispatch(
     request: unknown,
     context: Context,
@@ -87,56 +96,67 @@ type Dispatcher<Context, Inputs, ApplicationName extends string> = {
     context: Context,
     audit?: DispatchAudit,
     inputs?: Inputs,
-  ): Promise<Result<unknown, WebInvokeFailure<ApplicationName>>>;
+  ): Promise<Result<unknown, ReviewedInvokeFailure<ApplicationName>>>;
 };
 
 /** A reviewed dispatcher for calls with trusted context. */
-export type WebDispatcher<
+export type ReviewedDispatcher<
   Context,
   ApplicationName extends string = string,
-> = Dispatcher<Context, ReviewedCallOptions, ApplicationName>;
+> = Calls<Context, ReviewedCallOptions, ApplicationName> & {
+  /** The maximum web discovery view. */
+  publicDocument: OpenRpcDocument;
+};
 
 /** The adapter-facing dispatcher, which also accepts a per-call observation trace. */
-export type AdapterDispatcher<Context> = Dispatcher<
+export type AdapterDispatcher<Context> = Calls<
   Context,
   ReviewedCallOptions & { trace?: CallTrace },
   string
->;
+> & {
+  /** Build the maximum web discovery view; only the public dispatcher needs it. */
+  publicDocument(): OpenRpcDocument;
+};
 
-/** Create web discovery views and a reviewed in-memory dispatcher for trusted callers. */
-export function createWebDispatcher<
+/** Create a reviewed in-memory dispatcher, with web discovery, for trusted callers. */
+export function createReviewedDispatcher<
   Context,
   const Catalog extends ErrorCatalog = ErrorCatalog,
 >(
-  options: WebOptions<Context> & { errorCatalog: Catalog },
-): WebDispatcher<Context, Extract<keyof Catalog, string>>;
-export function createWebDispatcher<Context>(
-  options: WebOptions<Context> & { errorCatalog?: never },
-): WebDispatcher<Context, never>;
-export function createWebDispatcher<Context>(
-  options: WebOptions<Context>,
-): WebDispatcher<Context>;
-export function createWebDispatcher<Context>(
-  options: WebOptions<Context>,
-): WebDispatcher<Context> {
-  const web = webDispatcher(options, reviewedCatalog(options.catalog, options));
+  options: ReviewedOptions<Context> &
+    DiscoveryOptions & { errorCatalog: Catalog },
+): ReviewedDispatcher<Context, Extract<keyof Catalog, string>>;
+export function createReviewedDispatcher<Context>(
+  options: ReviewedOptions<Context> &
+    DiscoveryOptions & { errorCatalog?: never },
+): ReviewedDispatcher<Context, never>;
+export function createReviewedDispatcher<Context>(
+  options: ReviewedOptions<Context> & DiscoveryOptions,
+): ReviewedDispatcher<Context>;
+export function createReviewedDispatcher<Context>(
+  options: ReviewedOptions<Context> & DiscoveryOptions,
+): ReviewedDispatcher<Context> {
+  const reviewed = reviewedDispatcher(
+    options,
+    reviewedCatalog(options.catalog, options),
+  );
   // Observation stays adapter-internal.
   const only = (inputs?: ReviewedCallOptions): ReviewedCallOptions => ({
     ...(inputs?.reader && { reader: inputs.reader }),
     ...(inputs?.callPath !== undefined && { callPath: inputs.callPath }),
   });
   return {
-    publicDocument: web.publicDocument,
+    publicDocument: reviewed.publicDocument(),
     dispatch: (request, context, audit, inputs) =>
-      web.dispatch(request, context, audit, only(inputs)),
+      reviewed.dispatch(request, context, audit, only(inputs)),
     invoke: (method, params, context, audit, inputs) =>
-      web.invoke(method, params, context, audit, only(inputs)),
+      reviewed.invoke(method, params, context, audit, only(inputs)),
   };
 }
 
 /** Build the reviewed dispatcher that the transports admit calls into. */
-export function webDispatcher<Context>(
-  options: WebOptions<Context>,
+export function reviewedDispatcher<Context>(
+  options: ReviewedOptions<Context> & DiscoveryOptions,
   view: ReviewedCatalog,
 ): AdapterDispatcher<Context> {
   if (options.critical !== undefined && typeof options.critical !== "function")
@@ -165,7 +185,7 @@ export function webDispatcher<Context>(
     mode: ExecutionMode,
     context: Context,
     required: readonly string[],
-    { emit, reader }: WebInputs,
+    { emit, reader }: ReviewedInputs,
   ): Promise<AuthorizationOutcome> => {
     let reason: AuthorizationOutcome;
     try {
@@ -185,13 +205,15 @@ export function webDispatcher<Context>(
     return reason;
   };
   // The reviewed mode selects the handler context at runtime. The generated
-  // WebHandlerMap checks the corresponding per-method types for consumers.
+  // ReviewedHandlerMap checks the corresponding per-method types for consumers.
   const dispatchOptions = options as DispatcherOptions<Context>;
   const commands = routableCommands(dispatchOptions);
-  const served = view.serve((name) => commands.has(name));
+  const served = byCallPath((path) =>
+    view.on(path).serve((name) => commands.has(name)),
+  );
   // Callers can edit returned documents without changing the reviewed catalog.
   const discoverySnapshot = (selected?: Record<string, ExecutionMode>) =>
-    structuredClone(served.publish(selected));
+    structuredClone(served.web.publish(selected));
   const { remediationActions: _artifact, ...runtimeOptions } = dispatchOptions;
   const { dispatch, invoke } = admissionPipeline(
     {
@@ -201,16 +223,17 @@ export function webDispatcher<Context>(
       remediationDescriptions: view.remediationDescriptions,
     },
     {
-      handlerContext(method, context, { reader }: WebInputs) {
+      handlerContext(method, context, { reader }: ReviewedInputs) {
         return view.execution(method) === "asUser"
           ? { ...context, user: { request: reader } }
           : context;
       },
-      async guard(method, context, inputs: WebInputs) {
-        const { callPath } = inputs;
-        const policy = served.allows(method, callPath)
+      async guard(method, context, inputs: ReviewedInputs) {
+        const path = served[inputs.callPath];
+        // A method off this path is unknown without consulting the selection.
+        const policy = path.has(method)
           ? await selectForCall(method, inputs, () =>
-              served.select(selection(context), callPath).get(method),
+              path.select(selection(context)).get(method),
             )
           : undefined;
         if (!policy) {
@@ -233,7 +256,7 @@ export function webDispatcher<Context>(
         );
         return reason === "allowed" ? undefined : { kind: "forbidden", reason };
       },
-      async discover(method, params, context, inputs: WebInputs) {
+      async discover(method, params, context, inputs: ReviewedInputs) {
         if (inputs.trace) inputs.trace.state = { kind: "discovery", method };
         const hasParams = Object.keys(params).length !== 0;
         let document: OpenRpcDocument | undefined;
@@ -256,17 +279,17 @@ export function webDispatcher<Context>(
     },
     commands,
   );
-  // Calls that name no call path arrive through the web dispatcher.
+  // A call that names no path arrives on the web path.
   const callInputs = (
     audit: DispatchAudit | undefined,
     inputs: (ReviewedCallOptions & { trace?: CallTrace }) | undefined,
-  ): WebInputs => ({
+  ): ReviewedInputs => ({
     ...inputs,
     callPath: inputs?.callPath ?? "web",
     emit: auditEmitter(audit),
   });
   return {
-    publicDocument: discoverySnapshot(),
+    publicDocument: () => discoverySnapshot(),
     dispatch: (request, context, audit, inputs) =>
       dispatch(request, context, callInputs(audit, inputs)),
     invoke: (method, params, context, audit, inputs) =>

@@ -1,10 +1,10 @@
 import { expect, mock, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
-import { createWebDispatcher, type PreHandlerFailure } from "../src/index";
+import { createReviewedDispatcher, type PreHandlerFailure } from "../src/index";
 import { type CommandObservation, createWebtrigger } from "../src/webtrigger";
 
 const policy = { execution: "asApp", audit: "standard" } as const;
-const webPolicy = {
+const reviewedPolicy = {
   "note.read": { ...policy, callPath: ["web", "action"] },
   "note.write": {
     ...policy,
@@ -16,7 +16,7 @@ const webPolicy = {
 const catalog = {
   openrpc: "1.3.2",
   info: { title: "Notes", version: "1" },
-  methods: Object.entries(webPolicy).map(([name, review]) => ({
+  methods: Object.entries(reviewedPolicy).map(([name, review]) => ({
     name,
     paramStructure: "by-name" as const,
     params: [],
@@ -40,7 +40,7 @@ function fixture() {
   }));
   return {
     catalog,
-    webPolicy,
+    reviewedPolicy,
     selection,
     authorize,
     remediation,
@@ -59,7 +59,7 @@ const rpc = (method: string) => ({ jsonrpc: "2.0", id: 1, method, params: {} });
 
 test("reviewed calls refuse undeclared paths before selection or authorization", async () => {
   const options = fixture();
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     ...options,
     inputValidators: { ...options.inputValidators, "note.write": () => true },
   });
@@ -123,7 +123,7 @@ test("HTTP refuses resolver-only Commands at binding and discovers only web Comm
   expect(options.selection).not.toHaveBeenCalled();
   expect(options.authorize).not.toHaveBeenCalled();
   expect(options.authority).not.toHaveBeenCalled();
-  const publicDocument = createWebDispatcher(options).publicDocument;
+  const publicDocument = createReviewedDispatcher(options).publicDocument;
   expect(publicDocument.methods.map(({ name }) => name)).toEqual(["note.read"]);
   expect(publicDocument.methods[0]).not.toHaveProperty("x-forge-ahead");
   expect(JSON.parse((await post("rpc.discover")).body)).toEqual({
@@ -136,11 +136,14 @@ test("HTTP refuses resolver-only Commands at binding and discovers only web Comm
 test("reordered generated call paths fail construction as contract drift", () => {
   const options = fixture();
   expect(() =>
-    createWebDispatcher({
+    createReviewedDispatcher({
       ...options,
-      webPolicy: {
-        ...webPolicy,
-        "note.read": { ...webPolicy["note.read"], callPath: ["action", "web"] },
+      reviewedPolicy: {
+        ...reviewedPolicy,
+        "note.read": {
+          ...reviewedPolicy["note.read"],
+          callPath: ["action", "web"],
+        },
       },
     }),
   ).toThrow(expect.objectContaining({ kind: "contract-drift" }));
@@ -148,7 +151,7 @@ test("reordered generated call paths fail construction as contract drift", () =>
 
 test("pre-handler Remediation receives the reviewed call path alongside the entry", async () => {
   const options = fixture();
-  const web = createWebDispatcher(options);
+  const web = createReviewedDispatcher(options);
   const result = await web.invoke("note.write", {}, {}, undefined, {
     callPath: "resolver",
   });

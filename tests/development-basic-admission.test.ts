@@ -32,7 +32,10 @@ function basicFixture(
   authority = "test:member",
 ) {
   const { calls, options } = fixture();
-  const policy = { ...options.webPolicy["write.one"], authority: [authority] };
+  const policy = {
+    ...options.reviewedPolicy["write.one"],
+    authority: [authority],
+  };
   const contextArgs: unknown[] = [];
   const events: { type: string; data: { reason: string } }[] = [];
   const failures: string[] = [];
@@ -50,7 +53,7 @@ function basicFixture(
           "x-forge-ahead": policy,
         })),
       },
-      webPolicy: { "write.one": policy },
+      reviewedPolicy: { "write.one": policy },
       authorities: { "test:member": () => true },
       installation: jiraSiteInstallation,
       authenticate: jiraBasicAuthenticator(config),
@@ -99,8 +102,8 @@ test("Basic admission requires an authority on every reviewed web Command", () =
         })),
       ],
     },
-    webPolicy: {
-      ...options.webPolicy,
+    reviewedPolicy: {
+      ...options.reviewedPolicy,
       "write.two": { callPath: ["web"] as const, ...unguarded },
     },
   };
@@ -656,7 +659,7 @@ test("asUser reads Jira as the verified caller without exposing credentials", as
   });
   const paths: string[] = [];
   const policy = {
-    ...options.webPolicy["write.one"],
+    ...options.reviewedPolicy["write.one"],
     execution: "asUser" as const,
   };
   const executed: string[] = [];
@@ -671,7 +674,7 @@ test("asUser reads Jira as the verified caller without exposing credentials", as
         "x-forge-ahead": policy,
       })),
     },
-    webPolicy: { "write.one": policy },
+    reviewedPolicy: { "write.one": policy },
     selection: () => ({ "write.one": "asUser" as const }),
     canActAsUser: async (context: { principal: { accountId: string } }) => {
       checked.push(context.principal.accountId);

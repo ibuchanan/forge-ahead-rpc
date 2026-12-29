@@ -38,7 +38,7 @@ export const handle = createWebtrigger({
       },
     ],
   },
-  webPolicy: {
+  reviewedPolicy: {
     "document.get": {
       callPath: ["web"],
       execution: "asApp",

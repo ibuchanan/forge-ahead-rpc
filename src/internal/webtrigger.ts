@@ -5,12 +5,11 @@ import type {
   AuthenticationResult,
   WebtriggerAuthenticator,
 } from "./authentication-result";
-import { type CallPipelineCall, createCallPipeline } from "./call-pipeline";
+import { openCallPath, type StartedCall } from "./call-pipeline";
 import { configInvalid } from "./configuration-error";
 import type { JsonRpcResponse } from "./dispatch";
 import type { ObservationGate, ObservationOptions } from "./observation";
-import { reviewedCatalog } from "./reviewed-catalog";
-import { type WebOptions, webDispatcher } from "./web";
+import type { DiscoveryOptions, ReviewedOptions } from "./reviewed-dispatch";
 import {
   createEnvironmentGate,
   type WebtriggerEnvironmentOptions,
@@ -89,28 +88,29 @@ async function authenticate<Installation, Principal>(
 }
 
 export type WebtriggerOptions<Context, ForgeContext, Installation, Principal> =
-  WebOptions<Context> & {
-    installation: (context: ForgeContext) => Installation | undefined;
-    authenticate:
-      | WebtriggerAuthenticator<Installation, Principal>["authenticate"]
-      | WebtriggerAuthenticator<Installation, Principal>;
-    /** Restrict admission to specific non-production Forge environments. */
-    environment?: WebtriggerEnvironmentOptions;
-    /** Construct handler context only from independently verified values. */
-    context: (
-      installation: Installation,
-      principal: Principal,
-      callPath: "web",
-    ) => Context | null | undefined | Promise<Context | null | undefined>;
-    /** App-provided acknowledged CloudEvents publisher; required for critical methods. */
-    audit?: AuditPort<Installation, Principal>;
-    /** Fire-and-forget call telemetry; never changes a response. */
-    observe?: ObservationOptions;
-  };
+  ReviewedOptions<Context> &
+    DiscoveryOptions & {
+      installation: (context: ForgeContext) => Installation | undefined;
+      authenticate:
+        | WebtriggerAuthenticator<Installation, Principal>["authenticate"]
+        | WebtriggerAuthenticator<Installation, Principal>;
+      /** Restrict admission to specific non-production Forge environments. */
+      environment?: WebtriggerEnvironmentOptions;
+      /** Construct handler context only from independently verified values. */
+      context: (
+        installation: Installation,
+        principal: Principal,
+        callPath: "web",
+      ) => Context | null | undefined | Promise<Context | null | undefined>;
+      /** App-provided acknowledged CloudEvents publisher; required for critical methods. */
+      audit?: AuditPort<Installation, Principal>;
+      /** Fire-and-forget call telemetry; never changes a response. */
+      observe?: ObservationOptions;
+    };
 
 /** One request's pipeline call and response facts. */
 type WebCall<Installation, Principal> = {
-  pipeline: CallPipelineCall<Installation, Principal>;
+  pipeline: StartedCall<Installation, Principal>;
   noStore?: boolean;
   /** The JSON-RPC response behind an HTTP 200. */
   rpc?: JsonRpcResponse;
@@ -135,14 +135,10 @@ export function createWebtrigger<
   Installation,
   Principal,
 >(options: WebtriggerOptions<Context, ForgeContext, Installation, Principal>) {
-  const view = reviewedCatalog(options.catalog, options);
-  const web = webDispatcher(options, view);
-  const reviewedWeb = view.on("web");
-  const startCall = createCallPipeline("web", options, {
-    dispatch: web.dispatch,
-    methods: reviewedWeb.methods,
-    critical: reviewedWeb.critical,
-  });
+  const { reviewed: reviewedWeb, start: startCall } = openCallPath(
+    "web",
+    options,
+  );
 
   const authenticator = readAuthenticator(options.authenticate);
   const unmet: Record<AdmissionRequirement, boolean> = {
@@ -157,11 +153,9 @@ export function createWebtrigger<
   const environmentGate = createEnvironmentGate(options.environment);
 
   /** Stop a call with the fixed rejection, recording its gate for observation. */
-  const stopper = (
-    pipeline: CallPipelineCall<Installation, Principal>,
-  ): Stopper => {
+  const stopper = (pipeline: StartedCall<Installation, Principal>): Stopper => {
     const reject = (statusCode: number, gate?: ObservationGate) => {
-      if (gate) pipeline.trace.gate = gate;
+      pipeline.stopped({ gate });
       return failure(statusCode);
     };
     // Admission failures the audit port must hear about even without a session.

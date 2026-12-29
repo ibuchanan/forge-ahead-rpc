@@ -5,27 +5,29 @@ import type { JsonRpcResponse } from "./dispatch";
 import {
   type CallPath,
   createCallTrace,
+  type ObservationGate,
   type ObservationOptions,
   openObservation,
 } from "./observation";
+import { type ReviewedCatalog, reviewedCatalog } from "./reviewed-catalog";
+import {
+  type DiscoveryOptions,
+  type ReviewedOptions,
+  reviewedDispatcher,
+} from "./reviewed-dispatch";
 import type { UserReader } from "./user-reader";
-import type { AdapterDispatcher, WebOptions } from "./web";
 
 type PostAdmissionResult =
   { kind: "unavailable" } | { kind: "dispatched"; response: JsonRpcResponse };
 
-/**
- * Open one call path's audit and observation, then start each call with
- * a trace and run admitted requests with trusted inputs.
- */
-export function createCallPipeline<
+/** What an entry point supplies to open one call path. */
+export type CallPathOptions<
   Context,
   Installation,
   Principal,
   Path extends CallPath,
->(
-  callPath: Path,
-  options: Pick<WebOptions<Context>, "critical" | "errorCatalog"> & {
+> = ReviewedOptions<Context> &
+  DiscoveryOptions & {
     context: (
       installation: Installation,
       principal: Principal,
@@ -33,19 +35,60 @@ export function createCallPipeline<
     ) => Context | null | undefined | Promise<Context | null | undefined>;
     audit?: AuditPort<Installation, Principal> | undefined;
     observe?: ObservationOptions | undefined;
-  },
-  reviewed: {
-    dispatch: AdapterDispatcher<Context>["dispatch"];
-    /** The Commands this entry point serves. */
-    methods: readonly string[];
-    critical: (method: string) => boolean;
-  },
-) {
+  };
+
+/** One started call: its observation, failure reporting, and post-admission dispatch. */
+export type StartedCall<Installation, Principal> = {
+  /** Record where the library stopped the call and, for JSON-RPC errors, why. */
+  stopped(stop: { gate?: ObservationGate | undefined; failure?: string }): void;
+  /** An operator-visible admission failure the audit port must hear about. */
+  reportFailure(): void;
+  finish(httpStatus: number | undefined, response?: JsonRpcResponse): void;
+  /** Audit a failed authentication; an unavailable audit is reported. */
+  auditRejection(
+    installation: Installation,
+    reason: AuditReasonFor<"authentication">,
+  ): Promise<void>;
+  /** Build trusted context, open audit, and dispatch an admitted request. */
+  dispatch(
+    request: unknown,
+    installation: Installation,
+    principal: Principal,
+    reader: UserReader | undefined,
+    reason?: AuditReasonFor<"authentication">,
+  ): Promise<PostAdmissionResult>;
+};
+
+/**
+ * Open one call path: the reviewed contract, its dispatcher, audit, and
+ * observation. `only` narrows the path to a single Command an entry point
+ * serves, which must be reviewed for it.
+ */
+export function openCallPath<
+  Context,
+  Installation,
+  Principal,
+  Path extends CallPath,
+>(
+  callPath: Path,
+  options: CallPathOptions<Context, Installation, Principal, Path>,
+  only?: string,
+): {
+  reviewed: ReturnType<ReviewedCatalog["on"]>;
+  /** The Commands this entry point serves. */
+  methods: readonly string[];
+  start: () => StartedCall<Installation, Principal>;
+} {
+  const view = reviewedCatalog(options.catalog, options);
+  const { dispatch } = reviewedDispatcher(options, view);
+  const reviewed = view.on(callPath);
+  if (only !== undefined && !reviewed.methods.includes(only))
+    throw configInvalid(
+      `Command is not reviewed for the ${callPath} call path`,
+    );
+  const methods = only === undefined ? reviewed.methods : [only];
   const auditPort = options.audit && openAuditPort(options.audit);
-  if (
-    (reviewed.methods.some(reviewed.critical) || options.critical) &&
-    !auditPort
-  )
+  if ((methods.some(view.critical) || options.critical) && !auditPort)
     throw configInvalid(
       `critical ${callPath} methods require an audit publisher`,
     );
@@ -54,11 +97,10 @@ export function createCallPipeline<
     Object.keys(options.errorCatalog ?? {}),
   );
 
-  return () => {
+  const start = (): StartedCall<Installation, Principal> => {
     const observed = observe?.(callPath);
     const trace = observed?.trace ?? createCallTrace();
 
-    /** An operator-visible admission failure the audit port must hear about. */
     const reportFailure = () => {
       trace.fault = true;
       auditPort?.reportFailure("authentication");
@@ -83,25 +125,18 @@ export function createCallPipeline<
     }
 
     return {
-      trace,
+      stopped({ gate, failure }) {
+        if (gate) trace.gate = gate;
+        if (failure) trace.failure = failure;
+      },
       reportFailure,
-      finish(httpStatus: number | undefined, response?: JsonRpcResponse) {
+      finish(httpStatus, response) {
         observed?.finish(httpStatus, response);
       },
-      /** Audit a failed authentication; an unavailable audit is reported. */
-      async auditRejection(
-        installation: Installation,
-        reason: AuditReasonFor<"authentication">,
-      ) {
+      async auditRejection(installation, reason) {
         await openAudit(installation, undefined, reason);
       },
-      async dispatch(
-        request: unknown,
-        installation: Installation,
-        principal: Principal,
-        reader: UserReader | undefined,
-        reason?: AuditReasonFor<"authentication">,
-      ): Promise<PostAdmissionResult> {
+      async dispatch(request, installation, principal, reader, reason) {
         // A recorded authentication is audited even when building handler context fails.
         const early =
           reason === undefined
@@ -120,7 +155,7 @@ export function createCallPipeline<
           early ?? (await openAudit(installation, principal, undefined));
         if (session.isErr()) return { kind: "unavailable" };
         const response = await fromAsyncThrowable(async () =>
-          reviewed.dispatch(request, handlerContext, session.value, {
+          dispatch(request, handlerContext, session.value, {
             callPath,
             ...(reader ? { reader } : {}),
             ...(observed ? { trace } : {}),
@@ -132,11 +167,5 @@ export function createCallPipeline<
       },
     };
   };
+  return { reviewed, methods, start };
 }
-
-/** One started call: its trace, failure reporting, and post-admission dispatch. */
-export type CallPipelineCall<Installation, Principal> = ReturnType<
-  ReturnType<
-    typeof createCallPipeline<unknown, Installation, Principal, CallPath>
-  >
->;

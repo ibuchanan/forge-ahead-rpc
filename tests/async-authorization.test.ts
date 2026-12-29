@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
-import { createWebDispatcher } from "../src/index";
+import { createReviewedDispatcher } from "../src/index";
 
 const document = {
   openrpc: "1.3.2",
@@ -35,9 +35,9 @@ const isEmpty = (value: unknown) =>
   !!value && typeof value === "object" && Object.keys(value).length === 0;
 
 const web = (overrides: Record<string, unknown> = {}) =>
-  createWebDispatcher({
+  createReviewedDispatcher({
     catalog: document,
-    webPolicy: {
+    reviewedPolicy: {
       "note.write": {
         callPath: ["web"],
         execution: "asApp",

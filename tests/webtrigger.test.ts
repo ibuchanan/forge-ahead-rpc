@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createProblemCatalog, err } from "@forge-ahead/errors";
-import { createDispatcher, createWebDispatcher } from "../src/index";
+import { createDispatcher, createReviewedDispatcher } from "../src/index";
 import { createWebtrigger, jiraBasicAuthenticator } from "../src/webtrigger";
 import {
   body,
@@ -132,7 +132,7 @@ test.each([
     const context = { principal: { accountId: "verified" } };
     expect(await createDispatcher(setup)(frame, context)).toEqual(expected);
     expect(
-      await createWebDispatcher(setup).invoke("write.one", {}, context),
+      await createReviewedDispatcher(setup).invoke("write.one", {}, context),
     ).toEqual(err({ kind, ...error }));
     const response = await createWebtrigger(setup)(request(), forgeContext);
     expect(JSON.parse(response.body)).toEqual(expected);

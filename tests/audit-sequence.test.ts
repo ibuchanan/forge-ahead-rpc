@@ -2,7 +2,7 @@ import { expect, mock, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
 import {
   createDispatcher,
-  createWebDispatcher,
+  createReviewedDispatcher,
   type OpenRpcDocument,
 } from "../src/index";
 import { createWebtrigger, type WebtriggerRequest } from "../src/webtrigger";
@@ -30,7 +30,7 @@ const catalog: OpenRpcDocument = {
     result: { name: "result", schema: { type: "string" } },
   })),
 };
-const webPolicy = {
+const reviewedPolicy = {
   "write.critical": {
     callPath: ["web"] as const,
     execution: "asApp" as const,
@@ -97,7 +97,7 @@ async function runWeb(
   const calls: string[] = [];
   const base = {
     catalog,
-    webPolicy,
+    reviewedPolicy,
     handlers: {
       "write.critical": async () => {
         calls.push("write.critical");
@@ -502,9 +502,9 @@ test.each(
     const authorize = mock(() => true);
     const canActAsUser = mock(() => true);
     const checkAuthority = mock(() => true);
-    const dispatcher = createWebDispatcher({
+    const dispatcher = createReviewedDispatcher({
       catalog,
-      webPolicy,
+      reviewedPolicy,
       handlers: { [method]: handler },
       inputValidators: { [method]: () => true },
       outputValidators: { [method]: () => true },

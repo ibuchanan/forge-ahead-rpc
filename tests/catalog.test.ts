@@ -40,7 +40,7 @@ test("generation rejects non-storable responses only on the action path", () => 
     expect.objectContaining({ kind: "catalog-invalid" }),
   );
   for (const path of ["web", "resolver"])
-    expect(generate([path])["web-policy.ts"]).toContain('"store": false');
+    expect(generate([path])["reviewed-policy.ts"]).toContain('"store": false');
 });
 
 test("generation reserves the context parameter only on the action path", () => {

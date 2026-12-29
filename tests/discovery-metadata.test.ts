@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
 import Ajv from "ajv";
 import { generateContract } from "../src/generator";
-import { createWebDispatcher, type OpenRpcDocument } from "../src/index";
+import { createReviewedDispatcher, type OpenRpcDocument } from "../src/index";
 import jsonSchema from "./fixtures/json-schema-tools.schema.json";
 import metaSchema from "./fixtures/openrpc-1.3.2.schema.json";
 
@@ -34,7 +34,7 @@ const catalog: OpenRpcDocument = {
 };
 const options = {
   catalog,
-  webPolicy: {
+  reviewedPolicy: {
     "export.document": {
       callPath: ["web"] as const,
       execution: "asApp" as const,
@@ -49,7 +49,7 @@ const options = {
 const discover = { jsonrpc: "2.0", id: 1, method: "rpc.discover", params: {} };
 
 test("public discovery preserves author-declared inline errors and static JSON data", async () => {
-  const web = createWebDispatcher(options);
+  const web = createReviewedDispatcher(options);
   const expected = {
     ...catalog,
     methods: [
@@ -84,7 +84,7 @@ test("discovery retains the reviewed error metadata after the source catalog is 
     "x-retryable-errors": retryable,
     "x-error-remediation": remediation,
   });
-  const web = createWebDispatcher({ ...options, catalog: source });
+  const web = createReviewedDispatcher({ ...options, catalog: source });
   const expected = structuredClone(web.publicDocument);
 
   error.message = "Changed message";
@@ -129,7 +129,11 @@ test("generation and web construction reject malformed remediation on a hidden C
     const path = `export.document.x-error-remediation${field}:`;
     expect(() => generateContract(hidden, "fixture.json")).toThrow(path);
     expect(() =>
-      createWebDispatcher({ ...options, catalog: hidden, webPolicy: {} }),
+      createReviewedDispatcher({
+        ...options,
+        catalog: hidden,
+        reviewedPolicy: {},
+      }),
     ).toThrow(path);
   }
 });
@@ -164,17 +168,17 @@ test("discovery publishes only the visible Commands' remediation declarations", 
   for (const file of [
     "validators.js",
     "validators.d.ts",
-    "web-policy.ts",
+    "reviewed-policy.ts",
   ] as const)
     expect(generated[file]).toBe(baseline[file]);
   expect(baseline["remediation.ts"]).toBe(
     "// Generated from fixture.json; do not edit.\nexport const remediationActions = {} as const;\n",
   );
-  const policy = options.webPolicy["export.document"];
-  const web = createWebDispatcher({
+  const policy = options.reviewedPolicy["export.document"];
+  const web = createReviewedDispatcher({
     ...options,
     catalog: document,
-    webPolicy: { ...options.webPolicy, unselected: policy },
+    reviewedPolicy: { ...options.reviewedPolicy, unselected: policy },
     handlers: { ...options.handlers, unselected: async () => ok("document") },
     inputValidators: { ...options.inputValidators, unselected: () => true },
     outputValidators: { ...options.outputValidators, unselected: () => true },
@@ -242,13 +246,17 @@ test("dispatcher construction rejects the same malformed errors even on hidden m
   for (const value of invalidErrors) {
     const invalid = withMetadata({ errors: value, "x-forge-ahead": undefined });
     expect(() =>
-      createWebDispatcher({ ...options, catalog: invalid, webPolicy: {} }),
+      createReviewedDispatcher({
+        ...options,
+        catalog: invalid,
+        reviewedPolicy: {},
+      }),
     ).toThrow(/export\.document\.errors/);
   }
 });
 
 test("discovery allowlists inline error fields rather than publishing arbitrary properties", () => {
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     ...options,
     catalog: withMetadata({
       errors: [
@@ -268,7 +276,7 @@ test("discovery allowlists inline error fields rather than publishing arbitrary 
 
 test("retry classification survives both discovery views without changing omission or empty lists", async () => {
   for (const retry of [[-32004], []]) {
-    const web = createWebDispatcher({
+    const web = createReviewedDispatcher({
       ...options,
       catalog: withMetadata({ "x-retryable-errors": retry }),
     });
@@ -282,7 +290,7 @@ test("retry classification survives both discovery views without changing omissi
     });
   }
   expect(
-    createWebDispatcher(options).publicDocument.methods[0],
+    createReviewedDispatcher(options).publicDocument.methods[0],
   ).not.toHaveProperty("x-retryable-errors");
 });
 
@@ -327,7 +335,7 @@ test("generation rejects invalid retry classification with method and field diag
 test("construction and generation agree on retry validation including undeclared codes", () => {
   for (const retry of invalidRetries) {
     expect(() =>
-      createWebDispatcher({
+      createReviewedDispatcher({
         ...options,
         catalog: withMetadata({ "x-retryable-errors": retry }),
       }),
@@ -347,13 +355,13 @@ test("construction and generation agree on retry validation including undeclared
       expect(() => generateContract(doc, "fixture.json")).toThrow(
         /x-retryable-errors/,
       );
-      expect(() => createWebDispatcher({ ...options, catalog: doc })).toThrow(
-        /x-retryable-errors/,
-      );
+      expect(() =>
+        createReviewedDispatcher({ ...options, catalog: doc }),
+      ).toThrow(/x-retryable-errors/);
     } else {
       expect(() => generateContract(doc, "fixture.json")).not.toThrow();
       expect(
-        createWebDispatcher({ ...options, catalog: doc }).publicDocument
+        createReviewedDispatcher({ ...options, catalog: doc }).publicDocument
           .methods[0]?.["x-retryable-errors"],
       ).toEqual([]);
     }
@@ -363,7 +371,7 @@ test("construction and generation agree on retry validation including undeclared
 test("metadata remains isolated across context selection and mutable discovery results", async () => {
   const original = withMetadata({ "x-retryable-errors": [-32004] });
   const before = structuredClone(original);
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     ...options,
     catalog: original,
     selection: (context: { visible: boolean }) =>
@@ -396,11 +404,11 @@ test("omitted errors stay omitted, explicit empty errors stay empty, generation 
   delete omitted.methods[0]?.errors;
   const empty = withMetadata({ errors: [] });
   expect(
-    createWebDispatcher({ ...options, catalog: omitted }).publicDocument
+    createReviewedDispatcher({ ...options, catalog: omitted }).publicDocument
       .methods[0],
   ).not.toHaveProperty("errors");
   expect(
-    createWebDispatcher({ ...options, catalog: empty }).publicDocument
+    createReviewedDispatcher({ ...options, catalog: empty }).publicDocument
       .methods[0]?.errors,
   ).toEqual([]);
   expect(generateContract(catalog, "fixture.json")).toEqual(
@@ -420,7 +428,7 @@ test("source and discovered documents satisfy the standard OpenRPC 1.3.2 meta-sc
   ajv.addSchema(jsonSchema, "https://meta.json-schema.tools");
   const validate = ajv.compile(metaSchema);
   const document = withMetadata({ "x-retryable-errors": [-32004] });
-  const web = createWebDispatcher({ ...options, catalog: document });
+  const web = createReviewedDispatcher({ ...options, catalog: document });
   expect(validate(document) ? null : validate.errors).toBeNull();
   expect(validate(web.publicDocument)).toBe(true);
   const response = await web.dispatch(discover, {});
@@ -434,7 +442,7 @@ test("source and discovered documents satisfy the standard OpenRPC 1.3.2 meta-sc
 
 test("retry metadata never repeats a handler or bypasses authorization", async () => {
   let calls = 0;
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     ...options,
     catalog: withMetadata({ "x-retryable-errors": [-32004] }),
     authorize: (_method, _params, context: { allow: boolean }) => context.allow,
@@ -482,9 +490,9 @@ test("metadata follows maximum exposure and rejects wrong-mode selections", asyn
     execution: "asApp",
     audit: "standard",
   } as const;
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     catalog: document,
-    webPolicy: Object.fromEntries(
+    reviewedPolicy: Object.fromEntries(
       names.filter((name) => name !== "hidden").map((name) => [name, policy]),
     ),
     handlers: Object.fromEntries(

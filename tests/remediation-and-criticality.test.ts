@@ -3,7 +3,7 @@ import { err, ok } from "@forge-ahead/errors";
 import {
   createDispatcher,
   createExecutor,
-  createWebDispatcher,
+  createReviewedDispatcher,
 } from "forge-ahead-rpc";
 import { createWebtrigger } from "forge-ahead-rpc/webtrigger";
 
@@ -110,7 +110,7 @@ test("webtrigger uses the reviewed criticality snapshot after policy validation"
   expect(() =>
     createWebtrigger({
       catalog: catalog(command(method, "critical")),
-      webPolicy: {
+      reviewedPolicy: {
         get [method]() {
           return reads++ === 0
             ? policy
@@ -142,7 +142,7 @@ test.each([
   async ({ audit, routable, needsPublisher, attempts }) => {
     const options = {
       catalog: catalog(command(method, audit)),
-      webPolicy: {
+      reviewedPolicy: {
         [method]: {
           callPath: ["web"] as const,
           execution: "asApp" as const,
@@ -172,11 +172,11 @@ test.each([
     // A standard Command must stay standard even alongside a critical Command.
     const other = "account.read";
     const otherAudit = audit === "standard" ? "critical" : "standard";
-    const web = createWebDispatcher({
+    const web = createReviewedDispatcher({
       ...options,
       catalog: catalog(command(method, audit), command(other, otherAudit)),
-      webPolicy: {
-        ...options.webPolicy,
+      reviewedPolicy: {
+        ...options.reviewedPolicy,
         [other]: { callPath: ["web"], execution: "asApp", audit: otherAudit },
       },
       handlers: { ...options.handlers, [other]: async () => ok("found") },
@@ -238,9 +238,9 @@ test("neither dispatcher asks for or emits a remediation hint on discovery error
     outputValidators: { [discovery]: () => true },
     remediationActions: { [discovery]: ["correct_input"] },
   });
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     catalog: catalog(command(method, "standard")),
-    webPolicy: {
+    reviewedPolicy: {
       [method]: { callPath: ["web"], execution: "asApp", audit: "standard" },
     },
     handlers,

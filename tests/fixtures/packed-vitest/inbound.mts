@@ -1,5 +1,5 @@
 import { err, ok } from "@forge-ahead/errors";
-import { createDispatcher, type WebOptions } from "forge-ahead-rpc";
+import { createDispatcher, type ReviewedOptions } from "forge-ahead-rpc";
 import { createRpcTestHarness } from "forge-ahead-rpc/testing";
 import { createWebtrigger } from "forge-ahead-rpc/webtrigger";
 import { expect, test } from "vitest";
@@ -35,7 +35,7 @@ const catalog = {
 const greetings: string[] = [];
 const options = {
   catalog,
-  webPolicy: {
+  reviewedPolicy: {
     "greeting.hello": {
       callPath: ["web"],
       execution: "asApp",
@@ -81,7 +81,7 @@ const options = {
     installation === "limited-site"
       ? { "greeting.clear": "asApp" }
       : { "greeting.hello": "asApp", "greeting.clear": "asApp" },
-} satisfies WebOptions<{ installation: string }>;
+} satisfies ReviewedOptions<{ installation: string }>;
 const handle = createWebtrigger({
   ...options,
   authorize: () => true,

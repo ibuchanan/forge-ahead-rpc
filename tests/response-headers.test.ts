@@ -15,8 +15,8 @@ function nonStorable() {
         "x-forge-ahead": { ...method["x-forge-ahead"], response },
       })),
     },
-    webPolicy: {
-      "write.one": { ...options.webPolicy["write.one"], response },
+    reviewedPolicy: {
+      "write.one": { ...options.reviewedPolicy["write.one"], response },
     },
   };
 }
@@ -88,9 +88,9 @@ test("early rejections, unknown Commands and discovery do not get the header", a
   }
 });
 
-test("generation includes the declaration in web policy", () => {
+test("generation includes the declaration in reviewed policy", () => {
   const generated = generateContract(nonStorable().catalog, "example.json");
-  expect(generated["web-policy.ts"]).toContain(
+  expect(generated["reviewed-policy.ts"]).toContain(
     '"response": {\n      "store": false',
   );
 });
@@ -122,9 +122,12 @@ test("generation rejects unsupported response policy declarations", () => {
   }
 });
 
-test("generated web policy cannot remove the declaration", () => {
+test("generated reviewed policy cannot remove the declaration", () => {
   const { options } = fixture();
   expect(() =>
-    createWebtrigger({ ...nonStorable(), webPolicy: options.webPolicy }),
-  ).toThrow("reviewed web policy drift");
+    createWebtrigger({
+      ...nonStorable(),
+      reviewedPolicy: options.reviewedPolicy,
+    }),
+  ).toThrow("reviewed policy drift");
 });

@@ -1,4 +1,8 @@
-import type { ExecutionMode, ReviewedPolicyTable } from "./catalog";
+import {
+  type ExecutionMode,
+  type ReviewedPolicyTable,
+  reaches,
+} from "./catalog";
 
 declare const __RPC_DEV_PROFILE__: boolean;
 
@@ -7,14 +11,14 @@ declare const __RPC_DEV_PROFILE__: boolean;
  * Only the separate development build from a source checkout selects all reviewed web methods.
  */
 export function createTestProfileSelection<Context>(
-  webPolicy: ReviewedPolicyTable,
+  reviewedPolicy: ReviewedPolicyTable,
   productionSelection: (context: Context) => Record<string, ExecutionMode>,
 ): (context: Context) => Record<string, ExecutionMode> {
   return typeof __RPC_DEV_PROFILE__ !== "undefined" && __RPC_DEV_PROFILE__
     ? () =>
         Object.fromEntries(
-          Object.entries(webPolicy)
-            .filter(([, policy]) => policy.callPath.includes("web"))
+          Object.entries(reviewedPolicy)
+            .filter(([, policy]) => reaches(policy, "web"))
             .map(([name, policy]) => [name, policy.execution]),
         )
     : productionSelection;

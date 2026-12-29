@@ -7,9 +7,10 @@ import { generateContractFiles } from "../src/generator";
 import {
   createDispatcher,
   createExecutor,
-  createWebDispatcher,
+  createReviewedDispatcher,
+  type DiscoveryOptions,
   type PreHandlerFailure,
-  type WebOptions,
+  type ReviewedOptions,
 } from "../src/index";
 import { type AuthenticationResult, createWebtrigger } from "../src/webtrigger";
 
@@ -43,13 +44,13 @@ function generate(metadata: unknown) {
     expect(generateContractFiles({ mode: "generate", spec, out }).isOk()).toBe(
       true,
     );
-    return readFileSync(join(out, "web-policy.ts"), "utf8");
+    return readFileSync(join(out, "reviewed-policy.ts"), "utf8");
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
 }
 
-test("generation carries authorities into reviewed web policy in declared order", () => {
+test("generation carries authorities into reviewed policy in declared order", () => {
   expect(generate(declaration)).toContain(
     `"authority": [\n      "notes:member",\n      "enabled"\n    ]`,
   );
@@ -71,10 +72,14 @@ const call = (name = method) => ({
   method: name,
   params: {},
 });
-const setup = (overrides: Partial<WebOptions<typeof context>> = {}) =>
+const setup = (
+  overrides: Partial<ReviewedOptions<typeof context> & DiscoveryOptions> = {},
+) =>
   ({
     catalog: catalog(declaration),
-    webPolicy: { [method]: { callPath: ["web"], ...policy, authority: names } },
+    reviewedPolicy: {
+      [method]: { callPath: ["web"], ...policy, authority: names },
+    },
     handlers: { [method]: async () => ok("notes") },
     inputValidators: { [method]: () => true },
     outputValidators: { [method]: () => true },
@@ -83,7 +88,7 @@ const setup = (overrides: Partial<WebOptions<typeof context>> = {}) =>
     canActAsUser: () => true,
     authorities: { "notes:member": () => true, enabled: () => true },
     ...overrides,
-  }) satisfies WebOptions<typeof context>;
+  }) satisfies ReviewedOptions<typeof context>;
 
 const readerInputs = { reader: async () => ({ status: 200, body: null }) };
 
@@ -106,7 +111,7 @@ const jiraSetup = (
   const entry = { execution, audit: policy.audit, authority };
   return setup({
     catalog: catalog({ callPath: ["web"], ...entry }),
-    webPolicy: { [method]: { callPath: ["web"], ...entry } },
+    reviewedPolicy: { [method]: { callPath: ["web"], ...entry } },
     selection: () => ({ [method]: execution }),
     authorities: {},
   });
@@ -119,7 +124,7 @@ test("dispatch checks the Jira caller for every declaring asApp or asUser call",
     return { status: 200, body: permissions(true) };
   };
   for (const mode of ["asApp", "asUser"] as const) {
-    const dispatcher = createWebDispatcher(jiraSetup(mode));
+    const dispatcher = createReviewedDispatcher(jiraSetup(mode));
     for (let attempt = 0; attempt < 2; attempt++) {
       expect(
         await dispatcher.dispatch(call(), context, undefined, { reader }),
@@ -205,7 +210,7 @@ test.each([
   "dispatch classifies Jira permission response: %s",
   async (_label, reader, reason) => {
     const steps: string[] = [];
-    const dispatcher = createWebDispatcher({
+    const dispatcher = createReviewedDispatcher({
       ...jiraSetup("asApp"),
       handlers: {
         [method]: async () => {
@@ -244,7 +249,7 @@ test.each([
   "dispatch short-circuits mixed authorities (authorize=%s, app=%s, Jira=%s)",
   async (authorized, appAllows, jiraAllows, expected) => {
     const steps: string[] = [];
-    const dispatcher = createWebDispatcher({
+    const dispatcher = createReviewedDispatcher({
       ...jiraSetup("asApp", ["before", jiraAuthority, "after"]),
       authorize: () => {
         steps.push("authorize");
@@ -279,7 +284,7 @@ test.each([
 test("reviewed dispatch and invoke hand off the per-call reader to authorities", async () => {
   const received: unknown[] = [];
   const reader = async () => ({ status: 200, body: { member: true } });
-  const dispatcher = createWebDispatcher(
+  const dispatcher = createReviewedDispatcher(
     setup({
       authorities: {
         "notes:member": (input) => {
@@ -333,8 +338,8 @@ test("webtrigger admits ordinary Commands even when the caller is not a Jira adm
         }).methods.map((command) => ({ ...command, name: ordinary })),
       ],
     },
-    webPolicy: {
-      ...admin.webPolicy,
+    reviewedPolicy: {
+      ...admin.reviewedPolicy,
       [ordinary]: { callPath: ["web"], execution: "asApp", audit: "standard" },
     },
     selection: () => ({ [method]: "asApp", [ordinary]: "asApp" }),
@@ -492,7 +497,7 @@ test.each([undefined, null, "not a function"])(
 
 test("dispatch and invoke authorize in reviewed order before validation and execution", async () => {
   const steps: string[] = [];
-  const dispatcher = createWebDispatcher(
+  const dispatcher = createReviewedDispatcher(
     setup({
       selection: () => {
         steps.push("selection");
@@ -587,14 +592,16 @@ test.each([
   "construction rejects a %s authority in generated policy",
   (_label, entry) => {
     expect(() =>
-      createWebDispatcher(
-        setup({ webPolicy: { [method]: { callPath: ["web"], ...entry } } }),
+      createReviewedDispatcher(
+        setup({
+          reviewedPolicy: { [method]: { callPath: ["web"], ...entry } },
+        }),
       ),
     ).toThrow(
       expect.objectContaining({
         kind: "contract-drift",
-        message: "reviewed web policy drift; regenerate contract",
-        drift: [{ artifact: "web policy", reason: "differs" }],
+        message: "reviewed policy drift; regenerate contract",
+        drift: [{ artifact: "policy", reason: "differs" }],
       }),
     );
   },
@@ -602,10 +609,10 @@ test.each([
 
 test("construction requires all declared app authorities and rejects reserved keys", () => {
   expect(() =>
-    createWebDispatcher(setup({ authorities: { enabled: () => true } })),
+    createReviewedDispatcher(setup({ authorities: { enabled: () => true } })),
   ).toThrow(expect.objectContaining({ kind: "config-invalid" }));
   expect(() =>
-    createWebDispatcher(
+    createReviewedDispatcher(
       setup({
         authorities: { ...setup().authorities, "jira:administer": () => true },
       }),
@@ -613,7 +620,9 @@ test("construction requires all declared app authorities and rejects reserved ke
   ).toThrow(expect.objectContaining({ kind: "config-invalid" }));
 });
 
-type Check = NonNullable<WebOptions<typeof context>["authorities"]>[string];
+type Check = NonNullable<
+  ReviewedOptions<typeof context>["authorities"]
+>[string];
 const forbidden = { code: -32001, message: "Not permitted" };
 const outcomes = [
   { scenario: "explicit true", check: () => true, reason: "allowed" },
@@ -639,7 +648,7 @@ test.each(outcomes)(
   async ({ check, reason }) => {
     const steps: string[] = [];
     const failures: PreHandlerFailure[] = [];
-    const dispatcher = createWebDispatcher(
+    const dispatcher = createReviewedDispatcher(
       setup({
         authorities: {
           "notes:member": check as Check,
@@ -711,7 +720,7 @@ test.each(["authorize", "canActAsUser"] as const)(
   "authorities are skipped when %s refuses",
   async (gate) => {
     let calls = 0;
-    const dispatcher = createWebDispatcher(
+    const dispatcher = createReviewedDispatcher(
       setup({
         [gate]: () => false,
         authorities: {
@@ -734,7 +743,7 @@ test.each([false, true])(
   "discovery (authorizeDiscovery=%s) never runs or exposes authorities",
   async (authorizeDiscovery) => {
     let calls = 0;
-    const dispatcher = createWebDispatcher(
+    const dispatcher = createReviewedDispatcher(
       setup({
         authorizeDiscovery,
         authorities: {

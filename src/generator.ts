@@ -64,7 +64,7 @@ function emitContract(
   return {
     "contract.ts": buildContractTypes(catalog, components, heading),
     ...buildValidators(catalog, components, heading),
-    "web-policy.ts": buildWebPolicy(catalog, heading),
+    "reviewed-policy.ts": buildReviewedPolicy(catalog, heading),
     "remediation.ts": buildRemediation(catalog, heading),
   };
 }
@@ -188,12 +188,12 @@ function buildContractTypes(
     ...(userCommands.length
       ? [
           `type UserCommands = ${userCommands.join(" | ")};`,
-          "export type WebHandlerMap<Context, Failure extends string | { name: string; data?: unknown } | DomainProblemDetails> = {",
+          "export type ReviewedHandlerMap<Context, Failure extends string | { name: string; data?: unknown } | DomainProblemDetails> = {",
           '  [M in keyof Commands]: (params: Commands[M]["params"], context: M extends UserCommands ? UserHandlerContext<Context> : Context) => Promise<Result<Commands[M]["result"], Failure>>;',
           "};",
         ]
       : [
-          "export type WebHandlerMap<Context, Failure extends string | { name: string; data?: unknown } | DomainProblemDetails> = HandlerMap<Context, Failure>;",
+          "export type ReviewedHandlerMap<Context, Failure extends string | { name: string; data?: unknown } | DomainProblemDetails> = HandlerMap<Context, Failure>;",
         ]),
     'export type Caller = <M extends keyof Commands>(method: M, params: Commands[M]["params"]) => ResultAsync<Commands[M]["result"], RpcClientFailure>;',
     ...(Object.keys(remediationDescriptions).length
@@ -221,8 +221,8 @@ function buildContractTypes(
   ].join("\n");
 }
 
-function buildWebPolicy({ reviewed }: Catalog, heading: string) {
-  return `${heading}export const webPolicy = ${emitDataTable(reviewed)} as const;\n`;
+function buildReviewedPolicy({ reviewed }: Catalog, heading: string) {
+  return `${heading}export const reviewedPolicy = ${emitDataTable(reviewed)} as const;\n`;
 }
 
 function buildRemediation(

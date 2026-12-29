@@ -33,7 +33,7 @@ function fixture() {
           },
         ],
       },
-      webPolicy: {
+      reviewedPolicy: {
         write: {
           callPath: ["web"] as const,
           execution: "asApp" as const,

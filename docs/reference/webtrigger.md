@@ -4,7 +4,7 @@
 <!-- cspell:words mypermissions webtrigger -->
 
 `src/webtrigger.ts` exports the Forge dynamic webtrigger adapter. It composes
-the [web dispatcher](core.md#web-dispatcher) with HTTP ingress and
+the [reviewed dispatcher](core.md#reviewed-dispatcher) with HTTP ingress and
 authentication.
 
 The adapter exports `WebtriggerEnvironmentOptions`, `JiraBasicFetch`, and
@@ -15,7 +15,7 @@ The adapter exports `WebtriggerEnvironmentOptions`, `JiraBasicFetch`, and
   `ObservationOutcome` (also exported from `forge-ahead-rpc`).
 - `AuditPort`, `AuditEvent`, `AuditEventFor`, `AuditPhase`, `AuditReasonFor`,
   and `AuditReasonsByPhase`.
-- `WebOptions`, `DispatcherOptions`, `RpcHandler`, `RpcValidator`,
+- `ReviewedOptions`, `DispatcherOptions`, `RpcHandler`, `RpcValidator`,
   `RemediationOptions`, and `PreHandlerFailure`.
 - `Authority`, `AuthorityInput`, `AuthorityDecision`, `ExecutionMode`,
   `AuditLevel`, `ReviewedPolicy`, and `ReviewedPolicyTable`.
@@ -25,7 +25,8 @@ The adapter exports `WebtriggerEnvironmentOptions`, `JiraBasicFetch`, and
 ## Forge dynamic webtrigger adapter
 
 Import `createWebtrigger` from `forge-ahead-rpc/webtrigger` (the opt-in
-`./webtrigger` package subpath). Supply the same web dispatcher options plus
+`./webtrigger` package subpath). Supply the same `ReviewedOptions` and
+`DiscoveryOptions` as the reviewed dispatcher, plus
 `installation(forgeContext)` (trusted installation identity),
 `authenticate(authorization, installation)` (a fresh verification returning
 `{ kind: "authenticated", principal }`, `{ kind: "unauthorized" }`,
@@ -88,7 +89,7 @@ permitted` over HTTP 200, not an HTTP 403 at admission.
 
 `createWebtrigger` throws `RpcConfigurationError` with `kind: "config-invalid"`
 if the Basic authenticator has no `environment` option, or if any Command in
-the reviewed web policy lacks `x-forge-ahead.authority` (even if not selected).
+the reviewed policy lacks `x-forge-ahead.authority` (even if not selected).
 
 `jiraBasicAuthenticator()` returns a `WebtriggerAuthenticator`
 (`{ name, authenticate, requires }`), not a bare function. `requires` carries
@@ -114,7 +115,7 @@ it or include it in responses.
 `jiraBasicAuthenticator()` binds this reader automatically. An `asUser`
 handler can call `await context.user.request("/rest/api/3/myself")`; it
 gets the Jira status and body, not the credential. Use the generated
-`WebHandlerMap` to type handlers by execution mode. `asUser` calls without
+`ReviewedHandlerMap` to type handlers by execution mode. `asUser` calls without
 a bound reader fail with `-32001 Not permitted`, even if `canActAsUser`
 returns `true`. If supplied, `canActAsUser` is an additional check that must
 return `true`. Omit the `reader` property from the authentication result
@@ -172,7 +173,7 @@ this adapter alone does not claim deployed security validation.
 ### Non-storable responses
 
 Declare `x-forge-ahead.response: { "store": false }` on a reviewed
-Command and regenerate the web policy. Once HTTP ingress reads that Command
+Command and regenerate the reviewed policy. Once HTTP ingress reads that Command
 name, `createWebtrigger` adds `Cache-Control: ["no-store"]` to every response,
 including authentication and validation failures. It does not read a body
 that an earlier gate would skip. If the body cannot be parsed or the Command
@@ -190,7 +191,7 @@ through another path. This declaration does not change audit or app storage.
 
 `createWebtrigger` accepts an optional [`audit` port](core.md#audit). A
 reviewed `critical` web method, or a `critical` installation callback (see
-[Web dispatcher](core.md#web-dispatcher)), requires this port at adapter
+[Reviewed dispatcher](core.md#reviewed-dispatcher)), requires this port at adapter
 construction. Supply the callback even when it returns `false` for every
 method today; construction checks for the callback, not its answers.
 

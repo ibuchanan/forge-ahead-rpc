@@ -1,10 +1,12 @@
 import {
+  byCallPath,
   type CallPath,
   type Catalog,
   type ExecutionMode,
   parseCatalog,
   type ReviewedPolicy,
   type ReviewedPolicyTable,
+  reaches,
 } from "./catalog";
 import { contractDrift, selectionInvalid } from "./configuration-error";
 import type { OpenRpcDocument, OpenRpcSchema } from "./openrpc";
@@ -40,7 +42,7 @@ function publishedSchemas(schemas: SchemaRecord) {
 type GeneratedReview = Pick<
   RemediationOptions,
   "remediationActions" | "remediationDescriptions"
-> & { webPolicy?: ReviewedPolicyTable };
+> & { reviewedPolicy?: ReviewedPolicyTable };
 
 function assertReviewedArtifact(
   artifact: string,
@@ -57,10 +59,10 @@ function checkReview(
   supplied: GeneratedReview,
   { reviewed, remediationDescriptions }: Catalog,
 ) {
-  if (supplied.webPolicy !== undefined)
+  if (supplied.reviewedPolicy !== undefined)
     assertReviewedArtifact(
-      "web policy",
-      supplied.webPolicy,
+      "policy",
+      supplied.reviewedPolicy,
       Object.fromEntries(reviewed),
     );
   if (supplied.remediationActions !== undefined)
@@ -94,64 +96,54 @@ export function reviewedCatalog(
   const { document, reviewed, remediationDescriptions } = parsed;
   if (generated !== undefined) checkReview(generated, parsed);
 
-  const critical = (name: string) => reviewed.get(name)?.audit === "critical";
   /** The reviewed Commands one call path may reach, and their path-specific policy. */
-  const on = (path: CallPath) => {
+  const pathView = (path: CallPath) => {
     const policies = new Map(
-      [...reviewed].filter(([, policy]) => policy.callPath.includes(path)),
+      [...reviewed].filter(([, policy]) => reaches(policy, path)),
     );
     return {
       methods: [...policies.keys()],
-      critical: (name: string) => policies.get(name)?.audit === "critical",
       hasUnprotectedCommands: [...policies.values()].some(
         ({ authority }) => !authority?.length,
       ),
       responseMustNotBeStored: (name: string) =>
         policies.get(name)?.response?.store === false,
+      /** Narrow this path to the Commands a dispatcher can route. */
+      serve(routable: (name: string) => boolean) {
+        const served = new Map(
+          [...policies].filter(([name]) => routable(name)),
+        );
+        const select = (selection: Record<string, ExecutionMode>) => {
+          const selected = new Map<string, ReviewedPolicy>();
+          for (const [name, policy] of served) {
+            if (!Object.hasOwn(selection, name)) continue;
+            if (selection[name] !== policy.execution)
+              throw selectionInvalid(`selection mode mismatch for ${name}`);
+            selected.set(name, policy);
+          }
+          return selected;
+        };
+        return {
+          has: (name: string) => served.has(name),
+          select,
+          publish: (selection?: Record<string, ExecutionMode>) =>
+            publish(
+              document,
+              selection === undefined ? served : select(selection),
+            ),
+        };
+      },
     };
   };
-  const serve = (routable: (name: string) => boolean) => {
-    const served = new Map([...reviewed].filter(([name]) => routable(name)));
-    const allows = (method: string, callPath: CallPath) =>
-      served.get(method)?.callPath.includes(callPath) === true;
-    const select = (
-      selection: Record<string, ExecutionMode>,
-      callPath: CallPath,
-    ) => {
-      const selected = new Map<string, ReviewedPolicy>();
-      for (const [name, policy] of served) {
-        if (
-          !policy.callPath.includes(callPath) ||
-          !Object.hasOwn(selection, name)
-        )
-          continue;
-        if (selection[name] !== policy.execution)
-          throw selectionInvalid(`selection mode mismatch for ${name}`);
-        selected.set(name, policy);
-      }
-      return selected;
-    };
-    return {
-      allows,
-      select,
-      publish: (selection?: Record<string, ExecutionMode>) =>
-        webDocument(
-          document,
-          selection === undefined
-            ? { has: (name) => allows(name, "web") }
-            : select(selection, "web"),
-        ),
-    };
-  };
+  const paths = byCallPath(pathView);
   return {
     requiredAuthorities: new Set(
       [...reviewed.values()].flatMap(({ authority }) => authority ?? []),
     ),
     execution: (method: string) => reviewed.get(method)?.execution,
-    critical,
-    on,
+    critical: (name: string) => reviewed.get(name)?.audit === "critical",
+    on: (path: CallPath) => paths[path],
     remediationDescriptions,
-    serve,
   };
 }
 
@@ -161,14 +153,15 @@ export function publishedDocument(
   selection?: Record<string, ExecutionMode>,
 ): OpenRpcDocument {
   return reviewedCatalog(catalog)
+    .on("web")
     .serve(() => true)
     .publish(selection);
 }
 
 /** Project selected methods and transitively referenced schemas; strip private metadata. */
-function webDocument(
+function publish(
   document: Catalog["document"],
-  names: { has(name: string): boolean },
+  names: ReadonlyMap<string, ReviewedPolicy>,
 ): OpenRpcDocument {
   const { components, copySchema } = publishedSchemas(
     document.components?.schemas ?? {},

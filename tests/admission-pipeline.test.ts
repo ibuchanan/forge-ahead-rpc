@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { err, ok } from "@forge-ahead/errors";
-import { createDispatcher, createWebDispatcher } from "../src/index";
+import { createDispatcher, createReviewedDispatcher } from "../src/index";
 
 test("dispatch never exposes Remediation for a registered discovery handler", async () => {
   const method = "rpc.discover";
@@ -79,7 +79,7 @@ test.each(["denied", "allowed"] as const)(
   "dispatch honors a guard that reports %s before attempting a critical Command",
   async (reason) => {
     const { options, steps, audit } = command();
-    const { dispatch } = createWebDispatcher({
+    const { dispatch } = createReviewedDispatcher({
       ...options,
       catalog: {
         openrpc: "1.3.2",
@@ -98,7 +98,7 @@ test.each(["denied", "allowed"] as const)(
           },
         ],
       },
-      webPolicy: {
+      reviewedPolicy: {
         write: { callPath: ["web"], execution: "asApp", audit: "critical" },
       },
       selection: () => ({ write: "asApp" }),

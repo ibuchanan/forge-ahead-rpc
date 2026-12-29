@@ -77,7 +77,7 @@ function deployed(deployedCatalog: OpenRpcDocument) {
   );
   const handle = createWebtrigger({
     catalog: deployedCatalog,
-    webPolicy: Object.fromEntries(
+    reviewedPolicy: Object.fromEntries(
       Object.entries(policy).map(([name, { execution }]) => [
         name,
         { callPath: ["web"] as const, execution, audit: "standard" as const },

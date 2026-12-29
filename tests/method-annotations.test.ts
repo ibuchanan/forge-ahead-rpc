@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
 import { generateContract } from "../src/generator";
 import {
-  createWebDispatcher,
+  createReviewedDispatcher,
   type OpenRpcDocument,
   publishedDocument,
 } from "../src/index";
@@ -28,9 +28,9 @@ const catalog = (annotations: { summary?: unknown; description?: unknown }) =>
   }) as OpenRpcDocument;
 
 const dispatcher = (document: OpenRpcDocument) =>
-  createWebDispatcher({
+  createReviewedDispatcher({
     catalog: document,
-    webPolicy: {
+    reviewedPolicy: {
       "sample.run": {
         callPath: ["web"],
         execution: "asApp",

@@ -60,8 +60,12 @@ export type {
   PreHandlerFailure,
   RemediationOptions,
 } from "./internal/remediation";
+export type {
+  DiscoveryOptions,
+  ReviewedOptions,
+  UserHandlerContext,
+} from "./internal/reviewed-dispatch";
 export type { UserReader } from "./internal/user-reader";
-export type { UserHandlerContext, WebOptions } from "./internal/web";
 export {
   createWebtrigger,
   type WebtriggerOptions,

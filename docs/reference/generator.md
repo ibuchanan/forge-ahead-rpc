@@ -16,7 +16,7 @@ The generator exports `ValidatorOptions`, `FileValidatorOptions`, and
 
 `generateContract(document, source)` validates an OpenRPC document against the
 [supported profile](openrpc-profile.md) and returns its artifacts keyed by file
-name: `contract.ts`, `validators.js`, `validators.d.ts`, `web-policy.ts`, and
+name: `contract.ts`, `validators.js`, `validators.d.ts`, `reviewed-policy.ts`, and
 `remediation.ts`. Write each entry under its key in one directory so generated
 imports resolve. `source` names the catalog in each file's "do not edit" heading.
 
@@ -36,7 +36,7 @@ missing or differ, check mode returns an `Err` with `kind: "contract-drift"`
 and a read-only `drift` list of `{ artifact, reason }` entries. `artifact` is
 the output path and `reason` is `"missing"` or `"differs"`. The message names
 each affected file and ends `run generate`. Reviewed artifacts checked at
-runtime use their descriptive name (for example, `web policy`) instead of an
+runtime use their descriptive name (for example, `policy`) instead of an
 output path.
 
 Generate mode is not atomic across the artifact set. A filesystem write failure
@@ -55,7 +55,7 @@ consumers.
 
 ### Tracer CLI
 
-The tracer CLI reads `examples/tracer/openrpc.json` and writes `examples/tracer/generated`. `bun run examples/tracer/generate.ts generate` writes `contract.ts`, `validators.js`, `validators.d.ts`, `web-policy.ts` (the reviewed web maximum), and `remediation.ts` (the declared remediation action names). `bun run examples/tracer/generate.ts check` detects drift, including missing artifacts, without writing. Both delegate to [`generateContractFiles({ mode, spec, out })`](#contract-generation), which returns a synchronous Result in both modes. The CLI reports a check-mode `Err` (`kind: "contract-drift"`) and exits nonzero. Call the function directly for other catalog paths and check the returned Result for drift; invalid configuration still throws. `bun run typecheck` checks handler-map and typed-caller mismatches. The in-memory JSON-RPC dispatcher does not provide authentication or transport security.
+The tracer CLI reads `examples/tracer/openrpc.json` and writes `examples/tracer/generated`. `bun run examples/tracer/generate.ts generate` writes `contract.ts`, `validators.js`, `validators.d.ts`, `reviewed-policy.ts` (the reviewed web maximum), and `remediation.ts` (the declared remediation action names). `bun run examples/tracer/generate.ts check` detects drift, including missing artifacts, without writing. Both delegate to [`generateContractFiles({ mode, spec, out })`](#contract-generation), which returns a synchronous Result in both modes. The CLI reports a check-mode `Err` (`kind: "contract-drift"`) and exits nonzero. Call the function directly for other catalog paths and check the returned Result for drift; invalid configuration still throws. `bun run typecheck` checks handler-map and typed-caller mismatches. The in-memory JSON-RPC dispatcher does not provide authentication or transport security.
 
 ## Component validators
 

@@ -6,7 +6,7 @@ import {
   type AuditPort,
   type AuditReason,
   createAuditSession,
-  createWebDispatcher,
+  createReviewedDispatcher,
 } from "../src/index";
 import { createWebtrigger } from "../src/webtrigger";
 
@@ -57,9 +57,9 @@ function recorder(publish?: (event: AuditEvent) => Promise<void>) {
   return { calls, events, port };
 }
 
-const webOptions = (calls: string[]) => ({
+const reviewedOptions = (calls: string[]) => ({
   catalog,
-  webPolicy: {
+  reviewedPolicy: {
     "write.one": {
       callPath: ["web"] as const,
       execution: "asApp" as const,
@@ -83,7 +83,7 @@ async function viaWebtrigger(
   calls: string[],
 ) {
   const handler = createWebtrigger({
-    ...webOptions(calls),
+    ...reviewedOptions(calls),
     installation: (context: { installation: Installation }) =>
       context.installation,
     authenticate: async () => ({
@@ -122,7 +122,7 @@ const stable = (events: AuditEvent[]) =>
 
 test("a session created directly emits the webtrigger's events around invoke", async () => {
   const direct = recorder();
-  const web = createWebDispatcher(webOptions(direct.calls));
+  const web = createReviewedDispatcher(reviewedOptions(direct.calls));
   const audit = createAuditSession(direct.port, installation, principal);
   const outcome = await web.invoke("write.one", {}, {}, audit);
   expect(outcome.isOk() && outcome.value).toBe("saved");
@@ -173,7 +173,7 @@ test("creating a session rejects a port that could not publish or report failure
 test("an unacknowledged attempt times out and blocks the handler as in the webtrigger", async () => {
   const never = () => new Promise<void>(() => {});
   const direct = recorder(never);
-  const web = createWebDispatcher(webOptions(direct.calls));
+  const web = createReviewedDispatcher(reviewedOptions(direct.calls));
   const outcome = await web.invoke(
     "write.one",
     {},
@@ -200,7 +200,7 @@ test("a lost outcome reports failure without undoing a completed write", async (
   };
   const directCalls: string[] = [];
   const direct = recorder(lostOutcome(directCalls));
-  const web = createWebDispatcher(webOptions(directCalls));
+  const web = createReviewedDispatcher(reviewedOptions(directCalls));
   const outcome = await web.invoke(
     "write.one",
     {},

@@ -35,7 +35,7 @@ export type ReviewedCallPathChecks = [
   Assert<
     Equal<
       NonNullable<
-        Parameters<core.WebDispatcher<unknown>["invoke"]>[4]
+        Parameters<core.ReviewedDispatcher<unknown>["invoke"]>[4]
       >["callPath"],
       core.CallPath | undefined
     >
@@ -43,7 +43,7 @@ export type ReviewedCallPathChecks = [
   Assert<
     Equal<
       NonNullable<
-        Parameters<core.WebDispatcher<unknown>["dispatch"]>[3]
+        Parameters<core.ReviewedDispatcher<unknown>["dispatch"]>[3]
       >["callPath"],
       core.CallPath | undefined
     >
@@ -132,7 +132,7 @@ export type NamedPublicTypes = [
   web.ReviewedPolicyTable,
   web.RpcHandler<unknown>,
   web.RpcValidator,
-  web.WebOptions<unknown>,
+  web.ReviewedOptions<unknown>,
   web.WebtriggerEnvironmentOptions,
 ];
 
@@ -142,9 +142,9 @@ import {
   type AuthorityInput,
   checkDiscovery,
   type DispatchAudit,
+  type ReviewedDispatcher,
+  type ReviewedOptions,
   type UserReader,
-  type WebDispatcher,
-  type WebOptions,
 } from "forge-ahead-rpc";
 import {
   createRpcClient,
@@ -228,12 +228,12 @@ const canWriteNotes: Authority<NotesContext> = async ({
   );
 };
 
-export const authorities: WebOptions<NotesContext>["authorities"] = {
+export const authorities: ReviewedOptions<NotesContext>["authorities"] = {
   "notes:write": canWriteNotes,
 };
 
 export function checkWebDispatcherInputs(
-  dispatcher: WebDispatcher<{ enabled: boolean }>,
+  dispatcher: ReviewedDispatcher<{ enabled: boolean }>,
   audit: DispatchAudit,
   reader: UserReader,
 ) {

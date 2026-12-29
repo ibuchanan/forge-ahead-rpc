@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
 import { generateContract } from "../src/generator";
 import {
-  createWebDispatcher,
+  createReviewedDispatcher,
   type OpenRpcDocument,
   publishedDocument,
 } from "../src/index";
@@ -182,7 +182,7 @@ function stripped(document: ReturnType<typeof catalog>) {
   return copy;
 }
 
-test("annotations do not change the generated contract, validators or web policy", () => {
+test("annotations do not change the generated contract, validators or reviewed policy", () => {
   const twin = stripped(annotated);
   expect(JSON.stringify(twin)).not.toContain("described for agents");
   expect(generateContract(annotated, "fixture.json")).toEqual(
@@ -196,9 +196,9 @@ test("publicDocument and selected rpc.discover keep annotations, including on re
   expect(published.components?.schemas).toEqual(schemas);
   expect(published.methods[0]?.params[0]?.schema).toEqual(params);
   expect(published.methods[0]?.result.schema).toEqual(result);
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     catalog: document,
-    webPolicy: {
+    reviewedPolicy: {
       "sample.run": {
         callPath: ["web"],
         execution: "asApp",

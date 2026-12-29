@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
 import { generateContract } from "../src/generator";
 import {
-  createWebDispatcher,
+  createReviewedDispatcher,
   type OpenRpcDocument,
   publishedDocument,
 } from "../src/index";
@@ -39,9 +39,9 @@ const described = catalog([
 ]);
 
 const dispatcher = (document: OpenRpcDocument) =>
-  createWebDispatcher({
+  createReviewedDispatcher({
     catalog: document,
-    webPolicy: {
+    reviewedPolicy: {
       "sample.run": {
         callPath: ["web"],
         execution: "asApp",
@@ -63,7 +63,7 @@ const withKeyDescription = (description: unknown) =>
     } as Param,
   ]);
 
-test("an invalid param description fails generation and web dispatcher construction, naming the method and param", () => {
+test("an invalid param description fails generation and reviewed dispatcher construction, naming the method and param", () => {
   const cases = [
     [7, "sample.run.params.key: description must be a string"],
     [null, "sample.run.params.key: description must be a string"],
@@ -86,7 +86,7 @@ test("the param description limit counts code points", () => {
   expect(() => dispatcher(within)).not.toThrow();
 });
 
-test("param descriptions do not change the generated contract, validators or web policy", () => {
+test("param descriptions do not change the generated contract, validators or reviewed policy", () => {
   const twin = catalog([
     { name: "key", required: true, schema: { type: "string", maxLength: 32 } },
     { name: "limit", schema: { type: "integer", minimum: 1 } },

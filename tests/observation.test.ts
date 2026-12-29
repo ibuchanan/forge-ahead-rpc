@@ -34,7 +34,7 @@ const catalog: OpenRpcDocument = {
     result: { name: "result", schema: { type: "string" } },
   })),
 };
-const webPolicy = {
+const reviewedPolicy = {
   "note.read": {
     callPath: ["web"] as const,
     execution: "asApp" as const,
@@ -90,7 +90,7 @@ function fixture(overrides: Overrides = {}) {
   const audited: AuditEvent[] = [];
   const options = {
     catalog,
-    webPolicy,
+    reviewedPolicy,
     errorCatalog,
     handlers: {
       "note.read": async (params: { text?: string }) => {

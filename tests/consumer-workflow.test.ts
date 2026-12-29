@@ -18,7 +18,7 @@ test("consumer generator has a read-only drift check and deterministic artifacts
     "contract.ts",
     "validators.js",
     "validators.d.ts",
-    "web-policy.ts",
+    "reviewed-policy.ts",
     "remediation.ts",
   ];
   const before = files.map((name) =>
@@ -47,7 +47,7 @@ test("packed client entry stays independent of dispatch and webtrigger", () => {
   for (const ext of ["mjs", "cjs"]) {
     const content = readFileSync(`dist/client.${ext}`, "utf8");
     expect(content).not.toMatch(
-      /(?:admissionPipeline|web-gate|createWebDispatcher|createWebtrigger)/,
+      /(?:admissionPipeline|web-gate|createReviewedDispatcher|createWebtrigger)/,
     );
   }
 });

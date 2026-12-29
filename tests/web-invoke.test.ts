@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { err, ok } from "@forge-ahead/errors";
-import { createWebDispatcher } from "../src/index";
+import { createReviewedDispatcher } from "../src/index";
 
 const document = {
   openrpc: "1.3.2",
@@ -45,9 +45,9 @@ const isText = (value: unknown) =>
   typeof (value as { text?: unknown }).text === "string";
 
 const buildWeb = (overrides: Record<string, unknown> = {}) =>
-  createWebDispatcher({
+  createReviewedDispatcher({
     catalog: document,
-    webPolicy: {
+    reviewedPolicy: {
       "note.write": {
         callPath: ["web"],
         execution: "asApp",
@@ -82,7 +82,7 @@ const buildWeb = (overrides: Record<string, unknown> = {}) =>
   });
 
 test("uses the reviewed catalog when no generated policy is supplied", async () => {
-  const fromCatalog = buildWeb({ webPolicy: undefined });
+  const fromCatalog = buildWeb({ reviewedPolicy: undefined });
   const outcome = await fromCatalog.invoke("note.read", {}, {}, undefined, {
     reader: async () => ({ status: 200, body: null }),
   });

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
 import { generateContract } from "../src/generator";
 import {
-  createWebDispatcher,
+  createReviewedDispatcher,
   type OpenRpcDocument,
   publishedDocument,
 } from "../src/index";
@@ -182,7 +182,7 @@ function stripped(document: ReturnType<typeof catalog>) {
   return copy;
 }
 
-test("examples do not change the generated contract, validators or web policy", () => {
+test("examples do not change the generated contract, validators or reviewed policy", () => {
   const twin = stripped(exemplified);
   expect(JSON.stringify(twin)).not.toContain("worked-example");
   // The property named "examples" is a property, not an annotation, so it survives.
@@ -220,9 +220,9 @@ test("publicDocument and selected rpc.discover omit examples but keep title and 
     title: "Outcome",
     oneOf: [{ const: "accepted" }, { type: "null" }],
   });
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     catalog: document,
-    webPolicy: {
+    reviewedPolicy: {
       "sample.run": {
         callPath: ["web"],
         execution: "asApp",

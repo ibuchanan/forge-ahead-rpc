@@ -141,9 +141,9 @@ test("drift check compares without changing artifacts", () => {
     expect(readdirSync(out).sort()).toEqual([
       "contract.ts",
       "remediation.ts",
+      "reviewed-policy.ts",
       "validators.d.ts",
       "validators.js",
-      "web-policy.ts",
     ]);
     const before = readFileSync(join(out, "contract.ts"), "utf8");
     const validators = readFileSync(join(out, "validators.js"), "utf8");

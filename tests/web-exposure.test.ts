@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
 import { generateContract } from "../src/generator";
-import { createWebDispatcher, publishedDocument } from "../src/index";
+import { createReviewedDispatcher, publishedDocument } from "../src/index";
 // fallow-ignore-next-line boundary-violation -- Exercises the catalog parser interface.
 import { parseCatalog } from "../src/internal/catalog";
 
@@ -52,7 +52,7 @@ const document = {
 
 const options = {
   catalog: document,
-  webPolicy: {
+  reviewedPolicy: {
     "public.one": {
       callPath: ["web"] as const,
       execution: "asUser" as const,
@@ -88,7 +88,9 @@ const request = (method: string) => ({
 });
 
 test("reviewed metadata changes the checked-in generated policy", () => {
-  const before = generateContract(document, "fixture.json")["web-policy.ts"];
+  const before = generateContract(document, "fixture.json")[
+    "reviewed-policy.ts"
+  ];
   const changed = {
     ...document,
     methods: [
@@ -100,7 +102,7 @@ test("reviewed metadata changes the checked-in generated policy", () => {
     ],
   };
   expect(
-    generateContract(changed, "fixture.json")["web-policy.ts"],
+    generateContract(changed, "fixture.json")["reviewed-policy.ts"],
   ).not.toEqual(before);
   expect(before).toContain('"public.one"');
   expect(before).not.toContain('"private.one"');
@@ -133,7 +135,7 @@ test("generation rejects invalid reviewed web metadata", () => {
 });
 
 test("web views derive from one document and omit private material", async () => {
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     ...options,
     selection: () => ({ "public.one": "asUser" as const }),
   });
@@ -177,24 +179,27 @@ test("runtime document cannot widen the generated maximum", () => {
         : method,
     ),
   };
-  expect(() => createWebDispatcher({ ...options, catalog: drifted })).toThrow(
-    /drift/,
-  );
+  expect(() =>
+    createReviewedDispatcher({ ...options, catalog: drifted }),
+  ).toThrow(/drift/);
 });
 
-test("a web policy that differs from the generated one in any field is drift", () => {
+test("a reviewed policy that differs from the generated one in any field is drift", () => {
   const widened = {
-    ...options.webPolicy,
-    "public.two": { ...options.webPolicy["public.two"], audit: "critical" },
+    ...options.reviewedPolicy,
+    "public.two": {
+      ...options.reviewedPolicy["public.two"],
+      audit: "critical",
+    },
   } as const;
   const extended = {
-    ...options.webPolicy,
-    "public.two": { ...options.webPolicy["public.two"], extra: false },
+    ...options.reviewedPolicy,
+    "public.two": { ...options.reviewedPolicy["public.two"], extra: false },
   };
-  for (const webPolicy of [widened, extended])
-    expect(() => createWebDispatcher({ ...options, webPolicy })).toThrow(
-      "reviewed web policy drift; regenerate contract",
-    );
+  for (const reviewedPolicy of [widened, extended])
+    expect(() =>
+      createReviewedDispatcher({ ...options, reviewedPolicy }),
+    ).toThrow("reviewed policy drift; regenerate contract");
 });
 
 test("discovery follows changing trusted selection and excludes unroutable methods", async () => {
@@ -203,7 +208,7 @@ test("discovery follows changing trusted selection and excludes unroutable metho
     "public.two": "asApp",
   };
   let reads = 0;
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     ...options,
     handlers: { "public.one": options.handlers["public.one"] },
     selection: () => {
@@ -229,7 +234,7 @@ test("discovery follows changing trusted selection and excludes unroutable metho
 
 test("discovery serves the catalog parsed at construction without re-validating it", async () => {
   const catalog = structuredClone(document);
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     ...options,
     catalog,
     selection: () => ({ "public.one": "asUser", "public.two": "asApp" }),
@@ -243,7 +248,7 @@ test("discovery serves the catalog parsed at construction without re-validating 
 
 test("reserved discovery name cannot become an application method", () => {
   expect(() =>
-    createWebDispatcher({
+    createReviewedDispatcher({
       ...options,
       catalog: {
         ...document,
@@ -314,7 +319,9 @@ test("generation and the runtime reject a malformed catalog with the same messag
     const catalog = { ...document, methods } as typeof document;
     expect(() => generateContract(catalog, "fixture.json")).toThrow(message);
     expect(() => publishedDocument(catalog)).toThrow(message);
-    expect(() => createWebDispatcher({ ...options, catalog })).toThrow(message);
+    expect(() => createReviewedDispatcher({ ...options, catalog })).toThrow(
+      message,
+    );
   }
 });
 
@@ -409,13 +416,15 @@ test("generation and runtime reject malformed reviewed policy with the same mess
     } as typeof document;
     const message = "public.one.x-forge-ahead: invalid reviewed metadata";
     expect(() => generateContract(catalog, "fixture.json")).toThrow(message);
-    expect(() => createWebDispatcher({ ...options, catalog })).toThrow(message);
+    expect(() => createReviewedDispatcher({ ...options, catalog })).toThrow(
+      message,
+    );
   }
 });
 
 test("selected asUser method requires a bound reader by default", async () => {
   let calls = 0;
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     ...options,
     handlers: {
       ...options.handlers,
@@ -441,7 +450,7 @@ test("selected asUser method requires a bound reader by default", async () => {
 });
 
 test("app-owned policy can deny a method for one installation but allow another", async () => {
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     ...options,
     selection: () => ({ "public.two": "asApp" }),
     authorize: (_name, _mode, context: { installation: string }) =>
@@ -465,7 +474,7 @@ test("app-owned policy can deny a method for one installation but allow another"
 
 test("Forge user-context failure denies without exposing the exception", async () => {
   let calls = 0;
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     ...options,
     handlers: {
       ...options.handlers,
@@ -490,7 +499,7 @@ test("Forge user-context failure denies without exposing the exception", async (
 
 test("selected, authorized method executes through the existing validators", async () => {
   let mode: string | undefined;
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     ...options,
     selection: () => ({ "public.one": "asUser" }),
     canActAsUser: () => true,
@@ -530,7 +539,7 @@ test("selected, authorized method executes through the existing validators", asy
 });
 
 test("policy callback failures do not execute or leak exceptions", async () => {
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     ...options,
     selection: () => ({ "public.one": "asUser" }),
     authorize: () => {
@@ -542,7 +551,7 @@ test("policy callback failures do not execute or leak exceptions", async () => {
     id: 1,
     error: { code: -32001, message: "Not permitted" },
   });
-  const unselectable = createWebDispatcher({
+  const unselectable = createReviewedDispatcher({
     ...options,
     selection: () => {
       throw new Error("private selection detail");
@@ -557,7 +566,10 @@ test("policy callback failures do not execute or leak exceptions", async () => {
 
 test("wrong-mode selection fails web calls and discovery with an internal error", async () => {
   const wrongMode = { "public.one": "asApp" as const };
-  const web = createWebDispatcher({ ...options, selection: () => wrongMode });
+  const web = createReviewedDispatcher({
+    ...options,
+    selection: () => wrongMode,
+  });
 
   expect(await web.invoke("public.one", {}, {})).toMatchObject({
     error: { code: -32603, message: "Internal error" },
@@ -588,7 +600,7 @@ test("publishedDocument rejects wrong-mode selections but ignores unknown method
 
 test("selection narrows exposure and authorization without affecting internal dispatch", async () => {
   let calls = 0;
-  const web = createWebDispatcher({
+  const web = createReviewedDispatcher({
     ...options,
     handlers: {
       ...options.handlers,
@@ -617,7 +629,7 @@ test("selection narrows exposure and authorization without affecting internal di
   });
   expect(calls).toBe(0);
   expect(
-    await createWebDispatcher({ ...options }).dispatch(
+    await createReviewedDispatcher({ ...options }).dispatch(
       request("rpc.discover"),
       {},
     ),

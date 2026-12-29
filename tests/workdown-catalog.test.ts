@@ -6,11 +6,11 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { ok } from "@forge-ahead/errors";
 import { generateContract } from "forge-ahead-rpc/generator";
+import { reviewedPolicy } from "./fixtures/workdown/generated/reviewed-policy";
 import {
   inputValidators,
   outputValidators,
 } from "./fixtures/workdown/generated/validators";
-import { webPolicy } from "./fixtures/workdown/generated/web-policy";
 
 type Example = {
   params: { name: string; value: unknown }[];
@@ -165,16 +165,16 @@ const builds = {
 
 for (const [format, load] of Object.entries(builds)) {
   test(`${format} discovery serves the published Workdown view`, async () => {
-    const { createWebDispatcher, publishedDocument } = await load();
+    const { createReviewedDispatcher, publishedDocument } = await load();
     const selection = Object.fromEntries(
-      Object.entries(webPolicy).map(([name, { execution }]) => [
+      Object.entries(reviewedPolicy).map(([name, { execution }]) => [
         name,
         execution,
       ]),
     );
-    const web = createWebDispatcher({
+    const web = createReviewedDispatcher({
       catalog,
-      webPolicy,
+      reviewedPolicy,
       handlers: {
         "document.get": async () => ok({ status: "missing" }),
         "document.history": async () => ok([]),

@@ -22,7 +22,7 @@ type AuthorityCheck<Context, Decision> = (
   input: AuthorityInput<Context>,
 ) => Decision | Promise<Decision>;
 
-/** A synchronous or asynchronous app check registered in WebOptions.authorities. */
+/** A synchronous or asynchronous app check registered in ReviewedOptions.authorities. */
 export type Authority<Context> = AuthorityCheck<Context, AuthorityDecision>;
 
 const builtInAuthorities = new Map<

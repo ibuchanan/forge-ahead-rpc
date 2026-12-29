@@ -118,7 +118,7 @@ production.
 
 Add `"authority": ["jira:administer"]` to each admin Command in the OpenRPC
 contract, declare an appropriate Authority on every other web Command, and
-regenerate `webPolicy`. Basic admission returns HTTP 401 for inactive and
+regenerate `reviewedPolicy`. Basic admission returns HTTP 401 for inactive and
 non-`atlassian` accounts. An admitted non-admin gets JSON-RPC `-32001 Not
 permitted` from admin Commands instead of an endpoint-wide HTTP 403.
 `rpc.discover` still authenticates but does not check `ADMINISTER`.

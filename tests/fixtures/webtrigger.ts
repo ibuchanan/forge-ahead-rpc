@@ -33,7 +33,7 @@ export const fixture = () => {
   const calls: string[] = [];
   const options = {
     catalog,
-    webPolicy: {
+    reviewedPolicy: {
       "write.one": {
         callPath: ["web"] as const,
         execution: "asApp" as const,

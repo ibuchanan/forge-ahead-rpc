@@ -3,7 +3,7 @@ import type {
   Caller,
   HandlerMap,
   RemediationAction,
-  WebHandlerMap,
+  ReviewedHandlerMap,
 } from "../examples/tracer/generated/contract";
 import type {
   AuditEvent,
@@ -27,7 +27,7 @@ const webHandlers = {
     void context.user;
     return ok(true);
   },
-} satisfies WebHandlerMap<{ prefix: string }, string>;
+} satisfies ReviewedHandlerMap<{ prefix: string }, string>;
 void webHandlers;
 
 const handlers = {

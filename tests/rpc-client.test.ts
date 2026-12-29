@@ -31,7 +31,7 @@ const catalog = {
 
 const handle = createWebtrigger({
   catalog,
-  webPolicy: {
+  reviewedPolicy: {
     "greeting.hello": {
       callPath: ["web"],
       execution: "asApp",

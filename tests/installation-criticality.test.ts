@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { ok } from "@forge-ahead/errors";
-import { createWebDispatcher, type OpenRpcDocument } from "../src/index";
+import { createReviewedDispatcher, type OpenRpcDocument } from "../src/index";
 import {
   type AuditEvent,
   createWebtrigger,
@@ -25,7 +25,7 @@ const catalog: OpenRpcDocument = {
     result: { name: "result", schema: { type: "string" } },
   })),
 };
-const webPolicy = Object.fromEntries(
+const reviewedPolicy = Object.fromEntries(
   methods.map((name) => [
     name,
     {
@@ -57,7 +57,7 @@ function fixture() {
     ran,
     options: {
       catalog,
-      webPolicy,
+      reviewedPolicy,
       handlers,
       inputValidators: accept,
       outputValidators: accept,
@@ -232,8 +232,10 @@ test("an installation criticality policy requires an audit publisher", () => {
   const standardOnly = {
     ...options,
     catalog: { ...catalog, methods: catalog.methods.slice(1) },
-    webPolicy: Object.fromEntries(
-      Object.entries(webPolicy).filter(([name]) => name !== "write.critical"),
+    reviewedPolicy: Object.fromEntries(
+      Object.entries(reviewedPolicy).filter(
+        ([name]) => name !== "write.critical",
+      ),
     ),
     installation: () => ({}),
     authenticate: async () => ({ kind: "unauthorized" as const }),
@@ -252,15 +254,15 @@ test.each([
 ])("a critical option that is %s is invalid configuration", (_label, value) => {
   const { options } = fixture();
   expect(() =>
-    createWebDispatcher({ ...options, critical: value as never }),
+    createReviewedDispatcher({ ...options, critical: value as never }),
   ).toThrow(expect.objectContaining({ kind: "config-invalid" }));
 });
 
-test("the in-memory web dispatcher fails a strengthened Command closed without an audit", async () => {
+test("the in-memory reviewed dispatcher fails a strengthened Command closed without an audit", async () => {
   const { ran, options } = fixture();
   const critical = (method: string, context: { strict: boolean }) =>
     context.strict && method === "write.standard";
-  const web = createWebDispatcher({ ...options, critical });
+  const web = createReviewedDispatcher({ ...options, critical });
   const call = { jsonrpc: "2.0", id: 1, method: "write.standard", params: {} };
 
   expect(await web.dispatch(call, { strict: true })).toEqual(internalError);

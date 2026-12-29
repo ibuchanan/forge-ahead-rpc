@@ -9,9 +9,10 @@ CommonJS on Node.js 22 and has no Forge dependency or peer dependency.
 ## Register Commands
 
 `defineResolvers(resolver, options)` registers exactly the Commands whose
-reviewed `callPath` includes `resolver`. It takes the same reviewed dispatch
-options as `createWebtrigger`, including the catalog, handlers, validators,
-installation selection, and authorization. A supplied generated `webPolicy`
+reviewed `callPath` includes `resolver`. It takes the same `ReviewedOptions`
+as `createWebtrigger`, including the catalog, handlers, validators,
+installation selection, and authorization, but not the web-only
+`DiscoveryOptions`. A supplied generated `reviewedPolicy`
 is checked for drift; it is not required for registration. It does not
 register `rpc.discover` or take a separate list of Commands.
 

@@ -21,14 +21,14 @@ import type {
   NotificationFailure,
   OpenRpcDocument,
   PreHandlerFailure,
+  ReviewedDispatcher,
+  ReviewedOptions,
   ReviewedPolicy,
   ReviewedPolicyTable,
   resolveRpcProblem,
-  WebDispatcher,
-  WebOptions,
 } from "forge-ahead-rpc";
 import {
-  createWebDispatcher,
+  createReviewedDispatcher,
   RpcConfigurationError,
   type RpcContractDriftEntry,
 } from "forge-ahead-rpc";
@@ -120,7 +120,7 @@ type PublicTypes = [
   DispatchAudit,
   ExecutionFailure,
   OpenRpcDocument,
-  WebOptions<object>,
+  ReviewedOptions<object>,
   WebtriggerOptions<object, object, object, object>,
   WebtriggerRequest,
   WebtriggerResponse,
@@ -142,7 +142,7 @@ void authenticationResultMatchesCallback;
 
 const authorityTypesMatchOptions: [
   Same<
-    WebOptions<object>["authorities"],
+    ReviewedOptions<object>["authorities"],
     Readonly<Record<string, Authority<object>>> | undefined
   >,
   Same<Parameters<Authority<object>>[0], AuthorityInput<object>>,
@@ -165,8 +165,14 @@ const dispatcherTypesMatchFactories: [
     JsonRpcResponse,
     Awaited<ReturnType<ReturnType<typeof createDispatcher<object>>>>
   >,
-  Same<WebDispatcher<object>, ReturnType<typeof createWebDispatcher<object>>>,
-  Same<ReviewedPolicyTable | undefined, WebOptions<object>["webPolicy"]>,
+  Same<
+    ReviewedDispatcher<object>,
+    ReturnType<typeof createReviewedDispatcher<object>>
+  >,
+  Same<
+    ReviewedPolicyTable | undefined,
+    ReviewedOptions<object>["reviewedPolicy"]
+  >,
   Same<ReviewedPolicy, ReviewedPolicyTable[string]>,
   Same<ExecutionMode, "asApp" | "asUser">,
   Same<ExecutionMode, ReviewedPolicy["execution"]>,
@@ -181,7 +187,7 @@ const dispatcherTypesMatchFactories: [
   Same<CommonJsPreHandlerFailure, PreHandlerFailure>,
   Same<CommonJsReviewedPolicy, ReviewedPolicy>,
   Same<CommonJsReviewedPolicyTable, ReviewedPolicyTable>,
-  Same<CommonJsWebDispatcher<object>, WebDispatcher<object>>,
+  Same<CommonJsWebDispatcher<object>, ReviewedDispatcher<object>>,
 ] = [
   true,
   true,
@@ -261,15 +267,15 @@ type PublicFailure =
   | RpcClientFailure
   | DiscoveryMismatch
   | RpcConfigurationError
-  | ReturnedError<ReturnType<WebDispatcher<object>["invoke"]>>
+  | ReturnedError<ReturnType<ReviewedDispatcher<object>["invoke"]>>
   | ReturnedError<ReturnType<typeof generateContractFiles>>;
 const failureKind = (failure: PublicFailure): string => failure.kind;
 void failureKind;
 
 // Invoke names are inferred from the app catalog while preserving the wire error.
-const typedWebInvoke = (options: WebOptions<object>) => {
-  const builtin = createWebDispatcher({ ...options, errorCatalog: {} });
-  const custom = createWebDispatcher({
+const typedWebInvoke = (options: ReviewedOptions<object>) => {
+  const builtin = createReviewedDispatcher({ ...options, errorCatalog: {} });
+  const custom = createReviewedDispatcher({
     ...options,
     errorCatalog: { busy: { code: -32010, title: "Busy" } },
   });
@@ -327,7 +333,7 @@ test("Node 22-targeted package resolves ESM and CommonJS entries", async () => {
       "createExecutor",
       "createNotifier",
       "createTestProfileSelection",
-      "createWebDispatcher",
+      "createReviewedDispatcher",
       "publishedDocument",
       "resolveRpcProblem",
       "rpcErrorCatalog",

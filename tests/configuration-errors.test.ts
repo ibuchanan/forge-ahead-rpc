@@ -20,16 +20,16 @@ function checkConsumers(source: string) {
   }
 }
 
-test("a mismatched generated web policy is contract drift", () => {
+test("a mismatched generated reviewed policy is contract drift", () => {
   checkConsumers(`
-    const { RpcConfigurationError, createWebDispatcher } = await load("forge-ahead-rpc");
+    const { RpcConfigurationError, createReviewedDispatcher } = await load("forge-ahead-rpc");
     const { readFileSync } = await load("node:fs");
     const catalog = JSON.parse(readFileSync("examples/tracer/openrpc.json", "utf8"));
-    assert.throws(() => createWebDispatcher({ catalog, webPolicy: {}, handlers: {}, inputValidators: {}, outputValidators: {} }), (error) => {
+    assert.throws(() => createReviewedDispatcher({ catalog, reviewedPolicy: {}, handlers: {}, inputValidators: {}, outputValidators: {} }), (error) => {
       assert.ok(error instanceof RpcConfigurationError);
       assert.equal(error.kind, "contract-drift");
-      assert.equal(error.message, "reviewed web policy drift; regenerate contract");
-      assert.deepEqual(error.drift, [{ artifact: "web policy", reason: "differs" }]);
+      assert.equal(error.message, "reviewed policy drift; regenerate contract");
+      assert.deepEqual(error.drift, [{ artifact: "policy", reason: "differs" }]);
       assert.ok(!Object.hasOwn(error, "issue"));
       return true;
     });
