@@ -1,39 +1,68 @@
 import { fromAsyncThrowable, fromThrowable } from "@forge-ahead/errors";
-import type { AuditReasonFor, openAuditPort } from "./audit";
+import { type AuditPort, type AuditReasonFor, openAuditPort } from "./audit";
+import { configInvalid } from "./configuration-error";
 import type { JsonRpcResponse } from "./dispatch";
 import {
   type CallPath,
   createCallTrace,
-  type openObservation,
+  type ObservationOptions,
+  openObservation,
 } from "./observation";
 import type { UserReader } from "./user-reader";
-import type { webDispatcher } from "./web";
+import type { WebOptions, webDispatcher } from "./web";
 
 type PostAdmissionResult =
-  | { kind: "audit-unavailable" | "unavailable" }
-  | { kind: "dispatched"; response: JsonRpcResponse };
+  { kind: "unavailable" } | { kind: "dispatched"; response: JsonRpcResponse };
 
-/** Start one call's observation and run admitted requests with trusted inputs. */
+/**
+ * Open one call path's audit and observation, then start each call with
+ * a trace and run admitted requests with trusted inputs.
+ */
 export function createCallPipeline<
   Context,
   Installation,
   Principal,
   Path extends CallPath,
->(options: {
-  context: (
-    installation: Installation,
-    principal: Principal,
-    callPath: Path,
-  ) => Context | null | undefined | Promise<Context | null | undefined>;
-  dispatch: ReturnType<typeof webDispatcher<Context>>["dispatch"];
-  auditPort:
-    | ReturnType<typeof openAuditPort<Installation, Principal>>
-    | undefined;
-  observe: ReturnType<typeof openObservation>;
-}) {
-  return (callPath: Path) => {
-    const observed = options.observe?.(callPath);
+>(
+  callPath: Path,
+  options: Pick<WebOptions<Context>, "critical" | "errorCatalog"> & {
+    context: (
+      installation: Installation,
+      principal: Principal,
+      callPath: Path,
+    ) => Context | null | undefined | Promise<Context | null | undefined>;
+    audit?: AuditPort<Installation, Principal> | undefined;
+    observe?: ObservationOptions | undefined;
+  },
+  reviewed: {
+    dispatch: ReturnType<typeof webDispatcher<Context>>["dispatch"];
+    /** The Commands this entry point serves. */
+    methods: readonly string[];
+    critical: (method: string) => boolean;
+  },
+) {
+  const auditPort = options.audit && openAuditPort(options.audit);
+  if (
+    (reviewed.methods.some(reviewed.critical) || options.critical) &&
+    !auditPort
+  )
+    throw configInvalid(
+      `critical ${callPath} methods require an audit publisher`,
+    );
+  const observe = openObservation(
+    options.observe,
+    Object.keys(options.errorCatalog ?? {}),
+  );
+
+  return () => {
+    const observed = observe?.(callPath);
     const trace = observed?.trace ?? createCallTrace();
+
+    /** An operator-visible admission failure the audit port must hear about. */
+    const reportFailure = () => {
+      trace.fault = true;
+      auditPort?.reportFailure("authentication");
+    };
 
     async function openAudit(
       installation: Installation,
@@ -41,7 +70,7 @@ export function createCallPipeline<
       reason: AuditReasonFor<"authentication"> | undefined,
     ) {
       const session = fromThrowable(() =>
-        options.auditPort?.createSession(
+        auditPort?.createSession(
           installation,
           principal,
           observed?.correlationId,
@@ -49,19 +78,22 @@ export function createCallPipeline<
       )();
       if (session.isOk() && reason !== undefined)
         await session.value?.emit("authentication", reason);
+      if (session.isErr()) reportFailure();
       return session;
     }
 
     return {
       trace,
+      reportFailure,
       finish(httpStatus: number | undefined, response?: JsonRpcResponse) {
         observed?.finish(httpStatus, response);
       },
+      /** Audit a failed authentication; an unavailable audit is reported. */
       async auditRejection(
         installation: Installation,
         reason: AuditReasonFor<"authentication">,
       ) {
-        return (await openAudit(installation, undefined, reason)).isOk();
+        await openAudit(installation, undefined, reason);
       },
       async dispatch(
         request: unknown,
@@ -70,12 +102,12 @@ export function createCallPipeline<
         reader: UserReader | undefined,
         reason?: AuditReasonFor<"authentication">,
       ): Promise<PostAdmissionResult> {
-        // Web authentication is audited even when building handler context fails.
-        const webSession =
-          callPath === "web"
-            ? await openAudit(installation, principal, reason)
-            : undefined;
-        if (webSession?.isErr()) return { kind: "audit-unavailable" };
+        // A recorded authentication is audited even when building handler context fails.
+        const early =
+          reason === undefined
+            ? undefined
+            : await openAudit(installation, principal, reason);
+        if (early?.isErr()) return { kind: "unavailable" };
 
         const context = await fromAsyncThrowable(async () =>
           options.context(installation, principal, callPath),
@@ -85,10 +117,10 @@ export function createCallPipeline<
         const handlerContext = context.value;
 
         const session =
-          webSession ?? (await openAudit(installation, principal, reason));
-        if (session.isErr()) return { kind: "audit-unavailable" };
+          early ?? (await openAudit(installation, principal, undefined));
+        if (session.isErr()) return { kind: "unavailable" };
         const response = await fromAsyncThrowable(async () =>
-          options.dispatch(request, handlerContext, session.value, {
+          reviewed.dispatch(request, handlerContext, session.value, {
             callPath,
             ...(reader ? { reader } : {}),
             ...(observed ? { trace } : {}),
@@ -101,3 +133,10 @@ export function createCallPipeline<
     };
   };
 }
+
+/** One started call: its trace, failure reporting, and post-admission dispatch. */
+export type CallPipelineCall<Installation, Principal> = ReturnType<
+  ReturnType<
+    typeof createCallPipeline<unknown, Installation, Principal, CallPath>
+  >
+>;

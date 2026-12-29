@@ -1,12 +1,11 @@
-import { type AuditPort, openAuditPort } from "./internal/audit";
+import type { AuditPort } from "./internal/audit";
 import { createCallPipeline } from "./internal/call-pipeline";
 import { configInvalid } from "./internal/configuration-error";
 import type { JsonRpcResponse } from "./internal/dispatch";
 import { type ErrorMember, resolveErrors } from "./internal/errors";
-import {
-  type ObservationGate,
-  type ObservationOptions,
-  openObservation,
+import type {
+  ObservationGate,
+  ObservationOptions,
 } from "./internal/observation";
 import { reviewedCatalog } from "./internal/reviewed-catalog";
 import { isPlainRecord, ownValue } from "./internal/shapes";
@@ -96,11 +95,36 @@ async function verifyIdentity(
   }
 }
 
+/** What one Forge entry point changes about the shared call flow. */
+type ForgeBinding<Path extends NonWebPath> = {
+  callPath: Path;
+  /** Narrow the Commands reviewed for this path to the ones served here. */
+  serves: (reviewed: readonly string[]) => readonly string[];
+  /** The Forge context value that carries the caller's `accountId`. */
+  accountOf: (context: unknown) => unknown;
+  /** The JSON-RPC params for a plain-record payload. */
+  paramsOf: (payload: Record<string, unknown>) => Record<string, unknown>;
+};
+
+type Rejection =
+  "forbidden" | "identity-unavailable" | "internal-error" | "invalid-params";
+
+const rejectionError = (kind: Rejection): ErrorMember =>
+  kind === "identity-unavailable"
+    ? {
+        code: identityUnavailableCode,
+        message: "Identity verification unavailable",
+        data: {
+          remediation: { action: "retry_later", message: "Retry later." },
+        },
+      }
+    : errors.member(kind);
+
 function openForgeCalls<Context, Installation, Path extends NonWebPath>(
-  callPath: Path,
+  binding: ForgeBinding<Path>,
   options: ForgeOptions<Context, Installation, Path>,
-  actionMethod?: string,
 ) {
+  const { callPath } = binding;
   if (
     typeof options?.installation !== "function" ||
     typeof options.context !== "function" ||
@@ -117,26 +141,12 @@ function openForgeCalls<Context, Installation, Path extends NonWebPath>(
       "error code -32002 is reserved for identity verification",
     );
   const dispatcher = webDispatcher(options, view);
-  const methods = view.methodsOn(callPath);
-  if (
-    callPath === "action" &&
-    !methods.some((method) => method === actionMethod)
-  )
-    throw configInvalid("Command is not reviewed for the action call path");
-  const activeMethods = actionMethod === undefined ? methods : [actionMethod];
-  const auditPort = options.audit && openAuditPort(options.audit);
-  if ((activeMethods.some(view.critical) || options.critical) && !auditPort)
-    throw configInvalid(
-      `critical ${callPath} methods require an audit publisher`,
-    );
-  const start = createCallPipeline({
-    context: options.context,
+  const reviewedPath = view.on(callPath);
+  const methods = binding.serves(reviewedPath.methods);
+  const start = createCallPipeline(callPath, options, {
     dispatch: dispatcher.dispatch,
-    auditPort,
-    observe: openObservation(
-      options.observe,
-      Object.keys(options.errorCatalog ?? {}),
-    ),
+    methods,
+    critical: reviewedPath.critical,
   });
 
   async function invoke(
@@ -144,37 +154,15 @@ function openForgeCalls<Context, Installation, Path extends NonWebPath>(
     payload: unknown,
     context: unknown,
   ): Promise<JsonRpcResponse> {
-    const call = start(callPath);
+    const call = start();
     const finish = (response: JsonRpcResponse): JsonRpcResponse => {
       call.finish(undefined, response);
       return response;
     };
-    const reject = (
-      kind:
-        | "forbidden"
-        | "identity-unavailable"
-        | "internal-error"
-        | "invalid-params",
-      gate?: ObservationGate,
-    ) => {
+    const reject = (kind: Rejection, gate?: ObservationGate) => {
       call.trace.failure = kind;
       if (gate) call.trace.gate = gate;
-      return finish({
-        ...envelope,
-        error:
-          kind === "identity-unavailable"
-            ? {
-                code: identityUnavailableCode,
-                message: "Identity verification unavailable",
-                data: {
-                  remediation: {
-                    action: "retry_later",
-                    message: "Retry later.",
-                  },
-                },
-              }
-            : errors.member(kind),
-      });
+      return finish({ ...envelope, error: rejectionError(kind) });
     };
     let installation: Installation | undefined;
     try {
@@ -183,10 +171,7 @@ function openForgeCalls<Context, Installation, Path extends NonWebPath>(
       return reject("forbidden", "installation");
     }
     if (installation == null) return reject("forbidden", "installation");
-    const accountContext =
-      callPath === "action" && isPlainRecord(context)
-        ? ownValue(context, "principal")
-        : context;
+    const accountContext = binding.accountOf(context);
     const accountId = isPlainRecord(accountContext)
       ? ownValue(accountContext, "accountId")
       : undefined;
@@ -199,20 +184,13 @@ function openForgeCalls<Context, Installation, Path extends NonWebPath>(
     );
     if (identity.kind !== "verified") return reject(identity.kind, "identity");
     if (!isPlainRecord(payload)) return reject("invalid-params", "input");
-    // Forge adds `context` to action payloads; it is never caller input.
-    const { context: _added, ...actionParams } = payload;
-    const params = callPath === "action" ? actionParams : payload;
     const dispatched = await call.dispatch(
-      { ...envelope, method, params },
+      { ...envelope, method, params: binding.paramsOf(payload) },
       installation,
       { accountId },
       identity.reader,
     );
-    if (dispatched.kind !== "dispatched") {
-      if (dispatched.kind === "audit-unavailable")
-        auditPort?.reportFailure("authentication");
-      return reject("internal-error");
-    }
+    if (dispatched.kind !== "dispatched") return reject("internal-error");
     return finish(dispatched.response);
   }
 
@@ -226,7 +204,15 @@ export function defineResolvers<Context, Installation>(
 ): void {
   if (typeof resolver?.define !== "function")
     throw configInvalid("invalid Forge resolver capabilities");
-  const { methods, invoke } = openForgeCalls("resolver", options);
+  const { methods, invoke } = openForgeCalls(
+    {
+      callPath: "resolver",
+      serves: (reviewed) => reviewed,
+      accountOf: (context) => context,
+      paramsOf: (payload) => payload,
+    },
+    options,
+  );
   for (const method of methods) {
     resolver.define(method, async ({ payload, context }) => {
       const response = await invoke(method, payload, context);
@@ -245,7 +231,24 @@ export function createAction<Context, Installation>(
   const present = options?.present;
   if (present !== undefined && typeof present !== "function")
     throw configInvalid("invalid Forge action presenter");
-  const { invoke } = openForgeCalls("action", options, method);
+  const { invoke } = openForgeCalls(
+    {
+      callPath: "action",
+      serves: (reviewed) => {
+        if (!reviewed.includes(method))
+          throw configInvalid(
+            "Command is not reviewed for the action call path",
+          );
+        return [method];
+      },
+      // Forge puts the caller under `context.principal` for actions.
+      accountOf: (context) =>
+        isPlainRecord(context) ? ownValue(context, "principal") : context,
+      // Forge adds `context` to action payloads; it is never caller input.
+      paramsOf: ({ context: _added, ...params }) => params,
+    },
+    options,
+  );
   return async (payload, context) => {
     const response = await invoke(method, payload, context);
     // Capture the default before app code can alter the response envelope.

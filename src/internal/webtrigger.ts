@@ -1,19 +1,14 @@
 import { fromThrowable } from "@forge-ahead/errors";
-import { type AuditPort, type AuditReasonFor, openAuditPort } from "./audit";
+import type { AuditPort, AuditReasonFor } from "./audit";
 import type {
   AdmissionRequirement,
   AuthenticationResult,
   WebtriggerAuthenticator,
 } from "./authentication-result";
-import { createCallPipeline } from "./call-pipeline";
+import { type CallPipelineCall, createCallPipeline } from "./call-pipeline";
 import { configInvalid } from "./configuration-error";
 import type { JsonRpcResponse } from "./dispatch";
-import {
-  type CallTrace,
-  type ObservationGate,
-  type ObservationOptions,
-  openObservation,
-} from "./observation";
+import type { ObservationGate, ObservationOptions } from "./observation";
 import { reviewedCatalog } from "./reviewed-catalog";
 import { type WebOptions, webDispatcher } from "./web";
 import {
@@ -113,9 +108,9 @@ export type WebtriggerOptions<Context, ForgeContext, Installation, Principal> =
     observe?: ObservationOptions;
   };
 
-/** One request's observation state; inert when observation is off. */
-type WebCall = {
-  trace: CallTrace;
+/** One request's pipeline call and response facts. */
+type WebCall<Installation, Principal> = {
+  pipeline: CallPipelineCall<Installation, Principal>;
   noStore?: boolean;
   /** The JSON-RPC response behind an HTTP 200. */
   rpc?: JsonRpcResponse;
@@ -138,14 +133,17 @@ export function createWebtrigger<
 >(options: WebtriggerOptions<Context, ForgeContext, Installation, Principal>) {
   const view = reviewedCatalog(options.catalog, options);
   const web = webDispatcher(options, view);
-  const auditPort = options.audit && openAuditPort(options.audit);
-  if ((view.hasCritical || options.critical) && !auditPort)
-    throw configInvalid("critical web methods require an audit publisher");
+  const reviewedWeb = view.on("web");
+  const startCall = createCallPipeline("web", options, {
+    dispatch: web.dispatch,
+    methods: reviewedWeb.methods,
+    critical: reviewedWeb.critical,
+  });
 
   const authenticator = readAuthenticator(options.authenticate);
   const unmet: Record<AdmissionRequirement, boolean> = {
     "environment-gate": !options.environment,
-    "command-authority": view.hasUnprotectedCommands,
+    "command-authority": reviewedWeb.hasUnprotectedCommands,
   };
   for (const need of authenticator.requires)
     if (unmet[need])
@@ -154,27 +152,15 @@ export function createWebtrigger<
       );
   const environmentGate = createEnvironmentGate(options.environment);
 
-  const startCall = createCallPipeline({
-    context: (installation, principal, callPath: "web") =>
-      options.context(installation, principal, callPath),
-    dispatch: web.dispatch,
-    auditPort,
-    observe: openObservation(
-      options.observe,
-      Object.keys(options.errorCatalog ?? {}),
-    ),
-  });
-
   /** Stop a call with the fixed rejection, recording its gate for observation. */
-  const stopper = (trace: CallTrace) => {
+  const stopper = (pipeline: CallPipelineCall<Installation, Principal>) => {
     const reject = (statusCode: number, gate?: ObservationGate) => {
-      if (gate) trace.gate = gate;
+      if (gate) pipeline.trace.gate = gate;
       return failure(statusCode);
     };
     // Admission failures the audit port must hear about even without a session.
     const reported = (statusCode: number, gate?: ObservationGate) => {
-      trace.fault = true;
-      auditPort?.reportFailure("authentication");
+      pipeline.reportFailure();
       return reject(statusCode, gate);
     };
     return { reject, reported };
@@ -185,7 +171,7 @@ export function createWebtrigger<
     request: WebtriggerRequest,
     forgeContext: ForgeContext | undefined,
     { reject, reported }: ReturnType<typeof stopper>,
-    call: WebCall,
+    call: WebCall<Installation, Principal>,
   ):
     | { rejected: WebtriggerResponse }
     | {
@@ -203,7 +189,7 @@ export function createWebtrigger<
       return { rejected: reject(503, "installation") };
 
     const ingress = validateWebtriggerRequest(request, (method) => {
-      call.noStore = view.responseMustNotBeStored(method);
+      call.noStore = reviewedWeb.responseMustNotBeStored(method);
     });
     if (ingress.isErr()) return { rejected: reject(ingress.error, "input") };
     const { authorization, body } = ingress.value;
@@ -224,11 +210,11 @@ export function createWebtrigger<
   async function admit(
     request: WebtriggerRequest,
     forgeContext: ForgeContext | undefined,
-    call: WebCall,
-    pipeline: ReturnType<typeof startCall>,
+    call: WebCall<Installation, Principal>,
   ): Promise<WebtriggerResponse> {
-    const stop = stopper(call.trace);
-    const { reject, reported } = stop;
+    const { pipeline } = call;
+    const stop = stopper(pipeline);
+    const { reject } = stop;
     const ready = beforeAuthentication(request, forgeContext, stop, call);
     if ("rejected" in ready) return ready.rejected;
     const { authorization, body, installation } = ready;
@@ -239,10 +225,10 @@ export function createWebtrigger<
       installation,
     );
     const { status, reason } = authenticationOutcomes[authentication.kind];
-    if (authentication.kind !== "authenticated")
-      return (await pipeline.auditRejection(installation, reason))
-        ? reject(status, "identity")
-        : reported(status, "identity");
+    if (authentication.kind !== "authenticated") {
+      await pipeline.auditRejection(installation, reason);
+      return reject(status, "identity");
+    }
 
     const result = await pipeline.dispatch(
       body,
@@ -251,7 +237,6 @@ export function createWebtrigger<
       authentication.reader,
       reason,
     );
-    if (result.kind === "audit-unavailable") return reported(503);
     if (result.kind !== "dispatched") return failure(503);
     let response: WebtriggerResponse;
     try {
@@ -269,11 +254,10 @@ export function createWebtrigger<
     request: WebtriggerRequest,
     forgeContext?: ForgeContext,
   ): Promise<WebtriggerResponse> => {
-    const pipeline = startCall("web");
-    const call: WebCall = { trace: pipeline.trace };
-    const response = await admit(request, forgeContext, call, pipeline);
+    const call: WebCall<Installation, Principal> = { pipeline: startCall() };
+    const response = await admit(request, forgeContext, call);
     if (call.noStore) response.headers["Cache-Control"] = ["no-store"];
-    pipeline.finish(response.statusCode, call.rpc);
+    call.pipeline.finish(response.statusCode, call.rpc);
     return response;
   };
 }

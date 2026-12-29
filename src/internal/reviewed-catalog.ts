@@ -92,13 +92,21 @@ export function reviewedCatalog(
   if (generated !== undefined) checkReview(generated, parsed);
 
   const critical = (name: string) => reviewed.get(name)?.audit === "critical";
-  const methodsOn = (path: CallPath) =>
-    [...reviewed].flatMap(([name, policy]) =>
-      policy.callPath.includes(path) ? [name] : [],
+  /** The reviewed Commands one call path may reach, and their path-specific policy. */
+  const on = (path: CallPath) => {
+    const policies = new Map(
+      [...reviewed].filter(([, policy]) => policy.callPath.includes(path)),
     );
-  const webPolicies = [...reviewed.values()].filter((policy) =>
-    policy.callPath.includes("web"),
-  );
+    return {
+      methods: [...policies.keys()],
+      critical: (name: string) => policies.get(name)?.audit === "critical",
+      hasUnprotectedCommands: [...policies.values()].some(
+        ({ authority }) => !authority?.length,
+      ),
+      responseMustNotBeStored: (name: string) =>
+        policies.get(name)?.response?.store === false,
+    };
+  };
   const serve = (routable: (name: string) => boolean) => {
     const served = new Map([...reviewed].filter(([name]) => routable(name)));
     const allows = (method: string, callPath: CallPath) =>
@@ -133,23 +141,12 @@ export function reviewedCatalog(
     };
   };
   return {
-    hasUnprotectedCommands: webPolicies.some(
-      ({ authority }) => !authority?.length,
-    ),
     requiredAuthorities: new Set(
       [...reviewed.values()].flatMap(({ authority }) => authority ?? []),
     ),
     execution: (method: string) => reviewed.get(method)?.execution,
-    responseMustNotBeStored: (method: string) => {
-      const policy = reviewed.get(method);
-      return (
-        policy?.callPath.includes("web") === true &&
-        policy.response?.store === false
-      );
-    },
     critical,
-    methodsOn,
-    hasCritical: webPolicies.some(({ audit }) => audit === "critical"),
+    on,
     remediationDescriptions,
     serve,
   };
