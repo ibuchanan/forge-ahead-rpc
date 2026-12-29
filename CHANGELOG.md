@@ -2,14 +2,55 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-29
 
 ### 🚀 Features
 
-- _(rpc)_ [**breaking**] Reviewed Commands declare call paths. Regenerate the
-  contract: every generated `webPolicy` entry now includes `callPath`, and stale
-  policy fails construction with `contract-drift`. Existing OpenRPC documents
-  using `"web": true` can keep it as an alias for `"callPath": ["web"]`.
+- _(rpc)_ [**breaking**] 02 Declare and enforce reviewed call paths
+- _(forge)_ 04 Add the reviewed resolver call path
+- _(forge)_ 05 Add the reviewed action call path
+- _(rpc)_ Simplify reviewed dispatch configuration
+- _(rpc)_ [**breaking**] Remove the web call path alias
+
+### 🐛 Bug Fixes
+
+- _(generator)_ 03 Reject invalid action Command declarations
+- _(webtrigger)_ 02 Finish observation on serialization failure
+- _(webtrigger)_ Refuse backslash paths in the Basic reader
+
+### 🚜 Refactor
+
+- _(webtrigger)_ 01 Share post-admission pipeline
+- _(rpc)_ 01 Make Command observation states explicit
+- _(rpc)_ Inline single-use helpers
+- _(forge)_ Strip action context by destructuring
+- _(rpc)_ Use one cache for resolved error catalogs
+- _(rpc)_ Scope call flow by reviewed call path
+- _(rpc)_ Name internal dispatch contracts
+- _(rpc)_ [**breaking**] Name the reviewed layer and scope it by path
+- _(rpc)_ Share the Jira myself read
+- _(rpc)_ Keep call paths out of the core pipeline
+
+### 📚 Documentation
+
+- _(spec)_ Specify Forge call paths
+- _(spec)_ 005 Distinguish identity outages from denials
+
+### 🎨 Styling
+
+- _(rpc)_ Reorder error catalog imports
+
+### 🧪 Testing
+
+- _(webtrigger)_ 03 Pin discovery selection failures
+- _(audit)_ 04 Verify late acknowledgement stays blocked
+- _(client)_ 05 Verify out-of-order RPC calls
+- _(testing)_ 06 Pin RPC peer script and abort behavior
+- _(generator)_ 07 Verify recovery after partial writes
+
+### ⚙️ Miscellaneous Tasks
+
+- _(tooling)_ Refresh development dependencies
 
 ## [0.5.0] - 2026-12-28
 
@@ -27,6 +68,10 @@ All notable changes to this project are documented here.
 ### 📚 Documentation
 
 - _(webtrigger)_ Add Basic admission install checks
+
+### ⚙️ Miscellaneous Tasks
+
+- _(release)_ V0.5.0
 
 ## [0.4.0] - 2026-12-27
 
