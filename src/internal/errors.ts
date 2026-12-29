@@ -1,8 +1,8 @@
 import {
   type CatalogProblemDefinition,
   createProblemCatalog,
-  defineProblem,
   type DomainProblemDetails,
+  defineProblem,
   type ProblemCatalog,
   type ProblemDefinition,
 } from "@forge-ahead/errors";
