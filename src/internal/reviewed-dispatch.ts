@@ -223,6 +223,7 @@ export function reviewedDispatcher<Context>(
       remediationDescriptions: view.remediationDescriptions,
     },
     {
+      failureFields: ({ callPath }: ReviewedInputs) => ({ callPath }),
       handlerContext(method, context, { reader }: ReviewedInputs) {
         return view.execution(method) === "asUser"
           ? { ...context, user: { request: reader } }

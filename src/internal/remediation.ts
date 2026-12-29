@@ -7,7 +7,7 @@ import { isPlainRecord, ownValue } from "./shapes";
 export type PreHandlerFailure = {
   method: string;
   entry: "execute" | "dispatch" | "invoke";
-  /** The effective path for reviewed dispatch; absent for the standalone core. */
+  /** The effective path, added by reviewed dispatch; absent for the standalone core. */
   callPath?: CallPath;
 } & (
   | { kind: "invalid-params"; reason?: never }

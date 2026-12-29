@@ -10,7 +10,6 @@ import {
   auditEmitter,
   type DispatchAudit,
 } from "./audit";
-import type { CallPath } from "./catalog";
 import {
   type BuiltinErrorName,
   type ErrorFailure,
@@ -21,7 +20,11 @@ import {
   resolveErrors,
 } from "./errors";
 import type { CallTrace } from "./observation";
-import { createRemediation, type RemediationOptions } from "./remediation";
+import {
+  createRemediation,
+  type PreHandlerFailure,
+  type RemediationOptions,
+} from "./remediation";
 import { isJsonValue, isPlainObject, isRequestId, ownValue } from "./shapes";
 
 const discoveryMethod = "rpc.discover";
@@ -73,10 +76,13 @@ type GuardRejection =
 export type CallInputs = {
   emit: DispatchAudit["emit"];
   trace?: CallTrace;
-  callPath?: CallPath;
 };
 
+/** Facts an adapter adds to a pre-handler failure; the core forwards them unread. */
+type AdapterFailureFields = Pick<PreHandlerFailure, "callPath">;
+
 type Adapter<Context, Inputs extends CallInputs> = {
+  failureFields?: (inputs: Inputs) => AdapterFailureFields;
   handlerContext?: (
     method: string,
     context: Context,
@@ -194,6 +200,12 @@ export function admissionPipeline<
     (method) => method !== discoveryMethod,
   );
   const internalError = { kind: "internal-error" } as const;
+  /** Advise a rejection before the handler runs, with the adapter's own facts. */
+  const preHandlerFailure = (failure: PreHandlerFailure, inputs: Inputs) =>
+    remediation.preHandlerFailure({
+      ...failure,
+      ...adapter.failureFields?.(inputs),
+    });
 
   /** Contain a throw as `internal-error`; callers decide what is audited. */
   async function contained<T>(work: () => Promise<T>): Promise<T | Outcome> {
@@ -218,12 +230,7 @@ export function admissionPipeline<
     if (!rejection) return undefined;
     return err(
       rejection.kind === "forbidden"
-        ? remediation.preHandlerFailure({
-            ...rejection,
-            method,
-            entry,
-            ...(inputs.callPath !== undefined && { callPath: inputs.callPath }),
-          })
+        ? preHandlerFailure({ ...rejection, method, entry }, inputs)
         : rejection,
     );
   }
@@ -235,12 +242,7 @@ export function admissionPipeline<
     const { handler, input, output } = command;
     if (!input(params))
       return err(
-        remediation.preHandlerFailure({
-          kind: "invalid-params",
-          method,
-          entry,
-          ...(inputs.callPath !== undefined && { callPath: inputs.callPath }),
-        }),
+        preHandlerFailure({ kind: "invalid-params", method, entry }, inputs),
       );
     // Execution includes constructing the handler context, even if it throws.
     const state = inputs.trace?.state;
