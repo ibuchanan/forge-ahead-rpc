@@ -136,7 +136,7 @@
     "vitest": "^5.1"
   },
   "dependencies": {
-    "@forge-ahead/errors": "github:ibuchanan/forge-ahead-errors"
+    "@forge-ahead/errors": "https://github.com/ibuchanan/forge-ahead-errors/releases/download/v0.6.0/forge-ahead-errors-0.6.0.tgz"
   },
   "trustedDependencies": [
     "@forge-ahead/errors"
