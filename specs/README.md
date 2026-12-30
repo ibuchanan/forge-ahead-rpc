@@ -16,6 +16,7 @@ each spec is named for the module it specifies or would add.
 | [`testing/`](testing)                 | `forge-ahead-rpc/testing`                          | [testing.md](../docs/reference/testing.md)                 |
 | [`openrpc-profile/`](openrpc-profile) | The catalog format read by generator and runtime   | [openrpc-profile.md](../docs/reference/openrpc-profile.md) |
 | [`forge/`](forge)                     | `forge-ahead-rpc/forge`                            | [forge.md](../docs/reference/forge.md)                     |
+| [`tooling/`](tooling)                 | `@forge-ahead/pack-check`, a separate dev package  | None yet                                                   |
 
 `forge-ahead-rpc/client` and `forge-ahead-rpc/discovery` have no separate
 specs. See [ADR 0002](../docs/adr/0002-ship-the-rpc-client-from-its-own-entry-point.md)
@@ -41,6 +42,7 @@ others build on.
 | [Discoverable errors and retry classification](openrpc-profile/error-metadata.md)   | `src/internal/catalog.ts`                             | Shipped in 0.1.0                                          |
 | [Call paths](forge/call-paths.md)                                                   | `forge-ahead-rpc/forge` adapters                      | Implemented (P2)                                          |
 | [User-mode execution](forge/user-mode-execution.md)                                 | Caller-scoped readers on reviewed call paths          | Implemented (P2)                                          |
+| [Packed-package checks](tooling/pack-check.md)                                      | `@forge-ahead/pack-check`                             | Proposed                                                  |
 
 ## Principles for deferred capabilities
 
