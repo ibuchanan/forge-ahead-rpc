@@ -108,8 +108,6 @@
     "lint:fix": "biome lint --write",
     "pack:check": "sh scripts/pack-check.sh",
     "prepare": "npm run build && (lefthook install || true)",
-    "release": "bash scripts/release.sh",
-    "release:check": "bun run check",
     "test": "bun test --pass-with-no-tests",
     "test:coverage": "bun test --coverage --coverage-reporter=text --coverage-reporter=lcov && bun run scripts/coverage.mjs",
     "test:watch": "bun test --watch --pass-with-no-tests",

@@ -1,0 +1,14 @@
+{
+  "name": "@dagger.io/cattle-drive",
+  "version": "0.0.0",
+  "type": "module",
+  "main": "./cattle-drive.gen.ts",
+  "types": "./cattle-drive.gen.ts",
+  "exports": {
+    ".": "./cattle-drive.gen.ts"
+  },
+  "dependencies": {
+    "@dagger.io/core": ">=1.0.0 <1.0.1",
+    "@dagger.io/session": "1.0.0-beta.5"
+  }
+}

@@ -43,8 +43,7 @@ Leaf commands do not rebuild or run prerequisite tasks:
 - `bun run pack:check`: validate the existing build without rebuilding it.
 - `bun run test:profiles`: test existing production and development builds.
 
-`release:check` delegates to `check`. The `prepare` lifecycle hook still builds
-before installing Git hooks.
+The `prepare` lifecycle hook still builds before installing Git hooks.
 Coverage artifacts are Git-ignored; do not commit them. Repository helpers in
 `scripts/` are excluded from Fallow analysis and Bun coverage; they do not have
 a dedicated test suite.
@@ -67,9 +66,73 @@ findings.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution process.
 
+## Run the checks in Dagger
+
+[Dagger](https://dagger.io) runs the same checks in containers, so a run on your
+machine matches CI. With the `dagger` CLI and a container engine running:
+
+```sh
+dagger check -l   # list checks
+dagger check      # run them all in parallel
+dagger check Ci.pack
+```
+
+The workspace is `dagger.toml`; the TypeScript module is `.dagger/modules/ci`.
+Every check runs `package.json` scripts in Node.js 22 with Bun, after
+`bun install --frozen-lockfile --ignore-scripts`: `lint` runs `lint`, `docs`
+runs `lint:docs`, and `pack` runs `build` then `pack:check`. Change their
+behavior in the scripts, not the module. After editing
+`.dagger/modules/ci/src/index.ts`, run `dagger generate -y` and commit the
+regenerated `entrypoint/` and `clients/` files; the
+`WorkspaceSDK.generate.stale` check fails until you do.
+
+## Releases
+
+Every push to `main` that passes the checks is released. The
+[Delivery workflow](.github/workflows/delivery.yml) calls
+[Cattle Drive](https://github.com/ibuchanan/ranch-rig-cattle-drive)'s reusable
+workflow, which runs `dagger check`, then the Dagger `release` function. It:
+
+1. Clones `main` from GitHub (never your working tree) and lets `git-cliff`
+   derive the next version from the Conventional Commits since the last tag:
+   breaking changes bump the minor version while on 0.x, features bump minor,
+   and everything else bumps patch.
+2. Updates `package.json` and `CHANGELOG.md`, leaving `bun.lock` alone, runs
+   `bun run format`, then runs every check against the result and builds the
+   npm tarball from it.
+3. Commits `chore(release): vX.Y.Z` as `github-actions[bot]`, creates an
+   annotated tag whose message is the release notes, and pushes `main` and the
+   tag together.
+4. Publishes a GitHub Release with the notes and the tarball attached.
+   Consumers install a release from its tarball URL, such as
+   `https://github.com/ibuchanan/forge-ahead-rpc/releases/download/v0.7.0/forge-ahead-rpc-0.7.0.tgz`.
+
+A push with nothing releasable releases nothing. Because the release commits to
+`main`, pull before you start the next change. Write release notes in commit
+messages, not in `CHANGELOG.md`.
+
+To rehearse a release, push your commits, then prepare and verify the release
+without pushing anything:
+
+```sh
+secretspec run -- dagger api call ci release --github-token=env://GITHUB_TOKEN --dry-run
+```
+
+[`secretspec.toml`](secretspec.toml) declares the one secret releasing needs,
+`GITHUB_TOKEN`. In GitHub Actions the workflow supplies it directly. If a
+release pushed its tag but failed to publish, finish the GitHub Release. It is
+safe to rerun:
+
+```sh
+secretspec run -- dagger api call ci publish --github-token=env://GITHUB_TOKEN --tag=vX.Y.Z
+```
+
 ## Repository layout
 
 - `.atlassian/`: Repository ownership metadata.
+- `.dagger/modules/ci/`: Dagger checks, packaging, and the Cattle Drive release
+  wiring; `dagger.toml` is the workspace.
+- `.github/workflows/`: Calls Cattle Drive's reusable delivery workflow.
 - `src/`: The five public package entry modules.
 - `src/internal/`: Implementation modules. Import through the public entries
   unless a test intentionally exercises an internal module's interface.

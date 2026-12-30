@@ -1,0 +1,20 @@
+# Continuous delivery: every push to main that passes `dagger check` is
+# released by `dagger api call ci release`. Cattle Drive's reusable workflow
+# runs both; the pipeline itself lives in the Dagger module at .dagger/modules/ci.
+name: Delivery
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  delivery:
+    uses: ibuchanan/ranch-rig-cattle-drive/.github/workflows/delivery.yml@247231e902f51453d8b6f92c0f4be96506c06ab0 # v0.1.1
+    # A called workflow can only narrow these, and it narrows the check job back to read.
+    permissions:
+      contents: write

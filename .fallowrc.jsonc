@@ -1,6 +1,8 @@
 {
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
-  "ignorePatterns": ["scripts/**"],
+  // Build output is gitignored, but Fallow reads .gitignore only inside a Git
+  // repository, and the Dagger checks run without .git.
+  "ignorePatterns": ["scripts/**", "dist/**", "dist-development/**"],
   // Keep the v3 gates that v4 lowered from error to warn.
   "rules": {
     "duplicate-export": "error",

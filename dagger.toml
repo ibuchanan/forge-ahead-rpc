@@ -1,0 +1,13 @@
+[modules.typescript-sdk]
+source = "dagger.io/sdk/typescript"
+
+[sdks.typescript]
+module = "typescript-sdk"
+
+[modules.ci]
+source = ".dagger/modules/ci"
+
+[sdks.typescript.scopes.".dagger/modules/ci"]
+is-module = true
+name = "ci"
+clients = ["github.com/ibuchanan/ranch-rig-cattle-drive@v0.1.1"]
